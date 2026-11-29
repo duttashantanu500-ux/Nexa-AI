@@ -5,6 +5,7 @@ import {
 } from "@/lib/nexa/executionPlan";
 import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
+import { createTaskFromPlan } from "@/lib/nexa/taskStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,9 +41,21 @@ export async function POST(req: NextRequest) {
     }
 
     const plan = await buildExecutionPlan({ text, connectedSlugs });
+
+    let taskId: string | null = null;
+    if (userId && plan.steps.length) {
+      const created = await createTaskFromPlan({
+        userId,
+        plan,
+        source: "chat",
+      });
+      taskId = created.taskId;
+    }
+
     return NextResponse.json({
       ok: true,
       plan,
+      taskId,
       message: formatPlanForChat(plan),
     });
   } catch {
