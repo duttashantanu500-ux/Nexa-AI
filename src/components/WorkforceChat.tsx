@@ -17,6 +17,13 @@ type Line = { role: "user" | "assistant"; content: string };
 
 type ConnAccount = { id: string; toolkit: string; status: string };
 
+type PendingPlanStep = {
+  toolkit: string;
+  toolSlug: string;
+  title: string;
+  args?: Record<string, unknown>;
+};
+
 function friendlyAppName(raw: string): string {
   const s = String(raw || "").trim();
   if (!s) return "app";
@@ -49,6 +56,15 @@ function friendlyAppName(raw: string): string {
 
 function isActive(status: string): boolean {
   return /ACTIVE|CONNECTED|SUCCESS|ENABLED/i.test(String(status || ""));
+}
+
+function looksMultiStep(text: string): boolean {
+  const t = text.toLowerCase();
+  if (/\b(then|after that|and then|followed by)\b/.test(t)) return true;
+  if ((t.match(/\b(and|also)\b/g) || []).length >= 2) return true;
+  if (/\b(check|list|get).+\b(add|create|send|post|research)\b/.test(t)) return true;
+  if (/\b(lead|customer|crm|follow.?up|pipeline)\b/.test(t)) return true;
+  return false;
 }
 
 function guessTool(
@@ -188,6 +204,7 @@ export function WorkforceChat({
   const [accounts, setAccounts] = useState<ConnAccount[]>([]);
   const [used, setUsed] = useState(0);
   const [limit, setLimit] = useState(5);
+  const [pendingSteps, setPendingSteps] = useState<PendingPlanStep[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const refreshConnections = useCallback(async () => {
@@ -198,7 +215,11 @@ export function WorkforceChat({
     const active = listed.accounts.filter((a) => isActive(a.status));
     setAccounts(active);
     setUsed(listed.used);
-    setLimit(listed.limit || 5);
+    setLimit(
+      listed.limit == null || listed.limit === undefined
+        ? 5
+        : Number(listed.limit) || 5
+    );
   }, []);
 
   useEffect(() => {
@@ -237,7 +258,8 @@ export function WorkforceChat({
   const runAppOperation = async (
     text: string,
     toolkit: string,
-    toolArgs?: Record<string, unknown>
+    toolArgs?: Record<string, unknown>,
+    forcedSlug?: string
   ) => {
     const s = loadOperatorState();
     const userId = s.user?.id || "";
@@ -246,25 +268,23 @@ export function WorkforceChat({
         ...prev,
         { role: "assistant", content: "Sign in to use connected apps." },
       ]);
-      return;
+      return false;
     }
 
     const listed = await listComposioConnections(userId);
     const active = listed.accounts.filter((a) => isActive(a.status));
     setAccounts(active);
     setUsed(listed.used);
-    setLimit(listed.limit || 5);
 
     if (!active.length) {
       setLines((prev) => [
         ...prev,
         {
           role: "assistant",
-          content:
-            "No apps connected yet. Open Connections to link an account.",
+          content: "No apps connected yet. Open Connections to link an account.",
         },
       ]);
-      return;
+      return false;
     }
 
     const label = friendlyAppName(toolkit);
@@ -284,19 +304,21 @@ export function WorkforceChat({
           content: `${label} isn’t connected. Connected: ${have || "none"}.`,
         },
       ]);
-      return;
+      return false;
     }
 
-    const tool = guessTool(toolkit, text, toolArgs);
+    const tool = forcedSlug
+      ? { slug: forcedSlug, args: toolArgs || {} }
+      : guessTool(toolkit, text, toolArgs);
     if (!tool) {
       setLines((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: `${label} is connected. For safety I only auto-run read actions from chat (list, check, show). Say something like “list channels” or “check inbox”.`,
+          content: `${label} is connected. For safety I only auto-run read actions from chat.`,
         },
       ]);
-      return;
+      return false;
     }
 
     const exec = await executeComposioTool({
@@ -314,7 +336,7 @@ export function WorkforceChat({
           content: `Couldn’t complete that with ${label}. ${softError(exec.error)}`,
         },
       ]);
-      return;
+      return false;
     }
 
     setLines((prev) => [
@@ -324,12 +346,106 @@ export function WorkforceChat({
         content: `${label}:\n${formatToolResult(exec.result)}`,
       },
     ]);
+    return true;
+  };
+
+  const requestPlan = async (text: string) => {
+    const s = loadOperatorState();
+    const userId = s.user?.id || "";
+    const res = await fetch("/api/nexa/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: text,
+        userId,
+        connectedSlugs: accounts.map((a) => a.toolkit),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!data.ok) {
+      setLines((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: data.error || "Could not build a plan.",
+        },
+      ]);
+      return;
+    }
+
+    const steps = Array.isArray(data.plan?.steps) ? data.plan.steps : [];
+    const runnable: PendingPlanStep[] = steps
+      .filter(
+        (st: any) =>
+          st &&
+          st.toolSlug &&
+          st.readOnly &&
+          !st.requiresApproval
+      )
+      .map((st: any) => ({
+        toolkit: String(st.toolkit || ""),
+        toolSlug: String(st.toolSlug || ""),
+        title: String(st.title || st.toolSlug || "step"),
+        args: st.args && typeof st.args === "object" ? st.args : {},
+      }));
+    setPendingSteps(runnable);
+
+    setLines((prev) => [
+      ...prev,
+      {
+        role: "assistant",
+        content: String(data.message || "Plan ready."),
+      },
+    ]);
+  };
+
+  const runPendingPlan = async () => {
+    if (!pendingSteps.length) {
+      setLines((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "No pending plan steps. Describe the work first.",
+        },
+      ]);
+      return;
+    }
+    const steps = [...pendingSteps];
+    setPendingSteps([]);
+    let okCount = 0;
+    for (const step of steps) {
+      const ok = await runAppOperation(
+        step.title,
+        step.toolkit,
+        step.args,
+        step.toolSlug
+      );
+      if (ok) okCount++;
+    }
+    setLines((prev) => [
+      ...prev,
+      {
+        role: "assistant",
+        content: `Finished ${okCount} of ${steps.length} read step${steps.length === 1 ? "" : "s"}. Write actions still need an employee run or approval.`,
+      },
+    ]);
   };
 
   const handleResult = async (text: string) => {
-    const result = classifyWorkforceMessage(text, ctx);
     const prior = lines;
     setLines((prev) => [...prev, { role: "user", content: text }]);
+
+    if (/^(run it|run the plan|execute plan|go ahead|do it)$/i.test(text.trim())) {
+      await runPendingPlan();
+      return;
+    }
+
+    if (looksMultiStep(text)) {
+      await requestPlan(text);
+      return;
+    }
+
+    const result = classifyWorkforceMessage(text, ctx);
 
     if (result.hireHint && typeof window !== "undefined") {
       try {
@@ -351,10 +467,12 @@ export function WorkforceChat({
       );
       const active = listed.accounts.filter((a) => isActive(a.status));
       const labels = active.map((a) => friendlyAppName(a.toolkit));
+      const lim =
+        listed.limit == null ? "∞" : String(listed.limit || 5);
       const msg =
         labels.length > 0
-          ? `Connected (${listed.used}/${listed.limit || 5}): ${labels.join(", ")}.`
-          : `Nothing connected (${listed.used}/${listed.limit || 5} slots).`;
+          ? `Connected (${listed.used}/${lim}): ${labels.join(", ")}.`
+          : `Nothing connected (${listed.used}/${lim} slots).`;
       setLines((prev) => [...prev, { role: "assistant", content: msg }]);
       if (!labels.length && result.navigateTo) {
         window.setTimeout(() => router.push(result.navigateTo!), 400);
@@ -411,7 +529,7 @@ export function WorkforceChat({
           Nexa
         </h2>
         <p className="mt-0.5 text-[11px] text-zinc-500">
-          Team · apps · work — trained on your digital workforce
+          Plan · apps · team — real actions only
         </p>
       </div>
       <div className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto px-4 py-3">
@@ -419,7 +537,7 @@ export function WorkforceChat({
           <div className="space-y-1 text-sm text-zinc-400 dark:text-zinc-500">
             <p>Ask anything about your team, work, or connected apps.</p>
             <p className="text-xs">
-              Examples: “what’s connected”, “check gmail”, “list my team”, “hire a research employee”
+              Examples: “check gmail then list slack channels”, “what’s connected”, “hire a research employee”
             </p>
           </div>
         )}
