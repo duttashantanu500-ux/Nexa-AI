@@ -4,10 +4,24 @@ import {
   listUserAccounts,
 } from "@/lib/composio/accounts";
 import { composioConfigured, composioUserId } from "@/lib/composio/client";
-import { MAX_COMPOSIO_CONNECTIONS } from "@/lib/plans";
+import {
+  MAX_FREE_CONNECTIONS,
+  effectivePlanId,
+  getPlan,
+} from "@/lib/plans";
+import { getUserSubscription } from "@/lib/billing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+async function resolveLimit(userId: string): Promise<number> {
+  try {
+    const sub = await getUserSubscription(userId);
+    return getPlan(effectivePlanId(sub?.status)).limits.maxConnections;
+  } catch {
+    return MAX_FREE_CONNECTIONS;
+  }
+}
 
 /** GET /api/composio/connections?userId= */
 export async function GET(req: NextRequest) {
@@ -17,8 +31,8 @@ export async function GET(req: NextRequest) {
       configured: false,
       accounts: [],
       used: 0,
-      limit: MAX_COMPOSIO_CONNECTIONS,
-      error: "Composio is not configured.",
+      limit: MAX_FREE_CONNECTIONS,
+      error: "App connections aren’t available right now.",
     });
   }
 
@@ -33,15 +47,20 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const accounts = await listUserAccounts(userId);
-    const used = await countActiveConnections(userId);
+    const [accounts, used, limit] = await Promise.all([
+      listUserAccounts(userId),
+      countActiveConnections(userId),
+      resolveLimit(userId),
+    ]);
+    const finite = Number.isFinite(limit);
     return NextResponse.json({
       ok: true,
       configured: true,
       accounts,
       used,
-      limit: MAX_COMPOSIO_CONNECTIONS,
-      remaining: Math.max(0, MAX_COMPOSIO_CONNECTIONS - used),
+      limit: finite ? limit : null,
+      unlimited: !finite,
+      remaining: finite ? Math.max(0, limit - used) : null,
     });
   } catch (e: any) {
     return NextResponse.json(
