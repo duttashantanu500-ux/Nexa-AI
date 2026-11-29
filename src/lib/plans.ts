@@ -34,10 +34,10 @@ export interface PlanDefinition {
   features: string[];
 }
 
-/** Free-plan connection slots (Composio-connected accounts). */
+/** Free-plan connection slots (fully connected accounts only). */
 export const MAX_FREE_CONNECTIONS = 5;
 
-/** @deprecated use plan-aware limits; kept for older imports */
+/** @deprecated prefer plan-aware limits from getPlanLimitsForUser */
 export const MAX_COMPOSIO_CONNECTIONS = MAX_FREE_CONNECTIONS;
 
 export const PLAN_FREE: PlanDefinition = {
@@ -48,7 +48,7 @@ export const PLAN_FREE: PlanDefinition = {
   limits: {
     maxAgents: 3,
     maxConnections: MAX_FREE_CONNECTIONS,
-    maxRunsPerMonth: 250,
+    maxRunsPerMonth: 100,
     maxChatMessagesPerMonth: 5_000,
     vaultBytes: 500 * 1024 * 1024,
     advancedWorkflow: false,
@@ -57,7 +57,7 @@ export const PLAN_FREE: PlanDefinition = {
   features: [
     "Up to 3 AI employees",
     "Up to 5 app connections",
-    "250 work runs per month",
+    "100 work runs per month",
     "5,000 chat messages per month",
     "500 MB Vault storage",
     "Scheduling",
@@ -72,20 +72,20 @@ export const PLAN_PRO: PlanDefinition = {
   priceMonthlyCents: 900,
   priceLabel: "$9/month",
   limits: {
-    maxAgents: 50,
+    maxAgents: 20,
     maxConnections: Number.POSITIVE_INFINITY,
-    maxRunsPerMonth: 10_000,
+    maxRunsPerMonth: 1_000,
     maxChatMessagesPerMonth: 200_000,
-    vaultBytes: 10 * 1024 * 1024 * 1024,
+    vaultBytes: 5 * 1024 * 1024 * 1024,
     advancedWorkflow: true,
     priorityExecution: true,
   },
   features: [
-    "Up to 50 AI employees",
-    "Unlimited app connections",
-    "10,000 work runs per month",
+    "Up to 20 AI employees",
+    "Unlimited app connection slots",
+    "1,000 work runs per month",
     "200,000 chat messages per month",
-    "10 GB Vault storage",
+    "5 GB Vault storage",
     "Scheduling",
     "AI Employee Builder",
     "Work history",
@@ -115,6 +115,7 @@ export function effectivePlanId(
 }
 
 export function formatBytesLimit(bytes: number): string {
+  if (!Number.isFinite(bytes)) return "Unlimited";
   if (bytes >= 1024 * 1024 * 1024) {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(0)} GB`;
   }
@@ -122,6 +123,11 @@ export function formatBytesLimit(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(0)} MB`;
   }
   return `${bytes} B`;
+}
+
+export function formatConnectionLimit(n: number): string {
+  if (!Number.isFinite(n)) return "Unlimited";
+  return String(n);
 }
 
 export const LIMIT_MESSAGES = {
