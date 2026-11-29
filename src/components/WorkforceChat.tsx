@@ -7,11 +7,7 @@ import {
   type WorkforceContext,
 } from "@/lib/workforceIntent";
 import { loadOperatorState } from "@/lib/operatorStore";
-import {
-  executeComposioTool,
-  listComposioConnections,
-} from "@/lib/composio/chatTools";
-import { formatToolResult } from "@/lib/composio/formatToolResult";
+import { listComposioConnections } from "@/lib/composio/chatTools";
 
 type Line = { role: "user" | "assistant"; content: string };
 
@@ -22,6 +18,7 @@ type PendingPlanStep = {
   toolSlug: string;
   title: string;
   args?: Record<string, unknown>;
+  stepIndex: number;
 };
 
 function friendlyAppName(raw: string): string {
@@ -186,6 +183,54 @@ async function groundedReply(
   return null;
 }
 
+/** Verified server execution path */
+async function executeVerifiedStep(params: {
+  userId: string;
+  toolkit: string;
+  toolSlug: string;
+  args?: Record<string, unknown>;
+  taskId?: string | null;
+  stepIndex?: number;
+}): Promise<{
+  ok: boolean;
+  status?: string;
+  summary?: string;
+  formatted?: string;
+  error?: string;
+}> {
+  try {
+    const res = await fetch("/api/nexa/execute-step", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: params.userId,
+        toolkit: params.toolkit,
+        toolSlug: params.toolSlug,
+        arguments: params.args || {},
+        taskId: params.taskId || undefined,
+        stepIndex: params.stepIndex,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!data.ok) {
+      return {
+        ok: false,
+        status: data.status || "failed",
+        error: softError(String(data.error || data.summary || "Failed")),
+        summary: data.summary,
+      };
+    }
+    return {
+      ok: true,
+      status: data.status || "completed",
+      summary: data.summary,
+      formatted: data.formatted || data.summary || "Done.",
+    };
+  } catch {
+    return { ok: false, error: "Could not reach execution service." };
+  }
+}
+
 export function WorkforceChat({
   agentNames = [],
   agentIdsByName = {},
@@ -205,6 +250,7 @@ export function WorkforceChat({
   const [used, setUsed] = useState(0);
   const [limit, setLimit] = useState(5);
   const [pendingSteps, setPendingSteps] = useState<PendingPlanStep[]>([]);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const refreshConnections = useCallback(async () => {
@@ -321,11 +367,11 @@ export function WorkforceChat({
       return false;
     }
 
-    const exec = await executeComposioTool({
+    const exec = await executeVerifiedStep({
       userId,
+      toolkit: match.toolkit,
       toolSlug: tool.slug,
-      connectedAccountId: match.id,
-      arguments: tool.args,
+      args: tool.args,
     });
 
     if (!exec.ok) {
@@ -333,17 +379,24 @@ export function WorkforceChat({
         ...prev,
         {
           role: "assistant",
-          content: `Couldn’t complete that with ${label}. ${softError(exec.error)}`,
+          content: `Couldn’t complete that with ${label}. ${softError(exec.error || "")}`,
         },
       ]);
       return false;
     }
 
+    const statusNote =
+      exec.status === "partial"
+        ? " (no items returned)"
+        : exec.status === "completed"
+          ? ""
+          : ` (${exec.status})`;
+
     setLines((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: `${label}:\n${formatToolResult(exec.result)}`,
+        content: `${label}${statusNote}:\n${exec.formatted || exec.summary || "Done."}`,
       },
     ]);
     return true;
@@ -373,21 +426,22 @@ export function WorkforceChat({
       return;
     }
 
+    const taskId = data.taskId ? String(data.taskId) : null;
+    setActiveTaskId(taskId);
+
     const steps = Array.isArray(data.plan?.steps) ? data.plan.steps : [];
-    const runnable: PendingPlanStep[] = steps
-      .filter(
-        (st: any) =>
-          st &&
-          st.toolSlug &&
-          st.readOnly &&
-          !st.requiresApproval
-      )
-      .map((st: any) => ({
-        toolkit: String(st.toolkit || ""),
-        toolSlug: String(st.toolSlug || ""),
-        title: String(st.title || st.toolSlug || "step"),
-        args: st.args && typeof st.args === "object" ? st.args : {},
-      }));
+    const runnable: PendingPlanStep[] = [];
+    steps.forEach((st: any, idx: number) => {
+      if (st && st.toolSlug && st.readOnly && !st.requiresApproval) {
+        runnable.push({
+          toolkit: String(st.toolkit || ""),
+          toolSlug: String(st.toolSlug || ""),
+          title: String(st.title || st.toolSlug || "step"),
+          args: st.args && typeof st.args === "object" ? st.args : {},
+          stepIndex: idx,
+        });
+      }
+    });
     setPendingSteps(runnable);
 
     setLines((prev) => [
@@ -410,23 +464,65 @@ export function WorkforceChat({
       ]);
       return;
     }
-    const steps = [...pendingSteps];
-    setPendingSteps([]);
-    let okCount = 0;
-    for (const step of steps) {
-      const ok = await runAppOperation(
-        step.title,
-        step.toolkit,
-        step.args,
-        step.toolSlug
-      );
-      if (ok) okCount++;
+
+    const s = loadOperatorState();
+    const userId = s.user?.id || "";
+    if (!userId) {
+      setLines((prev) => [
+        ...prev,
+        { role: "assistant", content: "Sign in required." },
+      ]);
+      return;
     }
+
+    const steps = [...pendingSteps];
+    const taskId = activeTaskId;
+    setPendingSteps([]);
+
+    let completed = 0;
+    let partial = 0;
+    let failed = 0;
+
+    for (const step of steps) {
+      const exec = await executeVerifiedStep({
+        userId,
+        toolkit: step.toolkit,
+        toolSlug: step.toolSlug,
+        args: step.args,
+        taskId,
+        stepIndex: step.stepIndex,
+      });
+
+      const label = friendlyAppName(step.toolkit);
+      if (!exec.ok || exec.status === "failed") {
+        failed++;
+        setLines((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: `${label} — failed: ${softError(exec.error || exec.summary || "")}`,
+          },
+        ]);
+        continue;
+      }
+      if (exec.status === "partial") partial++;
+      else completed++;
+
+      setLines((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: `${label}${exec.status === "partial" ? " (empty)" : ""}:\n${exec.formatted || exec.summary || "Done."}`,
+        },
+      ]);
+    }
+
+    setActiveTaskId(null);
     setLines((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: `Finished ${okCount} of ${steps.length} read step${steps.length === 1 ? "" : "s"}. Write actions still need an employee run or approval.`,
+        content: `Plan finished — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}. Write actions still need an employee run or approval.`,
       },
     ]);
   };
@@ -529,7 +625,7 @@ export function WorkforceChat({
           Nexa
         </h2>
         <p className="mt-0.5 text-[11px] text-zinc-500">
-          Plan · apps · team — real actions only
+          Plan · verify · execute — real actions only
         </p>
       </div>
       <div className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto px-4 py-3">
@@ -537,7 +633,7 @@ export function WorkforceChat({
           <div className="space-y-1 text-sm text-zinc-400 dark:text-zinc-500">
             <p>Ask anything about your team, work, or connected apps.</p>
             <p className="text-xs">
-              Examples: “check gmail then list slack channels”, “what’s connected”, “hire a research employee”
+              Examples: “check gmail then list slack channels”, “run it”, “what’s connected”
             </p>
           </div>
         )}
