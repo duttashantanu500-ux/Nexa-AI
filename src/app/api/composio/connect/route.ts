@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { assertCanAddConnection } from "@/lib/composio/accounts";
 import {
   composioConfigured,
   composioFetch,
   composioUserId,
 } from "@/lib/composio/client";
+import { getPlan, effectivePlanId, MAX_FREE_CONNECTIONS } from "@/lib/plans";
+import { getUserSubscription } from "@/lib/billing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -81,7 +84,45 @@ function extractItems(data: any): any[] {
   return [];
 }
 
-/** Only return auth configs that belong to this exact toolkit. */
+function classifyProviderError(
+  status: number,
+  message: string
+): { code: string; userMessage: string } {
+  const m = String(message || "").toLowerCase();
+  if (status === 401 || /unauthorized|invalid api key|authentication/i.test(m)) {
+    return {
+      code: "provider_unauthorized",
+      userMessage:
+        "App connections couldn’t be authorized by the server. Please try again later or contact support.",
+    };
+  }
+  if (status === 403 || /forbidden|permission/i.test(m)) {
+    return {
+      code: "provider_forbidden",
+      userMessage:
+        "This app isn’t allowed for your workspace yet. Try another app or contact support.",
+    };
+  }
+  if (/custom.?auth|auth.?config|client.?id|oauth.?app|not supported|managed auth/i.test(m)) {
+    return {
+      code: "needs_custom_oauth",
+      userMessage:
+        "This app needs extra setup before sign-in works. Try Gmail, Slack, Notion, or GitHub, or try again later.",
+    };
+  }
+  if (/rate.?limit|too many/i.test(m)) {
+    return {
+      code: "rate_limited",
+      userMessage: "Too many connection attempts. Wait a moment and try again.",
+    };
+  }
+  return {
+    code: "link_failed",
+    userMessage:
+      "Couldn’t open the sign-in page for that app. Try another app or try again in a moment.",
+  };
+}
+
 async function listAuthConfigsForToolkit(toolkit: string): Promise<any[]> {
   const tk = toolkit.toLowerCase();
   const queries = [
@@ -93,15 +134,10 @@ async function listAuthConfigsForToolkit(toolkit: string): Promise<any[]> {
     const res = await composioFetch(path);
     if (!res.ok) continue;
     const items = extractItems(res.data);
-    const matched = items.filter((a: any) => {
-      const slug = toolkitSlugOf(a);
-      // Strict: must match. Never accept empty slug (that caused Gmail reuse).
-      return slug === tk;
-    });
+    const matched = items.filter((a: any) => toolkitSlugOf(a) === tk);
     if (matched.length) return matched;
   }
 
-  // Unfiltered list — still strict match only
   const all = await composioFetch(`/auth_configs?limit=100`);
   if (all.ok) {
     return extractItems(all.data).filter((a: any) => toolkitSlugOf(a) === tk);
@@ -118,7 +154,7 @@ async function createManagedAuthConfig(
       toolkit: { slug: tk },
       auth_config: {
         type: "use_composio_managed_auth",
-        name: `${tk}-nexa`,
+        name: `${tk}-nexa-${Date.now()}`,
       },
     },
     {
@@ -144,7 +180,6 @@ async function createManagedAuthConfig(
         ""
     );
     const id = extractAuthConfigId(created.data);
-    // Prefer id from response; verify toolkit when present
     const respSlug = toolkitSlugOf(created.data?.toolkit || created.data);
     if (created.ok && id && (!respSlug || respSlug === tk)) {
       return { id, status: created.status };
@@ -185,7 +220,6 @@ async function resolveAuthConfigId(
     const id = extractAuthConfigId(preferred);
     if (id) return { id };
   }
-  // Always create for this toolkit — never fall back to another app’s config
   return createManagedAuthConfig(toolkit);
 }
 
@@ -193,9 +227,23 @@ async function createLinkSession(
   authConfigId: string,
   userId: string,
   callbackUrl: string,
-  toolkit: string
-): Promise<{ redirectUrl: string | null; id: string | null; error?: string }> {
+  toolkit: string,
+  sessionId: string
+): Promise<{
+  redirectUrl: string | null;
+  id: string | null;
+  status?: number;
+  error?: string;
+  rawMessage?: string;
+}> {
   const bodies = [
+    {
+      auth_config_id: authConfigId,
+      user_id: userId,
+      callback_url: callbackUrl,
+      // Unique session so cancelled attempts never reuse each other
+      metadata: { nexa_session: sessionId, toolkit },
+    },
     {
       auth_config_id: authConfigId,
       user_id: userId,
@@ -207,11 +255,18 @@ async function createLinkSession(
     },
   ];
 
+  let lastStatus = 0;
+  let lastMsg = "";
+
   for (const body of bodies) {
     const link = await composioFetch(`/connected_accounts/link`, {
       method: "POST",
       body: JSON.stringify(body),
     });
+    lastStatus = link.status;
+    lastMsg = String(
+      link.data?.error?.message || link.data?.message || link.data?.error || ""
+    );
     const url = deepPickRedirect(link.data);
     if (link.ok && url) {
       return {
@@ -221,6 +276,7 @@ async function createLinkSession(
           link.data?.connectedAccountId ||
           link.data?.id ||
           null,
+        status: link.status,
       };
     }
   }
@@ -228,7 +284,10 @@ async function createLinkSession(
   const initiatedBodies = [
     {
       auth_config: { id: authConfigId },
-      connection: { user_id: userId, callback_url: callbackUrl },
+      connection: {
+        user_id: userId,
+        callback_url: callbackUrl,
+      },
     },
     {
       auth_config_id: authConfigId,
@@ -243,11 +302,19 @@ async function createLinkSession(
       method: "POST",
       body: JSON.stringify(body),
     });
+    lastStatus = initiated.status;
+    lastMsg = String(
+      initiated.data?.error?.message ||
+        initiated.data?.message ||
+        initiated.data?.error ||
+        lastMsg
+    );
     const url = deepPickRedirect(initiated.data);
     if (initiated.ok && url) {
       return {
         redirectUrl: url,
         id: initiated.data?.id ? String(initiated.data.id) : null,
+        status: initiated.status,
       };
     }
   }
@@ -255,18 +322,34 @@ async function createLinkSession(
   return {
     redirectUrl: null,
     id: null,
-    error: "Couldn’t open the sign-in page for that app.",
+    status: lastStatus,
+    error: lastMsg || "Couldn’t open the sign-in page for that app.",
+    rawMessage: lastMsg,
   };
 }
 
-/** POST — start app connection. Enforces max 3 accounts. */
+async function resolveConnectionLimit(userId: string): Promise<number> {
+  try {
+    const sub = await getUserSubscription(userId);
+    const planId = effectivePlanId(sub?.status);
+    return getPlan(planId).limits.maxConnections;
+  } catch {
+    return MAX_FREE_CONNECTIONS;
+  }
+}
+
+/** POST — start app connection (plan-aware; unique session). */
 export async function POST(req: NextRequest) {
+  const sessionId = randomUUID();
+
   if (!composioConfigured()) {
     return NextResponse.json(
       {
         ok: false,
         error:
           "App connections aren’t available right now. Please try again later.",
+        sessionId,
+        lifecycle: "failed",
       },
       { status: 503 }
     );
@@ -281,29 +364,40 @@ export async function POST(req: NextRequest) {
 
     if (!userId) {
       return NextResponse.json(
-        { ok: false, error: "Sign in required." },
+        {
+          ok: false,
+          error: "Sign in required.",
+          sessionId,
+          lifecycle: "failed",
+        },
         { status: 401 }
       );
     }
     if (!toolkit) {
       return NextResponse.json(
-        { ok: false, error: "Choose an app to connect." },
+        {
+          ok: false,
+          error: "Choose an app to connect.",
+          sessionId,
+          lifecycle: "failed",
+        },
         { status: 400 }
       );
     }
 
-    const gate = await assertCanAddConnection(userId).catch(() => ({
-      ok: true as const,
-      used: 0,
-    }));
+    const maxConnections = await resolveConnectionLimit(userId);
+    const gate = await assertCanAddConnection(userId, maxConnections).catch(
+      () => ({ ok: true as const, used: 0, limit: maxConnections })
+    );
     if (!gate.ok) {
       return NextResponse.json(
         {
           ok: false,
-          error:
-            "You’ve used all 3 connection slots. Disconnect an app to free one.",
+          error: gate.message,
           used: gate.used,
-          limit: 3,
+          limit: gate.limit,
+          sessionId,
+          lifecycle: "failed",
         },
         { status: 403 }
       );
@@ -315,20 +409,25 @@ export async function POST(req: NextRequest) {
       req.nextUrl.origin;
     const callbackUrl = `${origin}/connections?connected=${encodeURIComponent(
       toolkit
-    )}`;
+    )}&session=${encodeURIComponent(sessionId)}`;
 
     const auth = await resolveAuthConfigId(toolkit);
     if (!auth.id) {
+      const classified = classifyProviderError(
+        auth.status || 0,
+        auth.error || ""
+      );
       return NextResponse.json(
         {
           ok: false,
-          error:
-            auth.error ||
-            "Couldn’t prepare sign-in for that app. Try another app or try again.",
+          error: classified.userMessage,
+          code: classified.code,
           step: "auth_config",
           toolkit,
+          sessionId,
+          lifecycle: "failed",
         },
-        { status: 502 }
+        { status: auth.status === 401 ? 401 : 502 }
       );
     }
 
@@ -336,35 +435,50 @@ export async function POST(req: NextRequest) {
       auth.id,
       userId,
       callbackUrl,
-      toolkit
+      toolkit,
+      sessionId
     );
     if (!result.redirectUrl) {
+      const classified = classifyProviderError(
+        result.status || 0,
+        result.rawMessage || result.error || ""
+      );
       return NextResponse.json(
         {
           ok: false,
-          error:
-            result.error ||
-            "Couldn’t open the sign-in page for that app. Try again in a moment.",
+          error: classified.userMessage,
+          code: classified.code,
           step: "link",
           toolkit,
+          sessionId,
+          lifecycle: "failed",
         },
-        { status: 502 }
+        { status: result.status === 401 ? 401 : 502 }
       );
     }
+
+    const remaining = Number.isFinite(gate.limit)
+      ? Math.max(0, gate.limit - gate.used)
+      : null;
 
     return NextResponse.json({
       ok: true,
       redirectUrl: result.redirectUrl,
       connectionRequestId: result.id,
       toolkit,
+      sessionId,
+      lifecycle: "connecting",
       used: gate.used,
-      remaining: Math.max(0, 3 - gate.used),
+      limit: gate.limit,
+      remaining,
     });
   } catch {
     return NextResponse.json(
       {
         ok: false,
         error: "Could not start connection. Please try again.",
+        sessionId,
+        lifecycle: "failed",
       },
       { status: 500 }
     );
