@@ -1,0 +1,249 @@
+/**
+ * Multi-step execution planner for Nexa main chat / workforce.
+ * Builds dependency-aware plans from natural language.
+ * Never invents tool results — only plans steps for real execution.
+ */
+
+import {
+  discoverAppsForIntent,
+  discoverToolsForToolkit,
+  inferToolkitHints,
+  type DiscoveredTool,
+} from "./capabilityDiscovery";
+
+export type PlanStepStatus =
+  | "pending"
+  | "running"
+  | "waiting_approval"
+  | "completed"
+  | "partial"
+  | "failed"
+  | "cancelled"
+  | "skipped";
+
+export type PlanStep = {
+  id: string;
+  title: string;
+  toolkit: string;
+  toolSlug?: string;
+  args?: Record<string, unknown>;
+  requiresConnection: boolean;
+  requiresApproval: boolean;
+  readOnly: boolean;
+  dependsOn: string[];
+  status: PlanStepStatus;
+  resultSummary?: string;
+  error?: string;
+};
+
+export type ExecutionPlan = {
+  objective: string;
+  steps: PlanStep[];
+  missingApps: string[];
+  needsClarification?: string;
+  canRunDirectly: boolean;
+};
+
+function isWriteIntent(text: string): boolean {
+  return /\b(send|post|create|add|update|delete|remove|write|compose|publish|invite)\b/i.test(
+    text
+  );
+}
+
+function isReadIntent(text: string): boolean {
+  return /\b(check|list|show|get|fetch|read|search|find|summarize|review|scan)\b/i.test(
+    text
+  );
+}
+
+function pickReadTool(
+  toolkit: string,
+  tools: DiscoveredTool[],
+  text: string
+): DiscoveredTool | null {
+  if (!tools.length) return null;
+  const t = text.toLowerCase();
+  const prefer = (re: RegExp) => tools.find((x) => re.test(x.slug + x.name));
+
+  if (toolkit === "gmail") {
+    return prefer(/FETCH|LIST|GET.*MAIL|MESSAGE/i) || tools[0];
+  }
+  if (toolkit === "slack") {
+    if (/channel/i.test(t)) return prefer(/CHANNEL/i) || tools[0];
+    return prefer(/LIST|CHANNEL/i) || tools[0];
+  }
+  if (toolkit === "notion") {
+    return prefer(/SEARCH|LIST|QUERY/i) || tools[0];
+  }
+  if (toolkit === "github") {
+    return prefer(/LIST.*REPO|REPO/i) || tools[0];
+  }
+  return prefer(/LIST|GET|SEARCH|FETCH/i) || tools[0];
+}
+
+/** Build a plan from user text + connected toolkits. */
+export async function buildExecutionPlan(params: {
+  text: string;
+  connectedSlugs: string[];
+}): Promise<ExecutionPlan> {
+  const text = (params.text || "").trim();
+  const connected = new Set(
+    (params.connectedSlugs || []).map((s) => s.toLowerCase())
+  );
+
+  const hints = inferToolkitHints(text);
+  let apps = hints.map((slug) => ({
+    slug,
+    name: slug,
+    description: "",
+    connected: connected.has(slug),
+  }));
+
+  // Enrich with live search when few hints
+  if (apps.length < 2 && text.length > 12) {
+    try {
+      const discovered = await discoverAppsForIntent(
+        text,
+        Array.from(connected)
+      );
+      for (const d of discovered) {
+        if (!apps.find((a) => a.slug === d.slug)) {
+          apps.push(d);
+        }
+      }
+    } catch {
+      /* offline discovery ok */
+    }
+  }
+
+  apps = apps.slice(0, 5);
+  const missingApps = apps
+    .filter((a) => !connected.has(a.slug))
+    .map((a) => a.slug);
+
+  const write = isWriteIntent(text);
+  const read = isReadIntent(text) || !write;
+
+  const steps: PlanStep[] = [];
+  let i = 0;
+
+  for (const app of apps) {
+    if (!connected.has(app.slug)) {
+      steps.push({
+        id: `step_${++i}`,
+        title: `Connect ${app.name || app.slug}`,
+        toolkit: app.slug,
+        requiresConnection: true,
+        requiresApproval: false,
+        readOnly: true,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
+    let tools: DiscoveredTool[] = [];
+    try {
+      tools = await discoverToolsForToolkit(app.slug, text);
+    } catch {
+      tools = [];
+    }
+
+    if (read) {
+      const tool = pickReadTool(app.slug, tools, text);
+      steps.push({
+        id: `step_${++i}`,
+        title: tool
+          ? `${tool.name}`
+          : `Read from ${app.name || app.slug}`,
+        toolkit: app.slug,
+        toolSlug: tool?.slug,
+        args: {},
+        requiresConnection: true,
+        requiresApproval: false,
+        readOnly: true,
+        dependsOn: [],
+        status: "pending",
+      });
+    }
+
+    if (write) {
+      steps.push({
+        id: `step_${++i}`,
+        title: `Write action on ${app.name || app.slug} (needs approval)`,
+        toolkit: app.slug,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: steps.length ? [steps[steps.length - 1].id] : [],
+        status: "pending",
+      });
+    }
+  }
+
+  // Multi-app business objective without clear apps
+  if (!steps.length && /\b(lead|customer|crm|research|follow.?up)\b/i.test(text)) {
+    const sequence = ["gmail", "hubspot", "slack"].filter(Boolean);
+    for (const slug of sequence) {
+      steps.push({
+        id: `step_${++i}`,
+        title: connected.has(slug)
+          ? `Work with ${slug}`
+          : `Connect ${slug}`,
+        toolkit: slug,
+        requiresConnection: true,
+        requiresApproval: /hubspot|slack/.test(slug),
+        readOnly: slug === "gmail",
+        dependsOn: [],
+        status: "pending",
+      });
+      if (!connected.has(slug) && !missingApps.includes(slug)) {
+        missingApps.push(slug);
+      }
+    }
+  }
+
+  const runnable = steps.filter(
+    (s) =>
+      s.toolSlug &&
+      s.readOnly &&
+      connected.has(s.toolkit) &&
+      !s.requiresApproval
+  );
+
+  return {
+    objective: text.slice(0, 240),
+    steps,
+    missingApps: Array.from(new Set(missingApps)),
+    needsClarification:
+      !steps.length && text.length > 8
+        ? "Which app or employee should handle this?"
+        : undefined,
+    canRunDirectly: runnable.length > 0 && missingApps.length === 0,
+  };
+}
+
+/** Format plan for chat (no fake success). */
+export function formatPlanForChat(plan: ExecutionPlan): string {
+  if (plan.needsClarification && !plan.steps.length) {
+    return plan.needsClarification;
+  }
+  const lines: string[] = ["Here’s the plan:"];
+  plan.steps.forEach((s, idx) => {
+    const flag = s.requiresApproval
+      ? " (approval)"
+      : !s.toolSlug && s.requiresConnection
+        ? " (connect first)"
+        : "";
+    lines.push(`${idx + 1}. ${s.title}${flag}`);
+  });
+  if (plan.missingApps.length) {
+    lines.push(
+      `\nConnect first: ${plan.missingApps.join(", ")}. Open Connections to link them.`
+    );
+  }
+  if (plan.canRunDirectly) {
+    lines.push("\nI can run the read steps now if you want — say “run it”.");
+  }
+  return lines.join("\n");
+}
