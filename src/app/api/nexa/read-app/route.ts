@@ -22,7 +22,7 @@ function scoreReadTool(slug: string, name: string, text: string): number {
   let score = 0;
   if (/send|create|post|delete|update|write|publish|invite|revoke|upload/i.test(blob))
     return -100;
-  if (/list|fetch|get|search|read|find|query/i.test(blob)) score += 10;
+  if (/list|fetch|get|search|read|find|query|retrieve|show/i.test(blob)) score += 10;
   if (/profile|assistant|cse|admin|settings|watch|batch|label/i.test(blob))
     score -= 15;
   const t = text.toLowerCase();
@@ -47,12 +47,12 @@ const KNOWN: Record<string, string> = {
   trello: "TRELLO_GET_BOARDS",
   jira: "JIRA_GET_ALL_PROJECTS",
   hubspot: "HUBSPOT_LIST_CONTACTS",
+  shopify: "SHOPIFY_GET_PRODUCTS",
 };
 
 /**
  * POST /api/nexa/read-app
  * Discover a safe read tool for any connected toolkit and run it.
- * Body: { userId, toolkit, message? }
  */
 export async function POST(req: NextRequest) {
   if (!composioConfigured()) {
@@ -111,15 +111,20 @@ export async function POST(req: NextRequest) {
           scoreReadTool(a.slug, a.name, message)
       );
       const best = ranked[0];
-      if (best && scoreReadTool(best.slug, best.name, message) > 0) {
+      if (best && scoreReadTool(best.slug, best.name, message) > -5) {
         toolSlug = best.slug;
+      } else if (ranked.length) {
+        const safe = ranked.find(
+          (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
+        );
+        if (safe) toolSlug = safe.slug;
       }
     }
 
     if (!toolSlug) {
       return NextResponse.json({
         ok: false,
-        error: `${match.toolkit} is connected, but I couldn’t pick a safe read action. Open an employee to configure steps.`,
+        error: `${match.toolkit} is connected, but no safe read action was found. Add a step on an employee with the exact action you need.`,
       });
     }
 
@@ -127,8 +132,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
+          needsConfirmation: true,
           error:
-            "That action needs an employee run or approval — not direct chat execution.",
+            "That action changes data. Say “approve” after planning it, or run it on an employee.",
+          toolSlug,
+          toolkit: match.toolkit,
         },
         { status: 403 }
       );
