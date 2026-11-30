@@ -163,6 +163,7 @@ export default function TeamPage() {
   const assignTask = async (teamId: string) => {
     const uid = userId();
     const title = (taskTitle[teamId] || "").trim();
+    const employeeId = taskEmployee[teamId] || "";
     if (!uid || !title) return;
     setAssignBusy(teamId);
     setError("");
@@ -174,7 +175,7 @@ export default function TeamPage() {
           userId: uid,
           teamId,
           title,
-          employeeId: taskEmployee[teamId] || "",
+          employeeId,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -184,8 +185,13 @@ export default function TeamPage() {
       }
       setTaskTitle((prev) => ({ ...prev, [teamId]: "" }));
       await refresh();
-      if (data.next?.employeePath) {
-        // Soft hint only — user chooses when to start work
+      // Open employee with task context — user still presses Start work (no auto-fake run)
+      if (employeeId) {
+        const q = new URLSearchParams({
+          task: title,
+          teamTaskId: String(data.task?.id || ""),
+        });
+        router.push(`/agents/${employeeId}?${q.toString()}`);
       }
     } catch {
       setError("Could not assign task.");
@@ -381,11 +387,11 @@ export default function TeamPage() {
                         onClick={() => void assignTask(t.id)}
                         className="rounded-lg bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
                       >
-                        {assignBusy === t.id ? "Saving…" : "Assign"}
+                        {assignBusy === t.id ? "Saving…" : "Assign & open"}
                       </button>
                     </div>
                     <p className="mt-1 text-[11px] text-zinc-500">
-                      Does not auto-run. Open the employee and Start work for real execution.
+                      Opens the employee with this task. Press Start work there — nothing is auto-faked.
                     </p>
                   </div>
 
@@ -399,6 +405,9 @@ export default function TeamPage() {
                           const emp = employees.find(
                             (e) => e.id === task.assigned_employee_id
                           );
+                          const href = task.assigned_employee_id
+                            ? `/agents/${task.assigned_employee_id}?task=${encodeURIComponent(task.title)}&teamTaskId=${encodeURIComponent(task.id)}`
+                            : undefined;
                           return (
                             <li
                               key={task.id}
@@ -408,9 +417,9 @@ export default function TeamPage() {
                                 {task.status}
                               </span>
                               <span>{task.title}</span>
-                              {task.assigned_employee_id ? (
+                              {href ? (
                                 <Link
-                                  href={`/agents/${task.assigned_employee_id}`}
+                                  href={href}
                                   className="text-indigo-600 hover:underline"
                                 >
                                   → {emp?.name || "Open employee"}
