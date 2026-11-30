@@ -89,6 +89,7 @@ function withRunnableDefaults(
       config.title = titleGuess || "Report";
     }
     if (action === "local_data.note" && !String(config.note || "").trim()) {
+
       config.note = purpose;
     }
     if (action === "notion.create_page") {
@@ -120,6 +121,7 @@ export default function AgentDetailPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const teamTaskTitle = (searchParams.get("task") || "").trim();
+  const teamTaskId = (searchParams.get("teamTaskId") || "").trim();
   const [agent, setAgent] = useState<Agent | null>(null);
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [running, setRunning] = useState(false);
@@ -325,9 +327,37 @@ export default function AgentDetailPage() {
         setError(msg);
       }
     }
+
+    if (teamTaskId) {
+      try {
+        const latest = listAgentRuns(agent.id).find((r) => r.id === runId);
+        const st = String(latest?.status || "failed");
+        const mapped =
+          st === "succeeded" || st === "completed"
+            ? "completed"
+            : st === "waiting_for_approval"
+              ? "waiting_approval"
+              : st === "running"
+                ? "running"
+                : "failed";
+        await fetch("/api/nexa/teams/tasks", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: uid,
+            taskId: teamTaskId,
+            status: mapped,
+            resultSummary: latest?.summary || latest?.error || "",
+          }),
+        });
+      } catch {
+        /* non-blocking */
+      }
+    }
+
     setRunning(false);
     refresh();
-  }, [agent, running, refresh]);
+  }, [agent, running, refresh, teamTaskId]);
 
   const saveNotionParent = () => {
     const v = notionParentInput.trim();
