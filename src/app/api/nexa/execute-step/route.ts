@@ -16,9 +16,16 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+function isWriteSlug(toolSlug: string): boolean {
+  return /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE/i.test(
+    toolSlug
+  );
+}
+
 /**
  * POST /api/nexa/execute-step
- * Runs one read tool with verification. Never fakes success.
+ * Runs a tool with verification.
+ * Writes require body.confirmed === true (user explicitly approved).
  */
 export async function POST(req: NextRequest) {
   if (!composioConfigured()) {
@@ -43,6 +50,7 @@ export async function POST(req: NextRequest) {
     const taskId = body.taskId ? String(body.taskId) : null;
     const stepIndex =
       typeof body.stepIndex === "number" ? body.stepIndex : undefined;
+    const confirmed = body.confirmed === true || body.allowWrite === true;
 
     if (!userId) {
       return NextResponse.json(
@@ -57,13 +65,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Block obvious write tools from this direct path
-    if (/SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE/i.test(toolSlug)) {
+    if (isWriteSlug(toolSlug) && !confirmed) {
       return NextResponse.json(
         {
           ok: false,
+          needsConfirmation: true,
           error:
-            "That action needs an employee run or explicit approval — not direct chat execution.",
+            "This will change data in the app. Say “approve” or “run it” to confirm.",
+          toolSlug,
+          toolkit,
         },
         { status: 403 }
       );
@@ -155,6 +165,8 @@ export async function POST(req: NextRequest) {
       formatted: formatToolResult(result.data),
       result: result.data,
       toolkit: match.toolkit,
+      toolSlug,
+      wrote: isWriteSlug(toolSlug),
     });
   } catch {
     return NextResponse.json(
