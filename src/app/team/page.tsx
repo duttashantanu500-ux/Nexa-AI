@@ -23,10 +23,20 @@ type TeamRow = {
   members?: TeamMember[];
 };
 
+type TeamTask = {
+  id: string;
+  team_id: string;
+  assigned_employee_id?: string | null;
+  title: string;
+  status: string;
+  result_summary?: string | null;
+};
+
 export default function TeamPage() {
   const router = useRouter();
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [employees, setEmployees] = useState<Agent[]>([]);
+  const [tasksByTeam, setTasksByTeam] = useState<Record<string, TeamTask[]>>({});
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -34,6 +44,9 @@ export default function TeamPage() {
   const [objective, setObjective] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
+  const [taskTitle, setTaskTitle] = useState<Record<string, string>>({});
+  const [taskEmployee, setTaskEmployee] = useState<Record<string, string>>({});
+  const [assignBusy, setAssignBusy] = useState<string | null>(null);
 
   const userId = () => loadOperatorState().user?.id || "";
 
@@ -48,15 +61,28 @@ export default function TeamPage() {
     setError("");
 
     try {
-      const [teamRes, agentRes] = await Promise.all([
+      const [teamRes, agentRes, tasksRes] = await Promise.all([
         fetch(`/api/nexa/teams?userId=${encodeURIComponent(uid)}`).then((r) =>
           r.json().catch(() => ({}))
         ),
         fetchServerAgents(),
+        fetch(`/api/nexa/teams/tasks?userId=${encodeURIComponent(uid)}`).then(
+          (r) => r.json().catch(() => ({}))
+        ),
       ]);
 
       if (Array.isArray(teamRes.teams)) setTeams(teamRes.teams);
       if (teamRes.note) setNote(String(teamRes.note));
+
+      const map: Record<string, TeamTask[]> = {};
+      if (Array.isArray(tasksRes.tasks)) {
+        for (const t of tasksRes.tasks as TeamTask[]) {
+          const key = t.team_id;
+          if (!map[key]) map[key] = [];
+          map[key].push(t);
+        }
+      }
+      setTasksByTeam(map);
 
       let list: Agent[] = (s.agents || []).filter(
         (a) => String(a.status) !== "archived"
@@ -134,12 +160,46 @@ export default function TeamPage() {
     }
   };
 
+  const assignTask = async (teamId: string) => {
+    const uid = userId();
+    const title = (taskTitle[teamId] || "").trim();
+    if (!uid || !title) return;
+    setAssignBusy(teamId);
+    setError("");
+    try {
+      const res = await fetch("/api/nexa/teams/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: uid,
+          teamId,
+          title,
+          employeeId: taskEmployee[teamId] || "",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!data.ok) {
+        setError(data.error || "Could not assign task.");
+        return;
+      }
+      setTaskTitle((prev) => ({ ...prev, [teamId]: "" }));
+      await refresh();
+      if (data.next?.employeePath) {
+        // Soft hint only — user chooses when to start work
+      }
+    } catch {
+      setError("Could not assign task.");
+    } finally {
+      setAssignBusy(null);
+    }
+  };
+
   return (
     <AppShell>
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
         <PageHeader
           title="Teams"
-          subtitle="Group real AI employees around a shared objective. No simulated teammates."
+          subtitle="Group real AI employees, assign real tasks. Execution happens on the employee — never simulated."
         />
 
         {note && (
@@ -249,6 +309,7 @@ export default function TeamPage() {
                       {t.status}
                     </span>
                   </div>
+
                   <div className="mt-3">
                     <p className="text-xs font-medium text-zinc-500">Members</p>
                     {(t.members || []).length === 0 ? (
@@ -267,17 +328,100 @@ export default function TeamPage() {
                               >
                                 {emp?.name || m.role_label || m.employee_id}
                               </Link>
-                              {m.responsibilities ? (
-                                <span className="text-zinc-500">
-                                  {" — "}{m.responsibilities.slice(0, 80)}
-                                </span>
-                              ) : null}
                             </li>
                           );
                         })}
                       </ul>
                     )}
                   </div>
+
+                  <div className="mt-4 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+                    <p className="text-xs font-medium text-zinc-500">
+                      Assign task
+                    </p>
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                      <input
+                        value={taskTitle[t.id] || ""}
+                        onChange={(e) =>
+                          setTaskTitle((prev) => ({
+                            ...prev,
+                            [t.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Task title"
+                        className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                      />
+                      <select
+                        value={taskEmployee[t.id] || ""}
+                        onChange={(e) =>
+                          setTaskEmployee((prev) => ({
+                            ...prev,
+                            [t.id]: e.target.value,
+                          }))
+                        }
+                        className="rounded-lg border border-zinc-200 bg-white px-2 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                      >
+                        <option value="">Unassigned</option>
+                        {(t.members || []).map((m) => {
+                          const emp = employees.find(
+                            (e) => e.id === m.employee_id
+                          );
+                          return (
+                            <option key={m.employee_id} value={m.employee_id}>
+                              {emp?.name || m.role_label || m.employee_id}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={
+                          assignBusy === t.id || !(taskTitle[t.id] || "").trim()
+                        }
+                        onClick={() => void assignTask(t.id)}
+                        className="rounded-lg bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+                      >
+                        {assignBusy === t.id ? "Saving…" : "Assign"}
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[11px] text-zinc-500">
+                      Does not auto-run. Open the employee and Start work for real execution.
+                    </p>
+                  </div>
+
+                  {(tasksByTeam[t.id] || []).length > 0 && (
+                    <div className="mt-3">
+                      <p className="text-xs font-medium text-zinc-500">
+                        Team tasks
+                      </p>
+                      <ul className="mt-1 space-y-1 text-sm">
+                        {(tasksByTeam[t.id] || []).slice(0, 8).map((task) => {
+                          const emp = employees.find(
+                            (e) => e.id === task.assigned_employee_id
+                          );
+                          return (
+                            <li
+                              key={task.id}
+                              className="flex flex-wrap items-center gap-2 text-zinc-700 dark:text-zinc-300"
+                            >
+                              <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] uppercase dark:bg-zinc-800">
+                                {task.status}
+                              </span>
+                              <span>{task.title}</span>
+                              {task.assigned_employee_id ? (
+                                <Link
+                                  href={`/agents/${task.assigned_employee_id}`}
+                                  className="text-indigo-600 hover:underline"
+                                >
+                                  → {emp?.name || "Open employee"}
+                                </Link>
+                              ) : null}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
