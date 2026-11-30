@@ -106,19 +106,29 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
   const blob = `${tool.slug} ${tool.name} ${tool.description}`.toLowerCase();
   let score = 0;
 
-  // Demote specialized / dangerous / irrelevant
-  if (/cse|identity|admin|delete|send|create|update|revoke|permission/i.test(blob))
-    score -= 20;
-  if (/fetch_email|list_message|list_channel|list_repo|search|list_event|list_file/i.test(blob))
-    score += 15;
-  if (/list|fetch|get|search|read/i.test(blob)) score += 5;
+  // Hard demote noise tools that match loose keywords
+  if (
+    /cse|identity|admin|delete|send|create|update|revoke|permission|profile|assistant|settings|label|draft|watch|batch/i.test(
+      blob
+    )
+  ) {
+    score -= 40;
+  }
+
+  // Strong prefer core read actions
+  if (/fetch_emails|list_messages|list_channels|list_repos|list_events|list_files/i.test(blob))
+    score += 30;
+  if (/gmail_fetch|slack_list_channel|notion_search|github_list_repo/i.test(blob))
+    score += 20;
+  if (/list|fetch|search|read/i.test(blob)) score += 3;
 
   const t = text.toLowerCase();
   if (toolkit === "gmail" || toolkit === "outlook") {
-    if (/inbox|email|mail|unread/i.test(t) && /email|mail|message|fetch/i.test(blob))
-      score += 10;
+    if (/inbox|email|mail|unread|check/i.test(t) && /email|mail|message|fetch/i.test(blob))
+      score += 12;
   }
-  if (toolkit === "slack" && /channel/i.test(t) && /channel/i.test(blob)) score += 10;
+  if (toolkit === "slack" && /channel|list|slack/i.test(t) && /channel/i.test(blob))
+    score += 12;
   if (toolkit === "github" && /repo/i.test(t) && /repo/i.test(blob)) score += 10;
 
   return score;
@@ -130,14 +140,19 @@ function pickReadTool(
   text: string
 ): DiscoveredTool | null {
   const tk = toolkit.toLowerCase();
+  const fallback = FALLBACK_READ[tk] || null;
+
   if (tools.length) {
     const ranked = [...tools].sort(
       (a, b) => scoreTool(b, tk, text) - scoreTool(a, tk, text)
     );
     const best = ranked[0];
-    if (best && scoreTool(best, tk, text) > 0) return best;
+    const score = best ? scoreTool(best, tk, text) : -999;
+    // Only trust discovery when confidence is high; otherwise use known-good fallback
+    if (best && score >= 20) return best;
   }
-  return FALLBACK_READ[tk] || null;
+
+  return fallback;
 }
 
 /** Build a plan from user text + connected toolkits. */
