@@ -4,6 +4,16 @@ import { adminDb } from "@/lib/billing";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const ALLOWED = new Set([
+  "pending",
+  "running",
+  "waiting_approval",
+  "completed",
+  "partial",
+  "failed",
+  "cancelled",
+]);
+
 /** GET /api/nexa/teams/tasks?userId=&teamId= */
 export async function GET(req: NextRequest) {
   const userId = String(req.nextUrl.searchParams.get("userId") || "").trim();
@@ -44,11 +54,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/**
- * POST — assign a task to a team member (real employee id).
- * Does not fake execution; opens a pending team task record.
- * Optional: link employee for Start work on their page.
- */
+/** POST — assign a task to a team member (real employee id). */
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const userId = String(body.userId || "").trim();
@@ -80,7 +86,6 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    // Ownership check
     const { data: team } = await sb
       .from("nexa_teams")
       .select("id")
@@ -153,6 +158,65 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json(
       { ok: false, error: "Could not assign task." },
+      { status: 500 }
+    );
+  }
+}
+
+/** PATCH — update status after a real employee run (no fake completion). */
+export async function PATCH(req: NextRequest) {
+  const body = await req.json().catch(() => ({}));
+  const userId = String(body.userId || "").trim();
+  const taskId = String(body.taskId || body.id || "").trim();
+  const status = String(body.status || "").trim().toLowerCase();
+  const summary = body.resultSummary != null ? String(body.resultSummary) : undefined;
+
+  if (!userId || !taskId) {
+    return NextResponse.json(
+      { ok: false, error: "userId and taskId required." },
+      { status: 400 }
+    );
+  }
+  if (!ALLOWED.has(status)) {
+    return NextResponse.json(
+      { ok: false, error: "Invalid status." },
+      { status: 400 }
+    );
+  }
+
+  const sb = adminDb();
+  if (!sb) {
+    return NextResponse.json(
+      { ok: false, error: "Storage unavailable." },
+      { status: 503 }
+    );
+  }
+
+  try {
+    const patch: Record<string, unknown> = {
+      status,
+      updated_at: new Date().toISOString(),
+    };
+    if (summary !== undefined) patch.result_summary = summary.slice(0, 2000);
+
+    const { data, error } = await sb
+      .from("nexa_team_tasks")
+      .update(patch)
+      .eq("id", taskId)
+      .eq("user_id", userId)
+      .select("id, status, result_summary")
+      .maybeSingle();
+
+    if (error || !data) {
+      return NextResponse.json(
+        { ok: false, error: "Could not update task." },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json({ ok: true, task: data });
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Could not update task." },
       { status: 500 }
     );
   }
