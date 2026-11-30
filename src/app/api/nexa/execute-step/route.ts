@@ -11,6 +11,10 @@ import {
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { updateStepResult, updateTaskStatus } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
+import {
+  messageImpliesWriteConfirmation,
+  resolveToolArgs,
+} from "@/lib/nexa/resolveArgs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,8 +28,8 @@ function isWriteSlug(toolSlug: string): boolean {
 
 /**
  * POST /api/nexa/execute-step
- * Runs a tool with verification.
- * Writes require body.confirmed === true (user explicitly approved).
+ * Runs a tool with arg auto-fill + verification.
+ * Writes allowed when confirmed OR the original message is an explicit write request.
  */
 export async function POST(req: NextRequest) {
   if (!composioConfigured()) {
@@ -43,14 +47,18 @@ export async function POST(req: NextRequest) {
     const userId = composioUserId(String(body.userId || ""));
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    const args =
+    let args =
       body.arguments && typeof body.arguments === "object"
-        ? body.arguments
+        ? { ...body.arguments }
         : {};
     const taskId = body.taskId ? String(body.taskId) : null;
     const stepIndex =
       typeof body.stepIndex === "number" ? body.stepIndex : undefined;
-    const confirmed = body.confirmed === true || body.allowWrite === true;
+    const message = String(body.message || body.text || "").trim();
+    const confirmed =
+      body.confirmed === true ||
+      body.allowWrite === true ||
+      messageImpliesWriteConfirmation(message);
 
     if (!userId) {
       return NextResponse.json(
@@ -71,7 +79,7 @@ export async function POST(req: NextRequest) {
           ok: false,
           needsConfirmation: true,
           error:
-            "This will change data in the app. Say “approve” or “run it” to confirm.",
+            "This will change data in the app. Say “approve” or restate the full action (e.g. send X to #channel).",
           toolSlug,
           toolkit,
         },
@@ -112,6 +120,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Auto-fill channel / parent / recipient / body from message + live data
+    let fillNotes: string[] = [];
+    try {
+      const resolved = await resolveToolArgs({
+        userId,
+        toolkit: match.toolkit,
+        toolSlug,
+        message,
+        args,
+      });
+      args = resolved.args;
+      fillNotes = resolved.notes;
+    } catch {
+      /* non-fatal */
+    }
+
     if (taskId && stepIndex !== undefined) {
       await updateStepResult({
         taskId,
@@ -148,12 +172,19 @@ export async function POST(req: NextRequest) {
     }
 
     if (!result.ok || verified.status === "failed") {
+      // Helpful when args still incomplete
+      let error = verified.summary;
+      if (/required|missing|invalid|channel|parent/i.test(error || "")) {
+        error = `${error} Try including the channel (#name), email, or page in your message.`;
+      }
       return NextResponse.json({
         ok: false,
         verified: false,
         status: "failed",
-        error: verified.summary,
+        error,
         summary: verified.summary,
+        filled: fillNotes,
+        argsUsed: args,
       });
     }
 
@@ -167,6 +198,7 @@ export async function POST(req: NextRequest) {
       toolkit: match.toolkit,
       toolSlug,
       wrote: isWriteSlug(toolSlug),
+      filled: fillNotes,
     });
   } catch {
     return NextResponse.json(
