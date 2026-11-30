@@ -1,0 +1,179 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  listUserAccounts,
+  isFullyConnected,
+} from "@/lib/composio/accounts";
+import {
+  composioConfigured,
+  composioUserId,
+  executeComposioTool,
+} from "@/lib/composio/client";
+import { discoverToolsForToolkit } from "@/lib/nexa/capabilityDiscovery";
+import { verifyToolResult } from "@/lib/nexa/verifyResult";
+import { formatToolResult } from "@/lib/composio/formatToolResult";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/** Prefer safe read tools; hard-reject write-looking slugs. */
+function scoreReadTool(slug: string, name: string, text: string): number {
+  const blob = `${slug} ${name}`.toLowerCase();
+  let score = 0;
+  if (/send|create|post|delete|update|write|publish|invite|revoke|upload/i.test(blob))
+    return -100;
+  if (/list|fetch|get|search|read|find|query/i.test(blob)) score += 10;
+  if (/profile|assistant|cse|admin|settings|watch|batch|label/i.test(blob))
+    score -= 15;
+  const t = text.toLowerCase();
+  for (const term of t.split(/\s+/)) {
+    if (term.length > 2 && blob.includes(term)) score += 2;
+  }
+  return score;
+}
+
+const KNOWN: Record<string, string> = {
+  gmail: "GMAIL_FETCH_EMAILS",
+  slack: "SLACK_LIST_CHANNELS",
+  notion: "NOTION_SEARCH",
+  github: "GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER",
+  outlook: "OUTLOOK_LIST_MESSAGES",
+  googlecalendar: "GOOGLECALENDAR_LIST_EVENTS",
+  googledrive: "GOOGLEDRIVE_LIST_FILES",
+  googlesheets: "GOOGLESHEETS_LIST_SPREADSHEETS",
+  airtable: "AIRTABLE_LIST_BASES",
+  linear: "LINEAR_LIST_ISSUES",
+  asana: "ASANA_GET_TASKS",
+  trello: "TRELLO_GET_BOARDS",
+  jira: "JIRA_GET_ALL_PROJECTS",
+  hubspot: "HUBSPOT_LIST_CONTACTS",
+};
+
+/**
+ * POST /api/nexa/read-app
+ * Discover a safe read tool for any connected toolkit and run it.
+ * Body: { userId, toolkit, message? }
+ */
+export async function POST(req: NextRequest) {
+  if (!composioConfigured()) {
+    return NextResponse.json(
+      { ok: false, error: "App connections aren’t available right now." },
+      { status: 503 }
+    );
+  }
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const userId = composioUserId(String(body.userId || ""));
+    const toolkit = String(body.toolkit || "").toLowerCase().trim();
+    const message = String(body.message || body.text || "list").trim();
+
+    if (!userId) {
+      return NextResponse.json(
+        { ok: false, error: "Sign in required." },
+        { status: 401 }
+      );
+    }
+    if (!toolkit) {
+      return NextResponse.json(
+        { ok: false, error: "Which app should I check?" },
+        { status: 400 }
+      );
+    }
+
+    const accounts = await listUserAccounts(userId);
+    const active = accounts.filter((a) =>
+      isFullyConnected(a.status, a.isDisabled)
+    );
+    const match = active.find(
+      (a) =>
+        a.toolkit === toolkit ||
+        a.toolkit.includes(toolkit) ||
+        toolkit.includes(a.toolkit)
+    );
+    if (!match) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `${toolkit} isn’t connected. Open Connections and search for it.`,
+        },
+        { status: 403 }
+      );
+    }
+
+    let toolSlug = KNOWN[match.toolkit] || KNOWN[toolkit] || "";
+
+    if (!toolSlug) {
+      const tools = await discoverToolsForToolkit(match.toolkit, message);
+      const ranked = [...tools].sort(
+        (a, b) =>
+          scoreReadTool(b.slug, b.name, message) -
+          scoreReadTool(a.slug, a.name, message)
+      );
+      const best = ranked[0];
+      if (best && scoreReadTool(best.slug, best.name, message) > 0) {
+        toolSlug = best.slug;
+      }
+    }
+
+    if (!toolSlug) {
+      return NextResponse.json({
+        ok: false,
+        error: `${match.toolkit} is connected, but I couldn’t pick a safe read action. Open an employee to configure steps.`,
+      });
+    }
+
+    if (/SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE/i.test(toolSlug)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "That action needs an employee run or approval — not direct chat execution.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const args: Record<string, unknown> = {};
+    if (toolSlug === "GMAIL_FETCH_EMAILS") args.max_results = 10;
+    if (toolSlug === "NOTION_SEARCH") args.query = "";
+
+    const result = await executeComposioTool({
+      toolSlug,
+      userId,
+      arguments: args,
+      connectedAccountId: match.id,
+    });
+
+    const verified = verifyToolResult({
+      transportOk: result.ok,
+      transportError: result.error,
+      data: result.data,
+      toolSlug,
+    });
+
+    if (!result.ok || verified.status === "failed") {
+      return NextResponse.json({
+        ok: false,
+        status: "failed",
+        error: verified.summary,
+        toolSlug,
+        toolkit: match.toolkit,
+      });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      status: verified.status,
+      summary: verified.summary,
+      formatted: formatToolResult(result.data),
+      toolSlug,
+      toolkit: match.toolkit,
+    });
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Could not read that app." },
+      { status: 500 }
+    );
+  }
+}
