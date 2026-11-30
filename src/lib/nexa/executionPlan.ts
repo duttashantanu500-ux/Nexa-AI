@@ -44,6 +44,52 @@ export type ExecutionPlan = {
   canRunDirectly: boolean;
 };
 
+/** Known-good read tools when discovery returns obscure/wrong matches. */
+const FALLBACK_READ: Record<string, DiscoveredTool> = {
+  gmail: {
+    slug: "GMAIL_FETCH_EMAILS",
+    name: "Fetch emails",
+    description: "List recent messages",
+    toolkit: "gmail",
+  },
+  slack: {
+    slug: "SLACK_LIST_CHANNELS",
+    name: "List channels",
+    description: "List Slack channels",
+    toolkit: "slack",
+  },
+  notion: {
+    slug: "NOTION_SEARCH",
+    name: "Search Notion",
+    description: "Search pages",
+    toolkit: "notion",
+  },
+  github: {
+    slug: "GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER",
+    name: "List repositories",
+    description: "List repos",
+    toolkit: "github",
+  },
+  outlook: {
+    slug: "OUTLOOK_LIST_MESSAGES",
+    name: "List messages",
+    description: "List Outlook mail",
+    toolkit: "outlook",
+  },
+  googlecalendar: {
+    slug: "GOOGLECALENDAR_LIST_EVENTS",
+    name: "List events",
+    description: "List calendar events",
+    toolkit: "googlecalendar",
+  },
+  googledrive: {
+    slug: "GOOGLEDRIVE_LIST_FILES",
+    name: "List files",
+    description: "List Drive files",
+    toolkit: "googledrive",
+  },
+};
+
 function isWriteIntent(text: string): boolean {
   return /\b(send|post|create|add|update|delete|remove|write|compose|publish|invite)\b/i.test(
     text
@@ -56,29 +102,42 @@ function isReadIntent(text: string): boolean {
   );
 }
 
+function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number {
+  const blob = `${tool.slug} ${tool.name} ${tool.description}`.toLowerCase();
+  let score = 0;
+
+  // Demote specialized / dangerous / irrelevant
+  if (/cse|identity|admin|delete|send|create|update|revoke|permission/i.test(blob))
+    score -= 20;
+  if (/fetch_email|list_message|list_channel|list_repo|search|list_event|list_file/i.test(blob))
+    score += 15;
+  if (/list|fetch|get|search|read/i.test(blob)) score += 5;
+
+  const t = text.toLowerCase();
+  if (toolkit === "gmail" || toolkit === "outlook") {
+    if (/inbox|email|mail|unread/i.test(t) && /email|mail|message|fetch/i.test(blob))
+      score += 10;
+  }
+  if (toolkit === "slack" && /channel/i.test(t) && /channel/i.test(blob)) score += 10;
+  if (toolkit === "github" && /repo/i.test(t) && /repo/i.test(blob)) score += 10;
+
+  return score;
+}
+
 function pickReadTool(
   toolkit: string,
   tools: DiscoveredTool[],
   text: string
 ): DiscoveredTool | null {
-  if (!tools.length) return null;
-  const t = text.toLowerCase();
-  const prefer = (re: RegExp) => tools.find((x) => re.test(x.slug + x.name));
-
-  if (toolkit === "gmail") {
-    return prefer(/FETCH|LIST|GET.*MAIL|MESSAGE/i) || tools[0];
+  const tk = toolkit.toLowerCase();
+  if (tools.length) {
+    const ranked = [...tools].sort(
+      (a, b) => scoreTool(b, tk, text) - scoreTool(a, tk, text)
+    );
+    const best = ranked[0];
+    if (best && scoreTool(best, tk, text) > 0) return best;
   }
-  if (toolkit === "slack") {
-    if (/channel/i.test(t)) return prefer(/CHANNEL/i) || tools[0];
-    return prefer(/LIST|CHANNEL/i) || tools[0];
-  }
-  if (toolkit === "notion") {
-    return prefer(/SEARCH|LIST|QUERY/i) || tools[0];
-  }
-  if (toolkit === "github") {
-    return prefer(/LIST.*REPO|REPO/i) || tools[0];
-  }
-  return prefer(/LIST|GET|SEARCH|FETCH/i) || tools[0];
+  return FALLBACK_READ[tk] || null;
 }
 
 /** Build a plan from user text + connected toolkits. */
@@ -99,7 +158,6 @@ export async function buildExecutionPlan(params: {
     connected: connected.has(slug),
   }));
 
-  // Enrich with live search when few hints
   if (apps.length < 2 && text.length > 12) {
     try {
       const discovered = await discoverAppsForIntent(
@@ -151,6 +209,12 @@ export async function buildExecutionPlan(params: {
 
     if (read) {
       const tool = pickReadTool(app.slug, tools, text);
+      const defaultArgs =
+        tool?.slug === "GMAIL_FETCH_EMAILS"
+          ? { max_results: 10 }
+          : tool?.slug === "NOTION_SEARCH"
+            ? { query: "" }
+            : {};
       steps.push({
         id: `step_${++i}`,
         title: tool
@@ -158,7 +222,7 @@ export async function buildExecutionPlan(params: {
           : `Read from ${app.name || app.slug}`,
         toolkit: app.slug,
         toolSlug: tool?.slug,
-        args: {},
+        args: defaultArgs,
         requiresConnection: true,
         requiresApproval: false,
         readOnly: true,
@@ -181,9 +245,8 @@ export async function buildExecutionPlan(params: {
     }
   }
 
-  // Multi-app business objective without clear apps
   if (!steps.length && /\b(lead|customer|crm|research|follow.?up)\b/i.test(text)) {
-    const sequence = ["gmail", "hubspot", "slack"].filter(Boolean);
+    const sequence = ["gmail", "hubspot", "slack"];
     for (const slug of sequence) {
       steps.push({
         id: `step_${++i}`,
