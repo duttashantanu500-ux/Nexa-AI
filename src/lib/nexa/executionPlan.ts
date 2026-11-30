@@ -10,6 +10,12 @@ import {
   inferToolkitHints,
   type DiscoveredTool,
 } from "./capabilityDiscovery";
+import {
+  extractChannelHint,
+  extractEmails,
+  extractMessageBody,
+  extractSubject,
+} from "./resolveArgs";
 
 export type PlanStepStatus =
   | "pending"
@@ -44,7 +50,6 @@ export type ExecutionPlan = {
   canRunDirectly: boolean;
 };
 
-/** Known-good read tools when discovery returns obscure/wrong matches. */
 const FALLBACK_READ: Record<string, DiscoveredTool> = {
   gmail: {
     slug: "GMAIL_FETCH_EMAILS",
@@ -90,6 +95,27 @@ const FALLBACK_READ: Record<string, DiscoveredTool> = {
   },
 };
 
+const FALLBACK_WRITE: Record<string, DiscoveredTool> = {
+  gmail: {
+    slug: "GMAIL_SEND_EMAIL",
+    name: "Send email",
+    description: "Send an email",
+    toolkit: "gmail",
+  },
+  slack: {
+    slug: "SLACK_SEND_MESSAGE",
+    name: "Send message",
+    description: "Post to a channel",
+    toolkit: "slack",
+  },
+  notion: {
+    slug: "NOTION_CREATE_PAGE",
+    name: "Create page",
+    description: "Create a Notion page",
+    toolkit: "notion",
+  },
+};
+
 function isWriteIntent(text: string): boolean {
   return /\b(send|post|create|add|update|delete|remove|write|compose|publish|invite)\b/i.test(
     text
@@ -107,7 +133,7 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
   let score = 0;
 
   if (
-    /cse|identity|admin|delete|send|create|update|revoke|permission|profile|assistant|settings|label|draft|watch|batch/i.test(
+    /cse|identity|admin|revoke|permission|profile|assistant|settings|label|draft|watch|batch/i.test(
       blob
     )
   ) {
@@ -132,6 +158,19 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
   return score;
 }
 
+function scoreWriteTool(tool: DiscoveredTool, text: string): number {
+  const blob = `${tool.slug} ${tool.name}`.toLowerCase();
+  let score = 0;
+  if (/send|create|post|publish|write|compose/i.test(blob)) score += 20;
+  if (/delete|revoke|admin/i.test(blob)) score -= 10;
+  if (/list|fetch|get|search|read/i.test(blob)) score -= 30;
+  const t = text.toLowerCase();
+  if (/send|email|mail/.test(t) && /send|email|mail/.test(blob)) score += 10;
+  if (/post|slack|message/.test(t) && /send|message|post/.test(blob)) score += 10;
+  if (/create|page|notion/.test(t) && /create|page/.test(blob)) score += 10;
+  return score;
+}
+
 function pickReadTool(
   toolkit: string,
   tools: DiscoveredTool[],
@@ -152,6 +191,50 @@ function pickReadTool(
   return fallback;
 }
 
+function pickWriteTool(
+  toolkit: string,
+  tools: DiscoveredTool[],
+  text: string
+): DiscoveredTool | null {
+  const tk = toolkit.toLowerCase();
+  const fallback = FALLBACK_WRITE[tk] || null;
+  if (tools.length) {
+    const ranked = [...tools].sort(
+      (a, b) => scoreWriteTool(b, text) - scoreWriteTool(a, text)
+    );
+    const best = ranked[0];
+    if (best && scoreWriteTool(best, text) > 0) return best;
+  }
+  return fallback;
+}
+
+function buildWriteArgs(toolkit: string, text: string): Record<string, unknown> {
+  const args: Record<string, unknown> = {};
+  const body = extractMessageBody(text);
+  const emails = extractEmails(text);
+  const channel = extractChannelHint(text);
+  const subject = extractSubject(text);
+
+  if (body) {
+    args.text = body;
+    args.message = body;
+    args.body = body;
+    args.content = body;
+  }
+  if (emails[0]) {
+    args.recipient_email = emails[0];
+    args.to = emails[0];
+  }
+  if (channel) {
+    args.channel = channel;
+  }
+  if (subject) args.subject = subject;
+  if (toolkit === "notion" && !args.title) {
+    args.title = subject || text.slice(0, 60) || "Note from Nexa";
+  }
+  return args;
+}
+
 /** Build a plan from user text + connected toolkits. */
 export async function buildExecutionPlan(params: {
   text: string;
@@ -170,7 +253,6 @@ export async function buildExecutionPlan(params: {
     connected: connected.has(slug),
   }));
 
-  // Always search the full catalogue so Shopify, Salesforce, etc. resolve
   try {
     const discovered = await discoverAppsForIntent(
       text,
@@ -221,7 +303,7 @@ export async function buildExecutionPlan(params: {
       tools = [];
     }
 
-    if (read) {
+    if (read && !write) {
       const tool = pickReadTool(app.slug, tools, text);
       const defaultArgs =
         tool?.slug === "GMAIL_FETCH_EMAILS"
@@ -246,12 +328,21 @@ export async function buildExecutionPlan(params: {
     }
 
     if (write) {
+      const tool = pickWriteTool(app.slug, tools, text);
+      const args = buildWriteArgs(app.slug, text);
+      // Explicit write in the same message → can run after "run it" without extra gate
+      const explicit =
+        Boolean(extractEmails(text).length || extractChannelHint(text) || extractMessageBody(text));
       steps.push({
         id: `step_${++i}`,
-        title: `Write action on ${app.name || app.slug} (needs approval)`,
+        title: tool
+          ? `${tool.name}`
+          : `Write on ${app.name || app.slug}`,
         toolkit: app.slug,
+        toolSlug: tool?.slug,
+        args,
         requiresConnection: true,
-        requiresApproval: true,
+        requiresApproval: !explicit,
         readOnly: false,
         dependsOn: steps.length ? [steps[steps.length - 1].id] : [],
         status: "pending",
@@ -281,11 +372,7 @@ export async function buildExecutionPlan(params: {
   }
 
   const runnable = steps.filter(
-    (s) =>
-      s.toolSlug &&
-      s.readOnly &&
-      connected.has(s.toolkit) &&
-      !s.requiresApproval
+    (s) => s.toolSlug && connected.has(s.toolkit)
   );
 
   return {
@@ -308,7 +395,7 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
   const lines: string[] = ["Here’s the plan:"];
   plan.steps.forEach((s, idx) => {
     const flag = s.requiresApproval
-      ? " (approval)"
+      ? " (say approve to run)"
       : !s.toolSlug && s.requiresConnection
         ? " (connect first)"
         : "";
@@ -320,7 +407,7 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     );
   }
   if (plan.canRunDirectly) {
-    lines.push("\nI can run the read steps now if you want — say “run it”.");
+    lines.push("\nSay “run it” or “approve” to execute.");
   }
   return lines.join("\n");
 }
