@@ -1,6 +1,7 @@
 /**
  * Maps Nexa registry actionIds → live app tool slugs + argument shapes.
- * End-to-end bridge: hire steps → connected apps → Work Board.
+ * Supports fixed maps + dynamic composio:TOOL_SLUG for any catalogue tool.
+ * End-to-end: hire steps → connected apps → Work Board.
  */
 
 export type BridgedTool = {
@@ -11,6 +12,35 @@ export type BridgedTool = {
     ctx?: { list?: string[]; notes?: string[]; report?: string }
   ) => Record<string, unknown>;
 };
+
+function passThroughArgs(
+  config: Record<string, string>,
+  ctx?: { list?: string[]; notes?: string[]; report?: string }
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(config || {})) {
+    if (!k || k === "toolSlug" || k === "toolkit") continue;
+    if (v === undefined || v === null || v === "") continue;
+    // numeric-looking
+    if (/^\d+$/.test(v)) out[k] = Number(v);
+    else if (v === "true" || v === "false") out[k] = v === "true";
+    else out[k] = v;
+  }
+  // Common content fallbacks from workflow context
+  if (!out.text && !out.message && !out.content && ctx) {
+    const body =
+      ctx.report ||
+      (ctx.notes || []).join("\n") ||
+      (ctx.list || []).join("\n") ||
+      "";
+    if (body) {
+      out.text = body;
+      out.message = body;
+      out.content = body;
+    }
+  }
+  return out;
+}
 
 const MAP: Record<string, BridgedTool> = {
   "slack.post_message": {
@@ -63,6 +93,20 @@ const MAP: Record<string, BridgedTool> = {
       max_results: Number(config.max || config.limit || 5) || 5,
     }),
   },
+  "gmail.send_email": {
+    toolkit: "gmail",
+    toolSlug: "GMAIL_SEND_EMAIL",
+    buildArgs: (config, ctx) => ({
+      recipient_email: config.to || config.recipient || config.email || "",
+      subject: config.subject || "Message from Nexa",
+      body:
+        config.body ||
+        config.text ||
+        ctx?.report ||
+        (ctx?.notes || []).join("\n") ||
+        "",
+    }),
+  },
   "outlook.list_messages": {
     toolkit: "outlook",
     toolSlug: "OUTLOOK_LIST_MESSAGES",
@@ -100,6 +144,23 @@ const MAP: Record<string, BridgedTool> = {
     toolSlug: "JIRA_GET_ALL_PROJECTS",
     buildArgs: () => ({}),
   },
+  "hubspot.list_contacts": {
+    toolkit: "hubspot",
+    toolSlug: "HUBSPOT_LIST_CONTACTS",
+    buildArgs: () => ({}),
+  },
+  "shopify.list_products": {
+    toolkit: "shopify",
+    toolSlug: "SHOPIFY_GET_PRODUCTS",
+    buildArgs: (config) => ({
+      limit: Number(config.limit || 10) || 10,
+    }),
+  },
+  "airtable.list_bases": {
+    toolkit: "airtable",
+    toolSlug: "AIRTABLE_LIST_BASES",
+    buildArgs: () => ({}),
+  },
 };
 
 const ALIASES: Record<string, string> = {
@@ -107,6 +168,7 @@ const ALIASES: Record<string, string> = {
   "notion.create": "notion.create_page",
   "gmail.list": "gmail.fetch_emails",
   "gmail.fetch": "gmail.fetch_emails",
+  "gmail.send": "gmail.send_email",
   "github.list": "github.list_repos",
   "outlook.list": "outlook.list_messages",
   "googlecalendar.list": "googlecalendar.list_events",
@@ -115,11 +177,97 @@ const ALIASES: Record<string, string> = {
   "asana.list": "asana.list_tasks",
   "trello.list": "trello.list_boards",
   "jira.list": "jira.list_projects",
+  "hubspot.list": "hubspot.list_contacts",
+  "shopify.list": "shopify.list_products",
+  "airtable.list": "airtable.list_bases",
 };
 
+/** Infer toolkit from TOOL_SLUG like GMAIL_SEND_EMAIL → gmail */
+function toolkitFromSlug(toolSlug: string): string {
+  const s = toolSlug.toUpperCase();
+  const known = [
+    "GOOGLECALENDAR",
+    "GOOGLEDRIVE",
+    "GOOGLESHEETS",
+    "GOOGLEDOCS",
+    "MICROSOFTTEAMS",
+    "GMAIL",
+    "SLACK",
+    "NOTION",
+    "GITHUB",
+    "OUTLOOK",
+    "HUBSPOT",
+    "SHOPIFY",
+    "AIRTABLE",
+    "LINEAR",
+    "ASANA",
+    "TRELLO",
+    "JIRA",
+    "DISCORD",
+    "STRIPE",
+    "ZENDESK",
+    "SALESFORCE",
+    "FIGMA",
+    "CLICKUP",
+    "MONDAY",
+    "BUFFER",
+    "TWITTER",
+    "LINKEDIN",
+    "YOUTUBE",
+  ];
+  for (const k of known) {
+    if (s.startsWith(k + "_") || s === k) return k.toLowerCase();
+  }
+  return s.split("_")[0]?.toLowerCase() || "";
+}
+
+/**
+ * Resolve a bridge for:
+ * - registry ids (slack.post_message)
+ * - dynamic composio:TOOL_SLUG / composio.TOOL_SLUG
+ * - raw TOOL_SLUG (GMAIL_FETCH_EMAILS)
+ */
 export function resolveBridgedTool(actionId: string): BridgedTool | null {
-  const id = ALIASES[actionId] || actionId;
-  return MAP[id] || null;
+  const raw = String(actionId || "").trim();
+  if (!raw) return null;
+
+  const id = ALIASES[raw] || raw;
+  if (MAP[id]) return MAP[id];
+
+  // Dynamic: composio:SLACK_SEND_MESSAGE or composio.SLACK_SEND_MESSAGE
+  const dyn = raw.match(/^composio[:./]([A-Za-z0-9_]+)$/i);
+  if (dyn) {
+    const toolSlug = dyn[1].toUpperCase();
+    const toolkit =
+      // allow override via later config — default from slug
+      toolkitFromSlug(toolSlug);
+    return {
+      toolkit,
+      toolSlug,
+      buildArgs: passThroughArgs,
+    };
+  }
+
+  // Raw UPPER_SNAKE tool slug
+  if (/^[A-Z][A-Z0-9_]+$/.test(raw)) {
+    return {
+      toolkit: toolkitFromSlug(raw),
+      toolSlug: raw,
+      buildArgs: passThroughArgs,
+    };
+  }
+
+  // toolkit.action style unknown → try map conventions
+  const parts = raw.split(".");
+  if (parts.length === 2) {
+    const [tk, action] = parts;
+    // e.g. shopify.list_products already in MAP; generic list → discover at runtime not here
+    if (action === "list" || action === "fetch" || action === "search") {
+      // leave to MAP aliases
+    }
+  }
+
+  return null;
 }
 
 export function toolkitFromActionId(actionId: string): string {
@@ -128,7 +276,12 @@ export function toolkitFromActionId(actionId: string): string {
   return String(actionId || "").split(".")[0] || "";
 }
 
-/** All toolkits this bridge can execute (for status messaging). */
+/** Fixed-map toolkits (dynamic composio:* still works for others). */
 export function bridgedToolkits(): string[] {
   return Array.from(new Set(Object.values(MAP).map((m) => m.toolkit)));
+}
+
+/** Build an employee step actionId that runs any catalogue tool. */
+export function composioActionId(toolSlug: string): string {
+  return `composio:${String(toolSlug || "").toUpperCase()}`;
 }
