@@ -17,6 +17,7 @@ export type WorkforceIntent =
   | "vault"
   | "settings"
   | "plans"
+  | "teams"
   | "refuse"
   | "clarify"
   | "unsupported";
@@ -283,6 +284,14 @@ export function classifyWorkforceMessage(
       intent: "work_status",
       message: line,
       navigateTo: "/activity",
+    };
+  }
+
+  if (/\b(open )?teams?\b|\bcreate (a )?team\b|\bteam workspace\b/i.test(t) && !/\b(list|my team|employees)\b/i.test(t)) {
+    return {
+      intent: "teams",
+      message: "Opening Teams.",
+      navigateTo: "/team",
     };
   }
 
