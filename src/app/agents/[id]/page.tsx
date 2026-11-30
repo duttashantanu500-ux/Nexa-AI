@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import {
@@ -118,6 +118,8 @@ function withRunnableDefaults(
 export default function AgentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const teamTaskTitle = (searchParams.get("task") || "").trim();
   const [agent, setAgent] = useState<Agent | null>(null);
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [running, setRunning] = useState(false);
@@ -401,6 +403,16 @@ export default function AgentDetailPage() {
             </button>
           </div>
         </div>
+
+        {teamTaskTitle ? (
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900 dark:border-indigo-900/50 dark:bg-indigo-950/40 dark:text-indigo-100">
+            <p className="font-medium">Team task</p>
+            <p className="mt-0.5">{teamTaskTitle}</p>
+            <p className="mt-1 text-xs opacity-80">
+              Press Start work to run this employee's real steps. Results appear on the Work Board.
+            </p>
+          </div>
+        ) : null}
 
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
