@@ -106,7 +106,6 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
   const blob = `${tool.slug} ${tool.name} ${tool.description}`.toLowerCase();
   let score = 0;
 
-  // Hard demote noise tools that match loose keywords
   if (
     /cse|identity|admin|delete|send|create|update|revoke|permission|profile|assistant|settings|label|draft|watch|batch/i.test(
       blob
@@ -115,7 +114,6 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
     score -= 40;
   }
 
-  // Strong prefer core read actions
   if (/fetch_emails|list_messages|list_channels|list_repos|list_events|list_files/i.test(blob))
     score += 30;
   if (/gmail_fetch|slack_list_channel|notion_search|github_list_repo/i.test(blob))
@@ -148,7 +146,6 @@ function pickReadTool(
     );
     const best = ranked[0];
     const score = best ? scoreTool(best, tk, text) : -999;
-    // Only trust discovery when confidence is high; otherwise use known-good fallback
     if (best && score >= 20) return best;
   }
 
@@ -173,20 +170,22 @@ export async function buildExecutionPlan(params: {
     connected: connected.has(slug),
   }));
 
-  if (apps.length < 2 && text.length > 12) {
-    try {
-      const discovered = await discoverAppsForIntent(
-        text,
-        Array.from(connected)
-      );
-      for (const d of discovered) {
-        if (!apps.find((a) => a.slug === d.slug)) {
-          apps.push(d);
-        }
+  // Always search the full catalogue so Shopify, Salesforce, etc. resolve
+  try {
+    const discovered = await discoverAppsForIntent(
+      text,
+      Array.from(connected)
+    );
+    for (const d of discovered) {
+      if (!apps.find((a) => a.slug === d.slug)) {
+        apps.push(d);
+      } else {
+        const existing = apps.find((a) => a.slug === d.slug);
+        if (existing && d.name) existing.name = d.name;
       }
-    } catch {
-      /* offline discovery ok */
     }
+  } catch {
+    /* offline discovery ok */
   }
 
   apps = apps.slice(0, 5);
@@ -317,7 +316,7 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
   });
   if (plan.missingApps.length) {
     lines.push(
-      `\nConnect first: ${plan.missingApps.join(", ")}. Open Connections to link them.`
+      `\nConnect first: ${plan.missingApps.join(", ")}. Open Connections and search for them by name.`
     );
   }
   if (plan.canRunDirectly) {
