@@ -45,6 +45,13 @@ function friendlyAppName(raw: string): string {
     linkedin: "LinkedIn",
     airtable: "Airtable",
     youtube: "YouTube",
+    shopify: "Shopify",
+    salesforce: "Salesforce",
+    stripe: "Stripe",
+    zendesk: "Zendesk",
+    figma: "Figma",
+    clickup: "ClickUp",
+    monday: "Monday",
   };
   const key = s.toLowerCase().replace(/\s+/g, "");
   if (map[key]) return map[key];
@@ -140,6 +147,39 @@ function softError(msg: string): string {
   );
 }
 
+async function resolveAppFromText(
+  text: string,
+  userId: string,
+  connectedSlugs: string[]
+): Promise<{ slug: string; name: string; connected: boolean } | null> {
+  try {
+    const res = await fetch("/api/nexa/resolve-app", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, userId, connectedSlugs }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.best?.slug) {
+      return {
+        slug: String(data.best.slug),
+        name: String(data.best.name || data.best.slug),
+        connected: Boolean(data.best.connected),
+      };
+    }
+    if (Array.isArray(data.apps) && data.apps[0]?.slug) {
+      const a = data.apps[0];
+      return {
+        slug: String(a.slug),
+        name: String(a.name || a.slug),
+        connected: Boolean(a.connected),
+      };
+    }
+  } catch {
+    /* */
+  }
+  return null;
+}
+
 function recordChatUsage(userId: string, by = 2) {
   if (!userId) return;
   void fetch("/api/usage/chat", {
@@ -183,7 +223,6 @@ async function groundedReply(
   return null;
 }
 
-/** Verified server execution path */
 async function executeVerifiedStep(params: {
   userId: string;
   toolkit: string;
@@ -327,7 +366,7 @@ export function WorkforceChat({
         ...prev,
         {
           role: "assistant",
-          content: "No apps connected yet. Open Connections to link an account.",
+          content: "No apps connected yet. Open Connections to search and link an account.",
         },
       ]);
       return false;
@@ -347,7 +386,7 @@ export function WorkforceChat({
         ...prev,
         {
           role: "assistant",
-          content: `${label} isn’t connected. Connected: ${have || "none"}.`,
+          content: `${label} isn’t connected. Connected: ${have || "none"}. Open Connections and search for “${label}”.`,
         },
       ]);
       return false;
@@ -361,7 +400,7 @@ export function WorkforceChat({
         ...prev,
         {
           role: "assistant",
-          content: `${label} is connected. For safety I only auto-run read actions from chat.`,
+          content: `${label} is connected. For safety I only auto-run known read actions from chat — open an employee to run custom steps.`,
         },
       ]);
       return false;
@@ -551,9 +590,52 @@ export function WorkforceChat({
       }
     }
 
-    if (result.intent === "app_operation" && result.toolkit) {
-      await runAppOperation(text, result.toolkit, result.toolArgs);
-      return;
+    if (result.intent === "app_operation") {
+      let toolkit = result.toolkit;
+      if (!toolkit) {
+        const s = loadOperatorState();
+        const resolved = await resolveAppFromText(
+          text,
+          s.user?.id || "",
+          accounts.map((a) => a.toolkit)
+        );
+        if (resolved) toolkit = resolved.slug;
+      }
+      if (toolkit) {
+        await runAppOperation(text, toolkit, result.toolArgs);
+        return;
+      }
+    }
+
+    // Any "support/connect/use X" — resolve against full catalogue (1000+ apps)
+    if (/\b(support|connect|use|integrate|link|add)\b/i.test(text)) {
+      const s = loadOperatorState();
+      const resolved = await resolveAppFromText(
+        text,
+        s.user?.id || "",
+        accounts.map((a) => a.toolkit)
+      );
+      if (resolved) {
+        if (resolved.connected) {
+          setLines((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              content: `${resolved.name} is connected. Try “check ${resolved.name}” for a read, or open the employee to run write steps.`,
+            },
+          ]);
+        } else {
+          setLines((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              content: `${resolved.name} is available. Open Connections and search for “${resolved.name}” to link it.`,
+            },
+          ]);
+          window.setTimeout(() => router.push("/connections"), 400);
+        }
+        return;
+      }
     }
 
     if (result.intent === "list_connected") {
@@ -568,7 +650,7 @@ export function WorkforceChat({
       const msg =
         labels.length > 0
           ? `Connected (${listed.used}/${lim}): ${labels.join(", ")}.`
-          : `Nothing connected (${listed.used}/${lim} slots).`;
+          : `Nothing connected (${listed.used}/${lim} slots). Search 1,000+ apps on Connections.`;
       setLines((prev) => [...prev, { role: "assistant", content: msg }]);
       if (!labels.length && result.navigateTo) {
         window.setTimeout(() => router.push(result.navigateTo!), 400);
@@ -625,15 +707,15 @@ export function WorkforceChat({
           Nexa
         </h2>
         <p className="mt-0.5 text-[11px] text-zinc-500">
-          Plan · verify · execute — real actions only
+          Plan · verify · execute — full app catalogue
         </p>
       </div>
       <div className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto px-4 py-3">
         {lines.length === 0 && (
           <div className="space-y-1 text-sm text-zinc-400 dark:text-zinc-500">
-            <p>Ask anything about your team, work, or connected apps.</p>
+            <p>Ask about your team, work, or any app you can connect.</p>
             <p className="text-xs">
-              Examples: “check gmail then list slack channels”, “run it”, “what’s connected”
+              Examples: “connect Shopify”, “check gmail”, “do you support Zendesk?”
             </p>
           </div>
         )}
