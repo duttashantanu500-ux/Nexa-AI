@@ -366,7 +366,8 @@ export function WorkforceChat({
         ...prev,
         {
           role: "assistant",
-          content: "No apps connected yet. Open Connections to search and link an account.",
+          content:
+            "No apps connected yet. Open Connections to search and link an account.",
         },
       ]);
       return false;
@@ -395,23 +396,63 @@ export function WorkforceChat({
     const tool = forcedSlug
       ? { slug: forcedSlug, args: toolArgs || {} }
       : guessTool(toolkit, text, toolArgs);
-    if (!tool) {
-      setLines((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: `${label} is connected. For safety I only auto-run known read actions from chat — open an employee to run custom steps.`,
-        },
-      ]);
-      return false;
-    }
 
-    const exec = await executeVerifiedStep({
-      userId,
-      toolkit: match.toolkit,
-      toolSlug: tool.slug,
-      args: tool.args,
-    });
+    let exec: {
+      ok: boolean;
+      status?: string;
+      summary?: string;
+      formatted?: string;
+      error?: string;
+    };
+
+    if (tool) {
+      exec = await executeVerifiedStep({
+        userId,
+        toolkit: match.toolkit,
+        toolSlug: tool.slug,
+        args: tool.args,
+      });
+    } else {
+      try {
+        const res = await fetch("/api/nexa/read-app", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId,
+            toolkit: match.toolkit,
+            message: text,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!data.ok) {
+          setLines((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              content:
+                softError(String(data.error || "")) ||
+                `${label} is connected, but I couldn't pick a safe read action. Open an employee to run custom steps.`,
+            },
+          ]);
+          return false;
+        }
+        exec = {
+          ok: true,
+          status: data.status || "completed",
+          summary: data.summary,
+          formatted: data.formatted || data.summary,
+        };
+      } catch {
+        setLines((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: `Couldn't reach ${label}. Try again.`,
+          },
+        ]);
+        return false;
+      }
+    }
 
     if (!exec.ok) {
       setLines((prev) => [
@@ -607,7 +648,6 @@ export function WorkforceChat({
       }
     }
 
-    // Any "support/connect/use X" — resolve against full catalogue (1000+ apps)
     if (/\b(support|connect|use|integrate|link|add)\b/i.test(text)) {
       const s = loadOperatorState();
       const resolved = await resolveAppFromText(
