@@ -1,7 +1,7 @@
 /**
  * Deterministic workflow runner.
- * End-to-end: employee steps → connected apps (preferred) → Work Board.
- * Falls back to legacy provider routes only when no bridge exists.
+ * End-to-end: employee steps → connected apps (real execute) → Work Board.
+ * App actions always hit live tools — never mock success.
  */
 
 import { getAction } from "./actionRegistry";
@@ -122,6 +122,7 @@ export async function runWorkflow(params: {
     stepOutputs: params.priorContext?.stepOutputs || {},
   };
   const results: WorkflowStepResult[] = [...(params.priorResults || [])];
+  // Preview mode only when explicitly requested — Start work always real
   const simulate = Boolean(params.simulate);
   let hardFail = false;
   let softFail = false;
@@ -144,7 +145,15 @@ export async function runWorkflow(params: {
 
     const bridged = resolveBridgedTool(step.actionId);
     if (!def && !bridged) {
-      results.push(failResult(step, started, inputSent, "Unknown action.", simulate));
+      results.push(
+        failResult(
+          step,
+          started,
+          inputSent,
+          "Unknown action. Use a connected app tool or composio:TOOL_NAME.",
+          false
+        )
+      );
       if (onError === "continue") softFail = true;
       else hardFail = true;
       continue;
@@ -157,7 +166,7 @@ export async function runWorkflow(params: {
           started,
           inputSent,
           def.availabilityNote || "This action is not available yet.",
-          simulate,
+          false,
           { category: "not_configured" }
         )
       );
@@ -232,7 +241,7 @@ export async function runWorkflow(params: {
             >,
             output: detail.message,
             outputReceived: detail.data,
-            simulated: simulate,
+            simulated: false,
             retryCount: attempts - 1,
           });
           break;
@@ -253,7 +262,7 @@ export async function runWorkflow(params: {
           started,
           inputSent,
           lastError || "Something went wrong.",
-          simulate,
+          false,
           lastNorm
         )
       );
@@ -277,7 +286,7 @@ export async function runWorkflow(params: {
   return {
     ok: !hardFail && !waitingApproval,
     status,
-    mode: simulate ? "simulated" : "real",
+    mode: "real",
     steps: results,
     output: String(redactStepResult({ output } as Record<string, unknown>).output || output),
     error: hardFail ? results.filter((r) => r.status === "failed").at(-1)?.output : undefined,
@@ -315,7 +324,7 @@ const PROVIDER_EXECUTE = [
   "mcp",
 ] as const;
 
-/** Prefer connected apps for mapped actions so employee Start work is real. */
+/** Any catalogue tool via connected account — real execute only. */
 async function executeViaComposioBridge(
   actionId: string,
   config: Record<string, string>,
@@ -340,6 +349,11 @@ async function executeViaComposioBridge(
     report: ctx.report,
   });
 
+  // config may override tool slug for generic steps
+  if (config.toolSlug || config.tool_slug) {
+    bridged.toolSlug = String(config.toolSlug || config.tool_slug).toUpperCase();
+  }
+
   if (
     actionId.startsWith("notion.") &&
     connections.notionDefaultParent &&
@@ -348,7 +362,6 @@ async function executeViaComposioBridge(
     args.parent_id = connections.notionDefaultParent;
   }
 
-  // Auto-fill channel / parent / recipient from step config + live app data
   try {
     const purpose =
       config.text ||
@@ -400,11 +413,12 @@ async function executeViaComposioBridge(
     const { executeComposioTool } = await import("./composio/client");
     const { listUserAccounts, isFullyConnected } = await import("./composio/accounts");
     const accounts = await listUserAccounts(userId);
-    const match = accounts.find(
-      (a) =>
-        isFullyConnected(a.status, a.isDisabled) &&
-        a.toolkit.toLowerCase() === bridged.toolkit.toLowerCase()
-    );
+    const tk = bridged.toolkit.toLowerCase();
+    const match = accounts.find((a) => {
+      if (!isFullyConnected(a.status, a.isDisabled)) return false;
+      const at = a.toolkit.toLowerCase();
+      return at === tk || at.includes(tk) || tk.includes(at);
+    });
     if (!match) {
       return {
         ok: false,
@@ -453,7 +467,8 @@ async function executeProviderAction(
   if (!PROVIDER_EXECUTE.includes(provider as (typeof PROVIDER_EXECUTE)[number])) {
     return {
       ok: false,
-      message: "This action is not available.",
+      message:
+        "Connect this app under Connections, then use a real tool step (or composio:TOOL_NAME).",
       error: { category: "validation" },
     };
   }
@@ -617,7 +632,14 @@ async function executeAction(
       return { ok: true, message: "Report ready", data: { report: ctx.report } };
     }
     default: {
-      if (simulate) return { ok: true, message: `Preview only — would run ${actionId}` };
+      // Never mock app work — even if simulate flag is set
+      if (simulate && resolveBridgedTool(actionId)) {
+        return {
+          ok: false,
+          message: "Preview mode cannot run connected apps. Use Start work for real runs.",
+          error: { category: "validation" },
+        };
+      }
       return executeProviderAction(actionId, config, connections, ctx);
     }
   }
