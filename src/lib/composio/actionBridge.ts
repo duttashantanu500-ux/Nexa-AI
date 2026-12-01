@@ -1,7 +1,7 @@
 /**
- * Maps Nexa registry actionIds → live app tool slugs + argument shapes.
- * Supports fixed maps + dynamic composio:TOOL_SLUG for any catalogue tool.
- * End-to-end: hire steps → connected apps → Work Board.
+ * Maps Nexa actionIds → live app tool slugs + argument shapes.
+ * Universal: any of 2000+ catalogue tools can run for real — never mock.
+ * Supports fixed maps + composio:TOOL_SLUG + toolkit.action → TOOLKIT_ACTION.
  */
 
 export type BridgedTool = {
@@ -21,12 +21,10 @@ function passThroughArgs(
   for (const [k, v] of Object.entries(config || {})) {
     if (!k || k === "toolSlug" || k === "toolkit") continue;
     if (v === undefined || v === null || v === "") continue;
-    // numeric-looking
     if (/^\d+$/.test(v)) out[k] = Number(v);
     else if (v === "true" || v === "false") out[k] = v === "true";
     else out[k] = v;
   }
-  // Common content fallbacks from workflow context
   if (!out.text && !out.message && !out.content && ctx) {
     const body =
       ctx.report ||
@@ -39,6 +37,7 @@ function passThroughArgs(
       out.content = body;
     }
   }
+  // Allow explicit toolSlug in config without sending it as arg
   return out;
 }
 
@@ -222,33 +221,34 @@ function toolkitFromSlug(toolSlug: string): string {
 }
 
 /**
- * Resolve a bridge for:
+ * Resolve a bridge for ANY catalogue tool — real execute, never mock:
  * - registry ids (slack.post_message)
  * - dynamic composio:TOOL_SLUG / composio.TOOL_SLUG
  * - raw TOOL_SLUG (GMAIL_FETCH_EMAILS)
+ * - toolkit.action_name → TOOLKIT_ACTION_NAME
  */
 export function resolveBridgedTool(actionId: string): BridgedTool | null {
   const raw = String(actionId || "").trim();
   if (!raw) return null;
 
+  // local_data.* stays in workflow engine — not a remote app tool
+  if (raw.startsWith("local_data.") || raw.startsWith("local.")) {
+    return null;
+  }
+
   const id = ALIASES[raw] || raw;
   if (MAP[id]) return MAP[id];
 
-  // Dynamic: composio:SLACK_SEND_MESSAGE or composio.SLACK_SEND_MESSAGE
   const dyn = raw.match(/^composio[:./]([A-Za-z0-9_]+)$/i);
   if (dyn) {
     const toolSlug = dyn[1].toUpperCase();
-    const toolkit =
-      // allow override via later config — default from slug
-      toolkitFromSlug(toolSlug);
     return {
-      toolkit,
+      toolkit: toolkitFromSlug(toolSlug),
       toolSlug,
       buildArgs: passThroughArgs,
     };
   }
 
-  // Raw UPPER_SNAKE tool slug
   if (/^[A-Z][A-Z0-9_]+$/.test(raw)) {
     return {
       toolkit: toolkitFromSlug(raw),
@@ -257,14 +257,33 @@ export function resolveBridgedTool(actionId: string): BridgedTool | null {
     };
   }
 
-  // toolkit.action style unknown → try map conventions
+  // toolkit.action / toolkit.multi_word → TOOLKIT_MULTI_WORD
   const parts = raw.split(".");
-  if (parts.length === 2) {
-    const [tk, action] = parts;
-    // e.g. shopify.list_products already in MAP; generic list → discover at runtime not here
-    if (action === "list" || action === "fetch" || action === "search") {
-      // leave to MAP aliases
+  if (parts.length >= 2) {
+    const toolkit = parts[0].toLowerCase().replace(/\s+/g, "");
+    const actionPart = parts
+      .slice(1)
+      .join("_")
+      .replace(/[^a-zA-Z0-9_]+/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^_|_$/g, "");
+    if (toolkit && actionPart) {
+      const toolSlug = `${toolkit}_${actionPart}`.toUpperCase();
+      return {
+        toolkit,
+        toolSlug,
+        buildArgs: passThroughArgs,
+      };
     }
+  }
+
+  const slugish = raw.replace(/[^a-zA-Z0-9_]+/g, "_").toUpperCase();
+  if (slugish.length >= 3) {
+    return {
+      toolkit: toolkitFromSlug(slugish),
+      toolSlug: slugish,
+      buildArgs: passThroughArgs,
+    };
   }
 
   return null;
