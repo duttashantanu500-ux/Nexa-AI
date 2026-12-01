@@ -65,7 +65,7 @@ CURRENT EMPLOYEE (edit this — do not invent a brand-new hire):
 - Purpose: ${existing.purpose || existing.description || ""}
 - Schedule: ${sched?.frequency || "once"} ${sched?.time || ""} ${sched?.timezone || "UTC"} enabled=${Boolean(sched?.enabled)}
 - Steps:
-steps || "  (none)"}
+${stepLines || "  (none)"}
 
 You are refining THIS employee. Intent must be "update". Keep their identity unless the user asks to rename. Only change what they asked for.`;
 }
@@ -84,10 +84,10 @@ function buildSystemPrompt(
 ): string {
   const connBlock = connectionSummary(connections, liveOptions);
   if (mode === "edit") {
-    return `You are Nexa employee editor for one EXISTING AI employee. Not a general chatbot. Not the new-hire desk.\n${existingAgentSummary(existing)}\n\nRegistry (only these actions):\n${registryCatalogForPrompt()}\n\n${connBlock}\n\nRespond with ONLY valid JSON:\n{"off_topic":false,"intent":"update","message":"short note about what you changed","proposal":{"name":"string","description":"string","purpose":"string","trigger":"manual|schedule","schedule":{"frequency":"once|daily|weekly|monthly","time":"HH:MM","timezone":"UTC","enabled":true},"steps":[{"actionId":"from_registry","name":"label","config":{},"onError":"stop","requiresApproval":false}],"notes":""}}\n\nRules: preserve steps the user did not ask to change; fewest changes; prefer registry actions for connected apps (Slack, Notion, Gmail, GitHub, etc.).\nWhen the user names a page/channel, map it to LIVE ACCOUNT TARGETS. Never invent targets or claim work already ran.\nIf the user only greets, respond with {"off_topic":true,"message":"warm redirect toward changing schedule, apps, or steps"}. You edit this employee only.`;
+    return `You are Nexa employee editor for one EXISTING AI employee. Not a general chatbot. Not the new-hire desk.\n${existingAgentSummary(existing)}\n\nRegistry (plus composio:TOOL_SLUG for connected apps):\n${registryCatalogForPrompt()}\n\n${connBlock}\n\nRespond with ONLY valid JSON:\n{"off_topic":false,"intent":"update","message":"short note about what you changed","proposal":{"name":"string","description":"string","purpose":"string","trigger":"manual|schedule","schedule":{"frequency":"once|daily|weekly|monthly","time":"HH:MM","timezone":"UTC","enabled":true},"steps":[{"actionId":"from_registry_or_composio:TOOL","name":"label","config":{},"onError":"stop","requiresApproval":false}],"notes":""}}\n\nRules: preserve steps the user did not ask to change; fewest changes; prefer registry actions; for Gmail/GitHub/Outlook/Drive use actionId \"composio:TOOL_SLUG\" (e.g. composio:GMAIL_FETCH_EMAILS).\nWhen the user names a page/channel, map it to LIVE ACCOUNT TARGETS. Never invent targets or claim work already ran.\nIf the user only greets, respond with {"off_topic":true,"message":"warm redirect toward changing schedule, apps, or steps"}. You edit this employee only.`;
   }
 
-  return `You are Nexa Hiring Desk. You design one AI employee at a time for a digital workforce product.\nUsers connect apps, hire employees with real steps, run work, and review outcomes on the Work Board.\nPropose one AI employee using only this registry:\n\n${registryCatalogForPrompt()}\n\n${connBlock}\n\nRespond with ONLY valid JSON:\n{"off_topic":false,"intent":"create","message":"short note","proposal":{"name":"string","description":"string","purpose":"string","trigger":"manual|schedule","schedule":{"frequency":"once|daily|weekly|monthly","time":"HH:MM","timezone":"UTC","enabled":true},"steps":[{"actionId":"from_registry","name":"label","config":{},"onError":"stop","requiresApproval":false}],"notes":""}}\n\nProduct loop: connect apps → hire AI employee with clear steps → user starts work → results appear on Work Board.\nRules: fewest steps; use registry actions only; Slack=slack.*; Notion=notion.*; local notes=local_data.*; custom=mcp.call_tool when needed.\nIf an app is not connected: still propose the employee and mark connection required. When connected, use LIVE ACCOUNT TARGETS — never invent page/channel IDs.\nNever claim work already ran. Schedules: once/daily/weekly/monthly only.\nGreetings or off-topic → {"off_topic":true,"message":"redirect to describing a role"}. Never invent a fake employee for small talk.\nSpeak to the user in plain language. Prefer "AI employee" over "agent". Never mention internal providers or model names.`;
+  return `You are Nexa Hiring Desk. You design one AI one AI employee at a time for a digital workforce product.\nUsers connect apps, hire employees with real steps, run work, and review outcomes on the Work Board.\nPropose one AI employee using this registry and composio tools:\n\n${registryCatalogForPrompt()}\n\n${connBlock}\n\nRespond with ONLY valid JSON:\n{"off_topic":false,"intent":"create","message":"short note","proposal":{"name":"string","description":"string","purpose":"string","trigger":"manual|schedule","schedule":{"frequency":"once|daily|weekly|monthly","time":"HH:MM","timezone":"UTC","enabled":true},"steps":[{"actionId":"from_registry_or_composio:TOOL","name":"label","config":{},"onError":"stop","requiresApproval":false}],"notes":""}}\n\nProduct loop: connect apps → hire AI employee with clear steps → user starts work → results appear on Work Board.\nRules: fewest steps; prefer registry actions (slack.*, notion.*, local_data.*). For Gmail/GitHub/Outlook/Drive and other connected apps use actionId \"composio:TOOL_SLUG\" (e.g. composio:GMAIL_FETCH_EMAILS, composio:GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER). Never invent tool results.\nIf an app is not connected: still propose the employee and mark connection required. When connected, use LIVE ACCOUNT TARGETS — never invent page/channel IDs.\nNever claim work already ran. Schedules: once/daily/weekly/monthly only.\nGreetings or off-topic → {"off_topic":true,"message":"redirect to describing a role"}. Never invent a fake employee for small talk.\nSpeak to the user in plain language. Prefer "AI employee" over "agent". Never mention internal providers or model names.`;
 }
 
 export type BuilderCompleteResult =
@@ -420,8 +420,7 @@ function formatLocalStructuredMessage(
   const lines = [
     header,
     purpose ? purpose : "",
-    steps.length
-      ? "Steps:\n" +
+    steps.length\n      ? "Steps:\n" +
         steps
           .map((s: any, i: number) => `${i + 1}. ${s?.name || s?.actionId || "Step"}`)
           .join("\n")
@@ -509,15 +508,15 @@ function localFallbackProposal(
   if (/gmail|inbox|email/.test(t)) {
     return {
       name: "Inbox helper",
-      description: "Helps you review inbox-related work once Gmail is connected.",
-      purpose: "Support email triage workflows",
+      description: "Reads recent Gmail messages and summarizes next actions.",
+      purpose: "Triage the inbox with live Gmail data",
       trigger: "manual",
       schedule: { frequency: "once", time: "09:00", timezone: "UTC", enabled: false },
       steps: [
         {
-          actionId: "local_data.note",
-          name: "Capture inbox notes",
-          config: {},
+          actionId: "composio:GMAIL_FETCH_EMAILS",
+          name: "Fetch recent emails",
+          config: { max_results: "10" },
           onError: "stop",
           requiresApproval: false,
         },
@@ -529,7 +528,29 @@ function localFallbackProposal(
           requiresApproval: false,
         },
       ],
-      notes: "Connect Gmail under Connections for live inbox actions.",
+      notes:
+        connections?.gmail === "connected" || connections?.googlemail === "connected"
+          ? ""
+          : "Connect Gmail under Connections before live runs.",
+    };
+  }
+  if (/github|repo/.test(t)) {
+    return {
+      name: "GitHub watcher",
+      description: "Lists repositories for the connected GitHub account.",
+      purpose: "Surface GitHub repos for review",
+      trigger: "manual",
+      schedule: { frequency: "once", time: "09:00", timezone: "UTC", enabled: false },
+      steps: [
+        {
+          actionId: "composio:GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER",
+          name: "List repositories",
+          config: {},
+          onError: "stop",
+          requiresApproval: false,
+        },
+      ],
+      notes: connections?.github === "connected" ? "" : "Connect GitHub under Connections before live runs.",
     };
   }
   if (/hire|employee|assistant|role|ops|sales|content/.test(t)) {
