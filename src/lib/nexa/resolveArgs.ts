@@ -41,26 +41,39 @@ export function extractEmails(text: string): string[] {
   return m ? Array.from(new Set(m)) : [];
 }
 
-/** Body after "saying" / "message" / colon. */
+/** Body after "saying" / "message" / send X to … patterns. */
 export function extractMessageBody(text: string): string {
-  const t = text || "";
+  const t = (text || "").trim();
+  if (!t) return "";
+
   const patterns = [
+    // send hello to #general / post update in channel
+    /\b(?:send|post)\s+(.+?)\s+(?:to|on|in)\s+(?:#|[a-zA-Z0-9@])/i,
     /\b(?:saying|message|text|body|content)\s*[:：]\s*["']?(.+?)["']?\s*$/i,
     /\b(?:say|post|send)\s+["'](.+?)["']/i,
     /:\s*["'](.+?)["']\s*$/i,
   ];
   for (const re of patterns) {
     const m = t.match(re);
-    if (m?.[1] && m[1].trim().length > 1) return m[1].trim();
+    if (m?.[1] && m[1].trim().length > 0) {
+      let body = m[1].trim();
+      // drop trailing app names
+      body = body
+        .replace(/\s+\b(on|via|using)\s+(slack|gmail|notion|email)\b.*$/i, "")
+        .trim();
+      if (body.length > 0 && body.length < 2000) return body;
+    }
   }
-  // Strip command prefix for remaining text as body
-  const stripped = t
-    .replace(
-      /^(please\s+)?(send|post|create|write|compose)\b[\s\w@#.-]{0,80}/i,
-      ""
-    )
-    .trim();
-  if (stripped.length > 3 && stripped.length < 2000) return stripped;
+
+  // email: send … to user@x.com — body is middle if present
+  const emailBody = t.match(
+    /\b(?:send|email|compose)\s+(.+?)\s+to\s+[a-zA-Z0-9._%+-]+@/i
+  );
+  if (emailBody?.[1]) {
+    const b = emailBody[1].trim();
+    if (b.length > 1 && !/^an?\s+email$/i.test(b)) return b;
+  }
+
   return "";
 }
 
@@ -88,7 +101,6 @@ function digChannels(data: any): { id: string; name: string }[] {
     }
   };
   walk(data);
-  // dedupe
   const seen = new Set<string>();
   return out.filter((c) => {
     if (seen.has(c.id)) return false;
@@ -118,7 +130,6 @@ async function resolveSlackChannel(
       channels.find((c) => c.name.toLowerCase().includes(h));
     if (hit) return hit.id || hit.name;
   }
-  // Prefer general / random
   const preferred =
     channels.find((c) => /^(general|random|chat)$/i.test(c.name)) ||
     channels[0];
@@ -184,6 +195,37 @@ export async function resolveToolArgs(
         toolkit.includes(a.toolkit))
   );
 
+  // Prefer resolving channel when only a name was prefilled (e.g. plan args)
+  if (/SLACK/i.test(slug) && match) {
+    const existing = str(args.channel || args.channel_id || args.channelId);
+    const looksLikeName =
+      existing && !existing.startsWith("C") && !existing.startsWith("#");
+    if (!existing || looksLikeName) {
+      const hint = extractChannelHint(message) || existing.replace(/^#/, "");
+      try {
+        const channel = await resolveSlackChannel(
+          ctx.userId,
+          match.id,
+          hint
+        );
+        if (channel) {
+          args.channel = channel;
+          args.channel_id = channel;
+          notes.push(
+            hint
+              ? `Resolved channel matching “${hint}”`
+              : "Picked a default Slack channel"
+          );
+        }
+      } catch {
+        if (hint) {
+          args.channel = `#${hint}`;
+          notes.push(`Using #${hint} as channel name`);
+        }
+      }
+    }
+  }
+
   // --- Message body / subject for mail & chat ---
   if (!str(args.text) && !str(args.message) && !str(args.body) && !str(args.content)) {
     const body = extractMessageBody(message);
@@ -222,34 +264,6 @@ export async function resolveToolArgs(
     }
   }
 
-  // --- Slack channel ---
-  if (/SLACK/i.test(slug) && match) {
-    if (!str(args.channel) && !str(args.channel_id) && !str(args.channelId)) {
-      const hint = extractChannelHint(message);
-      try {
-        const channel = await resolveSlackChannel(
-          ctx.userId,
-          match.id,
-          hint
-        );
-        if (channel) {
-          args.channel = channel;
-          args.channel_id = channel;
-          notes.push(
-            hint
-              ? `Resolved channel matching “${hint}”`
-              : "Picked a default Slack channel"
-          );
-        }
-      } catch {
-        if (hint) {
-          args.channel = `#${hint}`;
-          notes.push(`Using #${hint} as channel name`);
-        }
-      }
-    }
-  }
-
   // --- Notion parent ---
   if (/NOTION/i.test(slug) && /CREATE|PAGE/i.test(slug) && match) {
     if (!str(args.parent_id) && !str(args.parentId) && !str(args.parent)) {
@@ -267,13 +281,13 @@ export async function resolveToolArgs(
     if (!str(args.title)) {
       args.title =
         extractSubject(message) ||
+        extractMessageBody(message).slice(0, 60) ||
         message.slice(0, 60) ||
         "Note from Nexa";
       notes.push("Filled page title");
     }
   }
 
-  // --- Gmail max_results default ---
   if (/GMAIL_FETCH/i.test(slug) && args.max_results == null) {
     args.max_results = 10;
   }
@@ -290,11 +304,10 @@ export function messageImpliesWriteConfirmation(text: string): boolean {
   if (!t) return false;
   if (!/\b(send|post|create|publish|compose|write|invite|delete|remove|update)\b/i.test(t))
     return false;
-  // Needs some target or body signal
   if (
     extractEmails(t).length ||
     extractChannelHint(t) ||
-    extractMessageBody(t).length > 2 ||
+    extractMessageBody(t).length > 0 ||
     /\b(to|into|on|in|subject)\b/i.test(t)
   ) {
     return true;
