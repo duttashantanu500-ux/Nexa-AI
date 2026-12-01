@@ -1,12 +1,12 @@
 /**
  * Validate AI-proposed workflows against the connector/action registry.
  * Never trust model output for availability or permissions.
- * Uses live connection status when provided so the UI can warn about
- * connectors that are not connected yet.
+ * Accepts registry actions AND live catalogue tools (composio:TOOL / app.action).
  */
 
 import { getAction, catalogActions } from "@/lib/actionRegistry";
 import { getConnector } from "@/lib/connectors/registry";
+import { resolveBridgedTool } from "@/lib/composio/actionBridge";
 import type {
   AgentProposal,
   ValidatedProposal,
@@ -47,6 +47,12 @@ function repairStepActionId(actionId: string, name: string): string {
 
   if (/mcp|custom tool/.test(blob)) return "mcp.call_tool";
 
+  // Keep real catalogue tool ids — never strip composio:/UPPER_SNAKE/toolkit.action
+  const original = (actionId || "").trim();
+  if (/^composio[:./][A-Za-z0-9_]+$/i.test(original)) return original;
+  if (/^[A-Z][A-Z0-9_]+$/.test(original)) return original;
+  if (resolveBridgedTool(original)) return original;
+
   return actionId;
 }
 
@@ -62,10 +68,47 @@ export function validateProposal(
   for (const raw of proposal.steps || []) {
     const step = { ...raw, actionId: repairStepActionId(raw.actionId, raw.name || "") };
     const def = getAction(step.actionId);
+    const bridged = !def ? resolveBridgedTool(step.actionId) : null;
+
+    // Catalogue tools (composio:X / TOOL_SLUG / app.action) are valid real work steps
+    if (!def && bridged) {
+      const toolkit = bridged.toolkit;
+      if (toolkit && toolkit !== "local_data") {
+        const status =
+          connectionStatuses?.[toolkit] ||
+          connectionStatuses?.[toolkit.toLowerCase()] ||
+          "available";
+        required.set(toolkit, {
+          id: toolkit,
+          name: toolkit
+            .replace(/[_-]+/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase()),
+          status,
+        });
+        if (status !== "connected") {
+          issues.push({
+            code: "connector_not_connected",
+            message: `Connect ${toolkit} under Connections before this step can run live.`,
+            severity: "warning",
+            actionId: step.actionId,
+          });
+        }
+      }
+      if (step.requiresApproval) approvalSteps.push(step.name || step.actionId);
+      validSteps.push({
+        actionId: step.actionId,
+        name: step.name || bridged.toolSlug,
+        config: step.config || {},
+        requiresApproval: Boolean(step.requiresApproval),
+        onError: step.onError || "stop",
+      });
+      continue;
+    }
+
     if (!def) {
       issues.push({
         code: "unknown_action",
-        message: `Unknown step "${step.actionId}". Choose a supported action.`,
+        message: `Unknown step "${step.actionId}". Choose a supported action or a connected-app tool.`,
         severity: "error",
         actionId: step.actionId,
       });
@@ -75,10 +118,7 @@ export function validateProposal(
     const connector = getConnector(def.connectionId || "");
     if (connector) {
       const status = connectionStatuses?.[connector.id] || "available";
-      if (
-        connector.id !== "local_data" &&
-        connector.id !== "vault"
-      ) {
+      if (connector.id !== "local_data" && connector.id !== "vault") {
         required.set(connector.id, {
           id: connector.id,
           name: connector.name,
@@ -261,5 +301,8 @@ export function registryCatalogForPrompt(): string {
       `- ${a.id} | ${a.name} | connector=${a.connectionId || "none"} | implemented=${a.implemented} | readOnly=${a.readOnly} | approval=${a.requiresApproval} | fields=[${fields}]`
     );
   }
+  lines.push(
+    "- composio:TOOL_SLUG | Run any connected-app tool by slug (e.g. composio:GMAIL_FETCH_EMAILS, composio:SHOPIFY_GET_PRODUCTS) | real execute when that app is connected"
+  );
   return lines.join("\n");
 }
