@@ -1,6 +1,6 @@
 /**
  * Deterministic workflow runner.
- * End-to-end: employee steps → Composio-connected apps (preferred) → Work Board.
+ * End-to-end: employee steps → connected apps (preferred) → Work Board.
  * Falls back to legacy provider routes only when no bridge exists.
  */
 
@@ -10,6 +10,7 @@ import { resolveConfig } from "./mapping";
 import { takeToken } from "./rateLimit";
 import { redactStepResult } from "./redact";
 import { resolveBridgedTool } from "./composio/actionBridge";
+import { resolveToolArgs } from "./nexa/resolveArgs";
 
 export interface WorkflowContext {
   list: string[];
@@ -141,7 +142,6 @@ export async function runWorkflow(params: {
     const maxAttempts =
       onError === "retry" ? Math.max(1, step.retryPolicy?.maxAttempts ?? 2) : 1;
 
-    // Unknown registry action: still try Composio bridge
     const bridged = resolveBridgedTool(step.actionId);
     if (!def && !bridged) {
       results.push(failResult(step, started, inputSent, "Unknown action.", simulate));
@@ -315,7 +315,7 @@ const PROVIDER_EXECUTE = [
   "mcp",
 ] as const;
 
-/** Prefer Composio for mapped actions so connected apps actually run. */
+/** Prefer connected apps for mapped actions so employee Start work is real. */
 async function executeViaComposioBridge(
   actionId: string,
   config: Record<string, string>,
@@ -334,19 +334,39 @@ async function executeViaComposioBridge(
     };
   }
 
-  const args = bridged.buildArgs(config, {
+  let args = bridged.buildArgs(config, {
     list: ctx.list,
     notes: ctx.notes,
     report: ctx.report,
   });
 
-  // Inject Notion parent from runtime if missing
   if (
     actionId.startsWith("notion.") &&
     connections.notionDefaultParent &&
     !args.parent_id
   ) {
     args.parent_id = connections.notionDefaultParent;
+  }
+
+  // Auto-fill channel / parent / recipient from step config + live app data
+  try {
+    const purpose =
+      config.text ||
+      config.message ||
+      config.body ||
+      config.content ||
+      ctx.report ||
+      "";
+    const filled = await resolveToolArgs({
+      userId,
+      toolkit: bridged.toolkit,
+      toolSlug: bridged.toolSlug,
+      message: purpose,
+      args,
+    });
+    args = filled.args;
+  } catch {
+    /* non-fatal */
   }
 
   try {
@@ -377,7 +397,6 @@ async function executeViaComposioBridge(
       };
     }
 
-    // Server path (cron / API)
     const { executeComposioTool } = await import("./composio/client");
     const { listUserAccounts, isFullyConnected } = await import("./composio/accounts");
     const accounts = await listUserAccounts(userId);
@@ -422,7 +441,6 @@ async function executeProviderAction(
   connections: RuntimeConnectionConfig,
   ctx: WorkflowContext
 ): Promise<ActionExecResult> {
-  // End-to-end path: Composio first
   const viaComposio = await executeViaComposioBridge(
     actionId,
     config,
