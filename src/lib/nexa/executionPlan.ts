@@ -253,24 +253,52 @@ export async function buildExecutionPlan(params: {
     connected: connected.has(slug),
   }));
 
-  try {
-    const discovered = await discoverAppsForIntent(
-      text,
-      Array.from(connected)
-    );
-    for (const d of discovered) {
-      if (!apps.find((a) => a.slug === d.slug)) {
-        apps.push(d);
-      } else {
+  // Only search the full catalogue when we don't already know the app(s).
+  // Avoids noise like "Doppler / Helloleads" on "send to #general on slack".
+  if (hints.length === 0) {
+    try {
+      const discovered = await discoverAppsForIntent(
+        text,
+        Array.from(connected)
+      );
+      for (const d of discovered) {
+        if (!apps.find((a) => a.slug === d.slug)) {
+          apps.push(d);
+        } else {
+          const existing = apps.find((a) => a.slug === d.slug);
+          if (existing && d.name) existing.name = d.name;
+        }
+      }
+    } catch {
+      /* offline discovery ok */
+    }
+  } else {
+    // Enrich names only for hinted apps
+    try {
+      const discovered = await discoverAppsForIntent(
+        hints.join(" "),
+        Array.from(connected)
+      );
+      for (const d of discovered) {
         const existing = apps.find((a) => a.slug === d.slug);
         if (existing && d.name) existing.name = d.name;
       }
+    } catch {
+      /* */
     }
-  } catch {
-    /* offline discovery ok */
   }
 
-  apps = apps.slice(0, 5);
+  // Prefer connected apps first; drop unconnected noise unless user named them
+  apps = apps
+    .filter((a) => connected.has(a.slug) || hints.includes(a.slug))
+    .slice(0, 4);
+
+  // If still empty but user has connections and a generic read, use first connected
+  if (!apps.length && connected.size && isReadIntent(text)) {
+    const first = Array.from(connected)[0];
+    apps = [{ slug: first, name: first, description: "", connected: true }];
+  }
+
   const missingApps = apps
     .filter((a) => !connected.has(a.slug))
     .map((a) => a.slug);
@@ -330,9 +358,11 @@ export async function buildExecutionPlan(params: {
     if (write) {
       const tool = pickWriteTool(app.slug, tools, text);
       const args = buildWriteArgs(app.slug, text);
-      // Explicit write in the same message → can run after "run it" without extra gate
-      const explicit =
-        Boolean(extractEmails(text).length || extractChannelHint(text) || extractMessageBody(text));
+      const explicit = Boolean(
+        extractEmails(text).length ||
+          extractChannelHint(text) ||
+          extractMessageBody(text)
+      );
       steps.push({
         id: `step_${++i}`,
         title: tool
