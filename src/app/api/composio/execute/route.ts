@@ -10,7 +10,46 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** POST /api/composio/execute */
+/** Infer toolkit prefix from TOOL_SLUG (GMAIL_FETCH_EMAILS → gmail). */
+function toolkitHintFromSlug(toolSlug: string): string {
+  const s = String(toolSlug || "").toUpperCase();
+  const known = [
+    "GOOGLECALENDAR",
+    "GOOGLEDRIVE",
+    "GOOGLESHEETS",
+    "GOOGLEDOCS",
+    "MICROSOFTTEAMS",
+    "GMAIL",
+    "SLACK",
+    "NOTION",
+    "GITHUB",
+    "OUTLOOK",
+    "HUBSPOT",
+    "SHOPIFY",
+    "AIRTABLE",
+    "LINEAR",
+    "ASANA",
+    "TRELLO",
+    "JIRA",
+    "DISCORD",
+    "STRIPE",
+    "ZENDESK",
+    "SALESFORCE",
+    "FIGMA",
+    "CLICKUP",
+    "MONDAY",
+    "BUFFER",
+    "TWITTER",
+    "LINKEDIN",
+    "YOUTUBE",
+  ];
+  for (const k of known) {
+    if (s.startsWith(k + "_") || s === k) return k.toLowerCase();
+  }
+  return s.split("_")[0]?.toLowerCase() || "";
+}
+
+/** POST /api/composio/execute — real tool run for any connected catalogue app */
 export async function POST(req: NextRequest) {
   if (!composioConfigured()) {
     return NextResponse.json(
@@ -31,9 +70,12 @@ export async function POST(req: NextRequest) {
       body.arguments && typeof body.arguments === "object"
         ? body.arguments
         : {};
-    const connectedAccountId = body.connectedAccountId
+    let connectedAccountId = body.connectedAccountId
       ? String(body.connectedAccountId)
       : undefined;
+    const toolkitHint = String(body.toolkit || body.app || "")
+      .toLowerCase()
+      .trim();
 
     if (!userId) {
       return NextResponse.json(
@@ -50,7 +92,7 @@ export async function POST(req: NextRequest) {
 
     const accounts = await listUserAccounts(userId);
     const active = accounts.filter((a) =>
-      /ACTIVE|CONNECTED|SUCCESS/i.test(a.status)
+      /ACTIVE|CONNECTED|SUCCESS/i.test(String(a.status || ""))
     );
     if (!active.length) {
       return NextResponse.json(
@@ -74,6 +116,28 @@ export async function POST(req: NextRequest) {
           { status: 403 }
         );
       }
+    } else {
+      // Pick the right connected account for this tool (any of 2000+ apps)
+      const hint = toolkitHint || toolkitHintFromSlug(toolSlug);
+      if (hint) {
+        const match = active.find((a) => {
+          const at = String(a.toolkit || "").toLowerCase();
+          return at === hint || at.includes(hint) || hint.includes(at);
+        });
+        if (match) {
+          connectedAccountId = match.id;
+        } else {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: `Connect ${hint} under Connections before this action can run.`,
+            },
+            { status: 403 }
+          );
+        }
+      } else if (active.length === 1) {
+        connectedAccountId = active[0].id;
+      }
     }
 
     const result = await executeComposioTool({
@@ -90,7 +154,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ ok: true, result: result.data });
+    return NextResponse.json({
+      ok: true,
+      result: result.data,
+      toolSlug,
+      connectedAccountId: connectedAccountId || null,
+    });
   } catch {
     return NextResponse.json(
       { ok: false, error: "Tool execution failed" },
