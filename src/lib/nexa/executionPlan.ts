@@ -57,7 +57,7 @@ export type ExecutionPlan = {
 };
 
 function isWriteIntent(text: string): boolean {
-  return /\b(send|post|create|add|update|delete|remove|write|compose|publish|invite|build|setup|set\s*up)\b/i.test(
+  return /\b(send|reply|reply all|forward|draft|archive|label|mark|star|unstar|post|create|add|update|delete|remove|write|compose|publish|invite|build|setup|set\s*up|upload|download|share|move|assign|comment|react|like|schedule|cancel)\b/i.test(
     text
   );
 }
@@ -105,11 +105,17 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
 function scoreWriteTool(tool: DiscoveredTool, text: string): number {
   const blob = `${tool.slug} ${tool.name}`.toLowerCase();
   let score = 0;
-  if (/send|create|post|publish|write|compose/i.test(blob)) score += 20;
+  if (/send|create|post|publish|write|compose|reply|respond|forward|draft|archive|label|mark|star|upload|share|assign|comment|react|schedule|cancel/i.test(blob)) score += 20;
   if (/delete|revoke|admin/i.test(blob)) score -= 10;
   if (/list|fetch|get|search|read/i.test(blob)) score -= 30;
   const t = text.toLowerCase();
   if (/send|email|mail/.test(t) && /send|email|mail/.test(blob)) score += 10;
+  if (/\breply all\b/.test(t) && /reply.?all|respond.?all/i.test(blob)) score += 120;
+  else if (/\breply\b/.test(t) && /reply|respond/i.test(blob)) score += 100;
+  if (/\bforward\b/.test(t) && /forward/i.test(blob)) score += 100;
+  if (/\bdraft\b/.test(t) && /draft|create.*email/i.test(blob)) score += 100;
+  if (/\barchive\b/.test(t) && /archive/i.test(blob)) score += 100;
+  if (/\b(label|star|mark as)\b/.test(t) && /label|star|mark/i.test(blob)) score += 100;
   if (/post|slack|message/.test(t) && /send|message|post/.test(blob)) score += 10;
   if (/create|page|notion/.test(t) && /create|page/.test(blob)) score += 10;
   if (/airtable|crm|base/.test(t) && /create|base|table/.test(blob)) score += 15;
@@ -164,13 +170,8 @@ function pickWriteTool(
     const best = ranked[0];
     if (best && scoreWriteTool(best, text) > 0) return best;
   }
-  if (fallback) return fallback;
-  return {
-    slug: guessGenericWriteSlug(tk, text),
-    name: `Write ${tk}`,
-    description: "Generic write",
-    toolkit: tk,
-  };
+  // Never invent a tool slug: only execute actions returned by Composio discovery.
+  return fallback;
 }
 
 function buildWriteArgs(toolkit: string, text: string): Record<string, unknown> {
@@ -336,15 +337,30 @@ export async function buildExecutionPlan(params: {
 
     if (write) {
       const args = buildWriteArgs(app.slug, text);
-      if (app.slug === "gmail" && !extractEmails(text).length) {
-        needsClarification = "Who should I send the email to? Please provide the recipient email address.";
+      const gmailReply = app.slug === "gmail" && /\breply\b/i.test(text);
+      const gmailForward = app.slug === "gmail" && /\bforward\b/i.test(text);
+      const gmailSend = app.slug === "gmail" && !gmailReply && !gmailForward && /\b(send|compose)\b/i.test(text);
+      if (gmailSend && !extractEmails(text).length) {
+        needsClarification = "Who should receive the email? Please provide the recipient address.";
         continue;
       }
-      if (app.slug === "gmail" && !extractMessageBody(text)) {
-        needsClarification = "What should the email say? Include the message body, and I’ll prepare it for your approval.";
+      if ((gmailSend || gmailReply || gmailForward) && !extractMessageBody(text)) {
+        needsClarification = gmailReply
+          ? "What should the reply say?"
+          : gmailForward
+            ? "Who should receive the forwarded email, and what note should I include?"
+            : "What should the email say?";
+        continue;
+      }
+      if ((gmailReply || gmailForward) && !/thread|message|email.?id|latest email|most recent email/i.test(text)) {
+        needsClarification = "Which email should I use? Give me its subject or sender, or ask me to find the latest email from a specific person first.";
         continue;
       }
       const tool = pickWriteTool(app.slug, tools, text);
+      if (!tool) {
+        needsClarification = `I couldn't find a matching ${app.name || app.slug} action in the live Composio catalogue. I won't guess a tool name. Try describing the action another way.`;
+        continue;
+      }
       const explicit = Boolean(
         extractEmails(text).length ||
           extractChannelHint(text) ||
