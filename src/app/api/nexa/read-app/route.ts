@@ -93,24 +93,6 @@ export async function POST(req: NextRequest) {
     }
 
     if (!toolSlug) {
-      const tools = await discoverToolsForToolkit(match.toolkit, message);
-      const ranked = [...tools].sort(
-        (a, b) =>
-          scoreReadTool(b.slug, b.name, message) -
-          scoreReadTool(a.slug, a.name, message)
-      );
-      const best = ranked[0];
-      if (best && scoreReadTool(best.slug, best.name, message) > -5) {
-        toolSlug = best.slug;
-      } else if (ranked.length) {
-        const safe = ranked.find(
-          (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
-        );
-        if (safe) toolSlug = safe.slug;
-      }
-    }
-
-    if (!toolSlug) {
       return NextResponse.json({
         ok: false,
         error: `${match.toolkit} is connected, but no safe read action was found. Add a step on an employee with the exact action you need.`,
