@@ -122,11 +122,16 @@ function pickReadTool(
   text: string
 ): DiscoveredTool | null {
   if (!tools.length) return null;
-  const ranked = [...tools].sort(
+  const readOnlyCandidates = tools.filter((tool) => {
+    const blob = `${tool.slug} ${tool.name} ${tool.description}`.toLowerCase();
+    if (/\\b(send|reply|respond|forward|draft|create|update|delete|remove|archive|label|star|post|publish|upload|invite|write|modify|trash)\\b/.test(blob)) return false;
+    return /\\b(list|fetch|get|read|search|find|retrieve|view|show)\\b/.test(blob);
+  });
+  if (!readOnlyCandidates.length) return null;
+  const ranked = [...readOnlyCandidates].sort(
     (a, b) => scoreTool(b, _toolkit, text) - scoreTool(a, _toolkit, text)
   );
-  const best = ranked[0];
-  return best && scoreTool(best, _toolkit, text) >= 0 ? best : null;
+  return ranked[0] || null;
 }
 
 function writeIntentKind(text: string): "reply_all" | "reply" | "forward" | "send" | "draft" | "archive" | "label" | "star" | "delete" | "create" | "post" | "other" {
@@ -377,12 +382,24 @@ export async function buildExecutionPlan(params: {
 
     if (read && !write) {
       const tool = pickReadTool(app.slug, tools, text);
-      const defaultArgs =
+      const baseArgs: Record<string, unknown> =
         tool?.slug === "GMAIL_FETCH_EMAILS"
           ? { max_results: 10 }
-          : tool?.slug === "NOTION_SEARCH"
-            ? { query: "" }
-            : {};
+          : {};
+      const defaultArgs = tool
+        ? buildSchemaAwareArgs(tool, text, baseArgs)
+        : {};
+      const readSchema = tool ? getToolInputSchema(tool) : {};
+      const missingReadFields = Array.isArray(readSchema.required)
+        ? readSchema.required.filter((field: unknown) => {
+            const value = defaultArgs[String(field)];
+            return value === undefined || value === null || value === "";
+          })
+        : [];
+      if (missingReadFields.length) {
+        needsClarification = `To read from ${app.name || app.slug}, Nexa needs: ${missingReadFields.join(", ")}. Please provide those details.`;
+        continue;
+      }
       steps.push({
         id: `step_${++i}`,
         title: tool
