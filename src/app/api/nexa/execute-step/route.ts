@@ -12,7 +12,6 @@ import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { updateStepResult, updateTaskStatus } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import {
-  messageImpliesWriteConfirmation,
   resolveToolArgs,
 } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
@@ -22,7 +21,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 function isWriteSlug(toolSlug: string): boolean {
-  return /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE/i.test(
+  return /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|REPLY|RESPOND|FORWARD|DRAFT|ARCHIVE|LABEL|STAR|MARK|MOVE|SHARE|ASSIGN|COMMENT|REACT|SCHEDULE|CANCEL/i.test(
     toolSlug
   );
 }
@@ -60,10 +59,9 @@ export async function POST(req: NextRequest) {
     const stepIndex =
       typeof body.stepIndex === "number" ? body.stepIndex : undefined;
     const message = String(body.message || body.text || "").trim();
-    const confirmed =
-      body.confirmed === true ||
-      body.allowWrite === true ||
-      messageImpliesWriteConfirmation(message);
+    // The original request describes intent, not consent. Only a distinct
+    // approval interaction may authorize a write.
+    const confirmed = body.confirmed === true;
 
     if (!userId) {
       return NextResponse.json(
