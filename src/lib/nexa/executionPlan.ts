@@ -273,6 +273,33 @@ export function buildSchemaAwareArgs(
   return build(schema, base || {}, 0);
 }
 
+/** Return missing required fields, including required fields inside nested objects. */
+export function getMissingRequiredSchemaFields(
+  schema: Record<string, any>,
+  args: Record<string, unknown>,
+  prefix = ""
+): string[] {
+  const missing: string[] = [];
+  const properties = schema?.properties && typeof schema.properties === "object"
+    ? schema.properties as Record<string, any>
+    : {};
+  const required = Array.isArray(schema?.required) ? schema.required : [];
+  for (const rawKey of required) {
+    const key = String(rawKey);
+    const value = args?.[key];
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (value === undefined || value === null || value === "") {
+      missing.push(path);
+      continue;
+    }
+    const child = properties[key];
+    if (child?.type === "object" && child.properties && value && typeof value === "object" && !Array.isArray(value)) {
+      missing.push(...getMissingRequiredSchemaFields(child, value as Record<string, unknown>, path));
+    }
+  }
+  return missing;
+}
+
 function buildWriteArgs(toolkit: string, text: string): Record<string, unknown> {
   const body = extractMessageBody(text);
   const emails = extractEmails(text);
@@ -432,12 +459,7 @@ export async function buildExecutionPlan(params: {
         ? buildSchemaAwareArgs(tool, text, { max_results: 10, limit: 10 })
         : {};
       const readSchema = tool ? getToolInputSchema(tool) : {};
-      const missingReadFields = Array.isArray(readSchema.required)
-        ? readSchema.required.filter((field: unknown) => {
-            const value = defaultArgs[String(field)];
-            return value === undefined || value === null || value === "";
-          })
-        : [];
+      const missingReadFields = getMissingRequiredSchemaFields(readSchema, defaultArgs);
       if (missingReadFields.length) {
         needsClarification = `To read from ${app.name || app.slug}, Nexa needs: ${missingReadFields.join(", ")}. Please provide those details.`;
         continue;
@@ -490,11 +512,7 @@ export async function buildExecutionPlan(params: {
       const requiredFields = Array.isArray(toolSchema.required)
         ? toolSchema.required
         : [];
-      const missingFields = requiredFields.filter((field: unknown) => {
-        const key = String(field);
-        const value = schemaArgs[key];
-        return value === undefined || value === null || value === "";
-      });
+      const missingFields = getMissingRequiredSchemaFields(toolSchema, schemaArgs);
       if (missingFields.length) {
         needsClarification = `To ${tool.name}, Nexa still needs: ${missingFields.join(", ")}. Please provide those details.`;
         continue;
