@@ -204,8 +204,8 @@ function buildSchemaAwareArgs(
   const channel = extractChannelHint(text);
   const out: Record<string, unknown> = {};
   const lowerBase = new Map(Object.entries(base).map(([key, value]) => [key.toLowerCase(), value]));
-  const explicitId = text.match(/\\b(?:thread|message|email|record|issue|page)\\s*id\\s*[:=]?\\s*([a-zA-Z0-9_-]+)/i)?.[1];
-  const query = text.replace(/\\b(find|search|look for|show me|please)\\b/ig, "").trim();
+  const explicitId = text.match(/\b(?:thread|message|email|record|issue|page)\s*id\s*[:=]?\s*([a-zA-Z0-9_-]+)/i)?.[1];
+  const query = text.replace(/\b(find|search|look for|show me|please)\b/ig, "").trim();
 
   for (const [key, specValue] of Object.entries(properties)) {
     const spec = (specValue || {}) as Record<string, any>;
