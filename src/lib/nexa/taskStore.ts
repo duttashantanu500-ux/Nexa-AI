@@ -6,6 +6,21 @@
 import { adminDb } from "@/lib/billing";
 import type { ExecutionPlan, PlanStep } from "./executionPlan";
 
+async function isUserTaskOpen(userId: string, taskId: string): Promise<boolean> {
+  const sb = adminDb();
+  if (!sb || !userId || !taskId) return false;
+  try {
+    const { data, error } = await sb.from("nexa_tasks")
+      .select("status")
+      .eq("id", taskId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    return !error && Boolean(data && ["pending", "running"].includes(String(data.status)));
+  } catch {
+    return false;
+  }
+}
+
 export async function createTaskFromPlan(params: {
   userId: string;
   plan: ExecutionPlan;
@@ -85,7 +100,9 @@ export async function updateTaskStatus(params: {
     ) {
       patch.finished_at = new Date().toISOString();
     }
-    await sb.from("nexa_tasks").update(patch).eq("id", params.taskId).eq("user_id", params.userId);
+    await sb.from("nexa_tasks").update(patch)
+      .eq("id", params.taskId).eq("user_id", params.userId)
+      .in("status", ["pending", "running"]);
   } catch {
     /* */
   }
@@ -126,7 +143,8 @@ export async function updateStepResult(params: {
       .update(patch)
       .eq("task_id", params.taskId)
       .eq("user_id", params.userId)
-      .eq("step_index", params.stepIndex);
+      .eq("step_index", params.stepIndex)
+      .in("status", params.status === "running" ? ["pending", "approved"] : ["running"]);
   } catch {
     /* */
   }
@@ -192,6 +210,7 @@ export async function approvePersistedPlanStep(params: {
   const sb = adminDb();
   if (!sb || !params.userId || !params.taskId || !Number.isInteger(params.stepIndex)) return false;
   try {
+    if (!(await isUserTaskOpen(params.userId, params.taskId))) return false;
     const { data, error } = await sb
       .from("nexa_task_steps")
       .update({ status: "approved" })
@@ -230,6 +249,7 @@ export async function claimPersistedPlanStep(params: {
     return false;
   }
   try {
+    if (!(await isUserTaskOpen(params.userId, params.taskId))) return false;
     const { data, error } = await sb
       .from("nexa_task_steps")
       .update({ status: "running", started_at: new Date().toISOString() })
@@ -290,6 +310,7 @@ export async function updateUserTaskStatus(params: {
       })
       .eq("id", params.taskId)
       .eq("user_id", params.userId)
+      .in("status", ["pending", "running"])
       .select("id")
       .maybeSingle();
     return !error && Boolean(data?.id);
