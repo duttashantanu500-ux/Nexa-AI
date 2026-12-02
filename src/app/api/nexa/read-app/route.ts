@@ -13,6 +13,7 @@ import { buildSchemaAwareArgs, getToolInputSchema, getMissingRequiredSchemaField
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -96,7 +97,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (/SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|MODIFY|TRASH|UNARCHIVE|UNSUBSCRIBE|REPLY|RESPOND|FORWARD|DRAFT|ARCHIVE|LABEL|STAR|MARK|MOVE|SHARE|ASSIGN|COMMENT|REACT|SCHEDULE|CANCEL/i.test(toolSlug)) {
+    if (isWriteActionSlug(toolSlug)) {
       return NextResponse.json(
         {
           ok: false,
