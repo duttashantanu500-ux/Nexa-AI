@@ -174,11 +174,22 @@ function pickWriteTool(
 }
 
 function buildWriteArgs(toolkit: string, text: string): Record<string, unknown> {
-  const args: Record<string, unknown> = {};
   const body = extractMessageBody(text);
   const emails = extractEmails(text);
   const channel = extractChannelHint(text);
   const subject = extractSubject(text);
+
+  // Gmail's send tool expects these specific fields; avoid sending a bag of
+  // aliases that can fail strict provider schema validation.
+  if (toolkit === "gmail") {
+    return {
+      recipient_email: emails[0] || "",
+      subject: subject || "Message from Nexa",
+      body,
+    };
+  }
+
+  const args: Record<string, unknown> = {};
 
   if (body) {
     args.text = body;
