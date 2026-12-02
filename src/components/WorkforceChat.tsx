@@ -486,8 +486,20 @@ export function WorkforceChat({
         });
       }
     });
-    setPendingSteps(runnable);
+    if (runnable.length && !taskId) {
+      setPendingSteps([]);
+      setActiveTaskId(null);
+      setLines((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "I prepared the plan, but couldn't save its execution record. I won't run actions without a persisted task and approval record. Please retry; no app action was executed.",
+        },
+      ]);
+      return;
+    }
 
+    setPendingSteps(runnable);
     setLines((prev) => [
       ...prev,
       {
