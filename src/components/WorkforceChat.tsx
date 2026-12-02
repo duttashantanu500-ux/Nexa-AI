@@ -527,7 +527,8 @@ export function WorkforceChat({
     let partial = 0;
     let failed = 0;
 
-    for (const step of steps) {
+    for (let stepPosition = 0; stepPosition < steps.length; stepPosition++) {
+      const step = steps[stepPosition];
       const exec = await executeVerifiedStep({
         userId,
         toolkit: step.toolkit,
@@ -549,7 +550,21 @@ export function WorkforceChat({
             content: `${label} — failed: ${softError(exec.error || exec.summary || "")}`,
           },
         ]);
-        continue;
+        // Fail closed: later steps may depend on this result.
+        for (const skipped of steps.slice(stepPosition + 1)) {
+          if (taskId) {
+            await fetch("/api/nexa/update-step", {
+              method: "POST",
+              headers: await authHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify({
+                userId, taskId, stepIndex: skipped.stepIndex,
+                status: "skipped",
+                error: "Skipped because an earlier plan step failed.",
+              }),
+            }).catch(() => null);
+          }
+        }
+        break;
       }
       if (exec.status === "partial") partial++;
       else completed++;
@@ -564,11 +579,24 @@ export function WorkforceChat({
     }
 
     setActiveTaskId(null);
+    const finalStatus = failed > 0
+      ? (completed + partial > 0 ? "partial" : "failed")
+      : "completed";
+    if (taskId) {
+      await fetch("/api/nexa/update-task", {
+        method: "POST",
+        headers: await authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          userId, taskId, status: finalStatus,
+          resultSummary: `Verified: ${completed}; empty: ${partial}; failed: ${failed}.`,
+        }),
+      }).catch(() => null);
+    }
     setLines((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: `Plan finished — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}.`,
+        content: `Plan ${finalStatus} — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}. Later steps were stopped after a failure.`,
       },
     ]);
   };
