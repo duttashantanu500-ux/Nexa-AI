@@ -124,7 +124,7 @@ export function pickReadTool(
   if (!tools.length) return null;
   const readOnlyCandidates = tools.filter((tool) => {
     const blob = `${tool.slug} ${tool.name} ${tool.description}`.toLowerCase();
-    if (/\b(send|reply|respond|forward|draft|create|update|delete|remove|archive|label|star|post|publish|upload|invite|write|modify|trash|insert|unarchive|unsubscribe|share|assign|comment|react|schedule|cancel|move|mark)\b/.test(blob)) return false;
+    if (isWriteActionSlug(blob)) return false;
     return /\b(list|fetch|get|read|search|find|retrieve|view|show)\b/.test(blob);
   });
   if (!readOnlyCandidates.length) return null;
