@@ -68,7 +68,6 @@ export async function discoverAppsForIntent(
 
   const connected = new Set(connectedSlugs.map((s) => s.toLowerCase()));
 
-  // Try full query + individual candidate tokens (shopify, airtable, …)
   const tokens = extractAppCandidates(q);
   const searches = Array.from(new Set([q.slice(0, 80), ...tokens])).slice(0, 6);
 
@@ -121,7 +120,6 @@ export async function resolveToolkitFromText(
   const found = await discoverAppsForIntent(text, connectedSlugs);
   if (!found.length) return null;
 
-  // Prefer connected matches when scores are close
   const connectedHit = found.find((f) => f.connected);
   if (connectedHit) return connectedHit;
   return found[0];
@@ -189,7 +187,6 @@ export function extractAppCandidates(text: string): string[] {
     if (w.length < 3) continue;
     out.push(w);
   }
-  // multi-word brands
   const multi = [
     "google drive",
     "google calendar",
@@ -248,7 +245,6 @@ export function inferToolkitHints(text: string): string[] {
     [/\bbox\b/, "box"],
     [/\bzoom\b/, "zoom"],
     [/\bteams\b|\bmicrosoft teams\b/, "microsoftteams"],
-    [/\bcrm\b|\bleads?\b/, "hubspot"],
     [/\bemail\b|\bmails?\b/, "gmail"],
   ];
   for (const [re, slug] of rules) {
