@@ -174,6 +174,37 @@ function pickWriteTool(
   return fallback;
 }
 
+function buildSchemaAwareArgs(
+  tool: DiscoveredTool,
+  text: string,
+  base: Record<string, unknown>
+): Record<string, unknown> {
+  const schema = (tool.parameters || {}) as Record<string, any>;
+  const properties = (schema.properties || schema.parameters?.properties || {}) as Record<string, any>;
+  if (!Object.keys(properties).length) return base;
+  const emails = extractEmails(text);
+  const body = extractMessageBody(text);
+  const subject = extractSubject(text);
+  const channel = extractChannelHint(text);
+  const out: Record<string, unknown> = {};
+  for (const [key, spec] of Object.entries(properties)) {
+    const k = key.toLowerCase();
+    if (base[key] !== undefined && base[key] !== "") { out[key] = base[key]; continue; }
+    if (/(recipient|email|^to$|email_address)/.test(k) && emails[0]) out[key] = emails[0];
+    else if (/(subject|title|summary)/.test(k) && subject) out[key] = subject;
+    else if (/(body|content|message|^text$|description)/.test(k) && body) out[key] = body;
+    else if (/(channel)/.test(k) && channel) out[key] = channel;
+    else if (/(thread|message)_?id|^id$/.test(k)) {
+      const id = text.match(/\\b(?:thread|message|email)\\s*id\\s*[:=]?\\s*([a-zA-Z0-9_-]+)/i)?.[1];
+      if (id) out[key] = id;
+    } else if (/(query|search|filter)/.test(k)) {
+      const q = text.replace(/\\b(find|search|look for|show me)\\b/i, "").trim();
+      if (q) out[key] = q;
+    } else if (spec?.default !== undefined) out[key] = spec.default;
+  }
+  return out;
+}
+
 function buildWriteArgs(toolkit: string, text: string): Record<string, unknown> {
   const body = extractMessageBody(text);
   const emails = extractEmails(text);
@@ -361,6 +392,7 @@ export async function buildExecutionPlan(params: {
         needsClarification = `I couldn't find a matching ${app.name || app.slug} action in the live Composio catalogue. I won't guess a tool name. Try describing the action another way.`;
         continue;
       }
+      const schemaArgs = buildSchemaAwareArgs(tool, text, args);
       const explicit = Boolean(
         extractEmails(text).length ||
           extractChannelHint(text) ||
@@ -374,7 +406,7 @@ export async function buildExecutionPlan(params: {
           : `Write on ${app.name || app.slug}`,
         toolkit: app.slug,
         toolSlug: tool?.slug,
-        args,
+        args: schemaArgs,
         requiresConnection: true,
         // Every write is shown to the user and requires a separate approval turn.
         // Explicit parameters make the plan complete; they do not grant consent.
