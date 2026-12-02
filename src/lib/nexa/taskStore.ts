@@ -208,7 +208,7 @@ export async function approvePersistedPlanStep(params: {
   args: Record<string, unknown>;
 }): Promise<boolean> {
   const sb = adminDb();
-  if (!sb || !params.userId || !params.taskId || !Number.isInteger(params.stepIndex)) return false;
+  if (!sb || !params.userId || !params.taskId || params.taskId.length > 200 || !Number.isInteger(params.stepIndex) || params.stepIndex < 0) return false;
   try {
     if (!(await isUserTaskOpen(params.userId, params.taskId))) return false;
     const { data, error } = await sb
@@ -300,7 +300,7 @@ export async function updateUserTaskStatus(params: {
   userId: string; taskId: string; status: string; resultSummary?: string;
 }): Promise<boolean> {
   const sb = adminDb();
-  if (!sb || !params.userId || !params.taskId) return false;
+  if (!sb || !params.userId || !params.taskId || params.taskId.length > 200) return false;
   try {
     const { data, error } = await sb.from("nexa_tasks")
       .update({
