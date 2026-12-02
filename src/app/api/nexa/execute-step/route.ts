@@ -161,12 +161,37 @@ export async function POST(req: NextRequest) {
       await updateTaskStatus({ userId: auth.userId, taskId, status: "running" });
     }
 
-    const result = await executeComposioTool({
-      toolSlug,
-      userId,
-      arguments: args,
-      connectedAccountId: match.id,
-    });
+    let result: Awaited<ReturnType<typeof executeComposioTool>>;
+    try {
+      result = await executeComposioTool({
+        toolSlug,
+        userId,
+        arguments: args,
+        connectedAccountId: match.id,
+      });
+    } catch (executionError) {
+      const errorMessage = executionError instanceof Error
+        ? executionError.message
+        : "The connected app action failed unexpectedly.";
+      if (taskId && stepIndex !== undefined) {
+        await updateStepResult({
+          userId: auth.userId,
+          taskId,
+          stepIndex,
+          status: "failed",
+          resultSummary: errorMessage,
+          error: errorMessage,
+          verified: false,
+        });
+      }
+      return NextResponse.json({
+        ok: false,
+        verified: false,
+        status: "failed",
+        error: errorMessage,
+        summary: errorMessage,
+      }, { status: 502 });
+    }
 
     const verified = verifyToolResult({
       transportOk: result.ok,
