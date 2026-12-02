@@ -13,19 +13,23 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireAuthUser(req);
     if ("error" in auth) return auth.error;
-    const body = await req.json().catch(() => ({}));
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: "A valid approval request is required." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
     const mismatch = assertUserIdMatch(auth.userId, body.userId);
     if (mismatch) return mismatch;
 
-    const taskId = String(body.taskId || "");
-    const toolkit = String(body.toolkit || "").toLowerCase().trim();
-    const toolSlug = String(body.toolSlug || "").trim();
-    const stepIndex = Number(body.stepIndex);
+    const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
+    const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim() : "";
+    const toolSlug = typeof body.toolSlug === "string" ? body.toolSlug.trim() : "";
+    const stepIndex = body.stepIndex;
     const args = body.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments)
       ? body.arguments as Record<string, unknown>
       : null;
 
-    if (!taskId || !toolkit || !toolSlug || !Number.isInteger(stepIndex) || stepIndex < 0 || !args) {
+    if (!taskId || !toolkit || !toolSlug || !Number.isInteger(stepIndex) || (stepIndex as number) < 0 || taskId.length > 200 || toolkit.length > 100 || toolSlug.length > 200 || !args || JSON.stringify(args).length > 65536) {
       return NextResponse.json({ ok: false, error: "A complete saved action is required for approval." }, { status: 400 });
     }
 
