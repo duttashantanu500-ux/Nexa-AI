@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { completeAgentBuilder } from "@/lib/agentBuilder/complete";
 import { validateProposal } from "@/lib/agentBuilder/validate";
 import { loadLiveAccountOptions } from "@/lib/agentBuilder/liveAccountOptions";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 /** Strip any residual internal model/provider noise before it reaches the UI. */
 function sanitizePublicThinking(lines?: string[]): string[] {
@@ -21,14 +22,15 @@ function isActiveStatus(status: string): boolean {
 /** Load connected app map from the live connections API (not legacy natives). */
 async function loadConnectionMap(
   userId: string,
-  origin: string
+  origin: string,
+  accessToken: string
 ): Promise<Record<string, string>> {
   if (!userId) return {};
   const out: Record<string, string> = {};
   try {
     const res = await fetch(
       `${origin}/api/composio/connections?userId=${encodeURIComponent(userId)}`,
-      { cache: "no-store" }
+      { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" }
     );
     const data = await res.json().catch(() => ({}));
     const accounts = Array.isArray(data.accounts) ? data.accounts : [];
@@ -69,8 +71,12 @@ function friendlyApp(slug: string): string {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthUser(req);
+    if ("error" in auth) return auth.error;
     const body = await req.json().catch(() => ({}));
-    const userId = String(body.userId || "").trim();
+    const mismatch = assertUserIdMatch(auth.userId, body.userId);
+    if (mismatch) return mismatch;
+    const userId = auth.userId;
     const mode = body.mode === "edit" ? "edit" : "create";
     const existingAgent =
       body.existingAgent && typeof body.existingAgent === "object"
@@ -104,7 +110,7 @@ export async function POST(req: NextRequest) {
         ? `https://${process.env.VERCEL_URL.replace(/\/$/, "")}`
         : req.nextUrl.origin);
 
-    const connections = await loadConnectionMap(userId, origin);
+    const connections = await loadConnectionMap(userId, origin, auth.accessToken);
     let liveOptions = undefined;
     try {
       liveOptions = await loadLiveAccountOptions(userId);
