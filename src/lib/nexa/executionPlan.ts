@@ -274,6 +274,7 @@ export async function buildExecutionPlan(params: {
   const read = isReadIntent(text) || !write;
 
   const steps: PlanStep[] = [];
+  let needsClarification: string | undefined;
   let i = 0;
 
   for (const app of apps) {
@@ -323,8 +324,16 @@ export async function buildExecutionPlan(params: {
     }
 
     if (write) {
-      const tool = pickWriteTool(app.slug, tools, text);
       const args = buildWriteArgs(app.slug, text);
+      if (app.slug === "gmail" && !extractEmails(text).length) {
+        needsClarification = "Who should I send the email to? Please provide the recipient email address.";
+        continue;
+      }
+      if (app.slug === "gmail" && !extractMessageBody(text)) {
+        needsClarification = "What should the email say? Include the message body, and I’ll prepare it for your approval.";
+        continue;
+      }
+      const tool = pickWriteTool(app.slug, tools, text);
       const explicit = Boolean(
         extractEmails(text).length ||
           extractChannelHint(text) ||
@@ -384,9 +393,9 @@ export async function buildExecutionPlan(params: {
     steps,
     missingApps: Array.from(new Set(missingApps)),
     needsClarification:
-      !steps.length && text.length > 8
+      needsClarification || (!steps.length && text.length > 8
         ? "Which app or employee should handle this?"
-        : undefined,
+        : undefined),
     canRunDirectly: runnable.length > 0 && missingApps.length === 0,
   };
 }
