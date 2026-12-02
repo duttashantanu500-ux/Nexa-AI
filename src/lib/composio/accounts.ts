@@ -92,6 +92,9 @@ export async function listUserAccounts(
   const res = await composioFetch(
     `/connected_accounts?user_ids=${encodeURIComponent(userId)}&limit=50`
   );
+  if (!res.ok) {
+    throw new Error("Could not verify connected accounts with the provider.");
+  }
   const items =
     res.data?.items ||
     res.data?.data ||
