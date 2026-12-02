@@ -240,3 +240,49 @@ export async function claimPersistedPlanStep(params: {
     return false;
   }
 }
+
+
+/** Update a step only when it belongs to the authenticated user and task. */
+export async function updateUserTaskStep(params: {
+  userId: string; taskId: string; stepIndex: number; status: string; error?: string;
+}): Promise<boolean> {
+  const sb = adminDb();
+  if (!sb || !params.userId || !params.taskId || !Number.isInteger(params.stepIndex)) return false;
+  try {
+    const { data, error } = await sb.from("nexa_task_steps")
+      .update({
+        status: params.status,
+        ...(params.error ? { error: params.error } : {}),
+        ...(params.status === "skipped" ? { finished_at: new Date().toISOString() } : {}),
+      })
+      .eq("task_id", params.taskId)
+      .eq("user_id", params.userId)
+      .eq("step_index", params.stepIndex)
+      .eq("status", "pending")
+      .select("task_id")
+      .maybeSingle();
+    return !error && Boolean(data?.task_id);
+  } catch { return false; }
+}
+
+/** Finalize a task owned by the authenticated user. */
+export async function updateUserTaskStatus(params: {
+  userId: string; taskId: string; status: string; resultSummary?: string;
+}): Promise<boolean> {
+  const sb = adminDb();
+  if (!sb || !params.userId || !params.taskId) return false;
+  try {
+    const { data, error } = await sb.from("nexa_tasks")
+      .update({
+        status: params.status,
+        result_summary: params.resultSummary || null,
+        updated_at: new Date().toISOString(),
+        finished_at: new Date().toISOString(),
+      })
+      .eq("id", params.taskId)
+      .eq("user_id", params.userId)
+      .select("id")
+      .maybeSingle();
+    return !error && Boolean(data?.id);
+  } catch { return false; }
+}
