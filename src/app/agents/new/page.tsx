@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
+import { authHeaders } from "@/lib/authHeaders";
 import { createAgent, loadOperatorState, saveOperatorState, stepId } from "@/lib/operatorStore";
 import {
   draftScopeId,
@@ -148,9 +149,10 @@ function NewAgentInner() {
     setBusy(true);
     try {
       const s = loadOperatorState();
+      const headers = await authHeaders({ "Content-Type": "application/json" });
       const res = await fetch("/api/agent-builder", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           messages: nextLines.map((l) => ({ role: l.role, content: l.content })),
           userId: s.user?.id,
