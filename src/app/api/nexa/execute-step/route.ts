@@ -89,20 +89,6 @@ export async function POST(req: NextRequest) {
           { status: 403 }
         );
       }
-      const claimed = await claimPersistedPlanStep({
-        userId,
-        taskId,
-        stepIndex,
-        toolSlug,
-        toolkit,
-        args,
-      });
-      if (!claimed) {
-        return NextResponse.json(
-          { ok: false, error: "Approval does not match this saved action. Create a fresh plan and approve its exact details.", status: 403 },
-          { status: 403 }
-        );
-      }
     }
 
     const accounts = await listUserAccounts(userId);
@@ -136,6 +122,23 @@ export async function POST(req: NextRequest) {
         },
         { status: 403 }
       );
+    }
+
+    if (isWriteSlug(toolSlug)) {
+      const claimed = await claimPersistedPlanStep({
+        userId,
+        taskId: taskId!,
+        stepIndex: stepIndex!,
+        toolSlug,
+        toolkit: match.toolkit,
+        args,
+      });
+      if (!claimed) {
+        return NextResponse.json(
+          { ok: false, error: "Approval does not match this saved action. Create a fresh plan and approve its exact details.", status: 403 },
+          { status: 403 }
+        );
+      }
     }
 
     // Write arguments must remain byte-for-byte equivalent to the approved
