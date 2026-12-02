@@ -9,16 +9,20 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireAuthUser(req);
     if ("error" in auth) return auth.error;
-    const body = await req.json().catch(() => ({}));
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: "A valid step update is required." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
     const mismatch = assertUserIdMatch(auth.userId, body.userId);
     if (mismatch) return mismatch;
-    const taskId = String(body.taskId || "");
-    const stepIndex = Number(body.stepIndex);
-    if (!taskId || !Number.isInteger(stepIndex) || stepIndex < 0 || body.status !== "skipped") {
+    const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
+    const stepIndex = body.stepIndex;
+    if (!taskId || taskId.length > 200 || !Number.isInteger(stepIndex) || (stepIndex as number) < 0 || body.status !== "skipped") {
       return NextResponse.json({ ok: false, error: "Invalid step update." }, { status: 400 });
     }
     const ok = await updateUserTaskStep({
-      userId: auth.userId, taskId, stepIndex, status: "skipped",
+      userId: auth.userId, taskId, stepIndex: stepIndex as number, status: "skipped",
       error: String(body.error || "Skipped after an earlier failure."),
     });
     return NextResponse.json({ ok }, { status: ok ? 200 : 409 });
