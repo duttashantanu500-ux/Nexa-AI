@@ -153,11 +153,12 @@ export async function POST(req: NextRequest) {
 
     if (taskId && stepIndex !== undefined) {
       await updateStepResult({
+        userId: auth.userId,
         taskId,
         stepIndex,
         status: "running",
       });
-      await updateTaskStatus({ taskId, status: "running" });
+      await updateTaskStatus({ userId: auth.userId, taskId, status: "running" });
     }
 
     const result = await executeComposioTool({
