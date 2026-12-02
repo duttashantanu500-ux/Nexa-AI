@@ -15,16 +15,11 @@ import {
   resolveToolArgs,
 } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-function isWriteSlug(toolSlug: string): boolean {
-  return /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|MODIFY|TRASH|UNARCHIVE|UNSUBSCRIBE|REPLY|RESPOND|FORWARD|DRAFT|ARCHIVE|LABEL|STAR|MARK|MOVE|SHARE|ASSIGN|COMMENT|REACT|SCHEDULE|CANCEL/i.test(
-    toolSlug
-  );
-}
 
 /**
  * POST /api/nexa/execute-step
@@ -73,7 +68,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (isWriteSlug(toolSlug)) {
+    if (isWriteActionSlug(toolSlug)) {
       if (!taskId || stepIndex === undefined) {
         return NextResponse.json(
           { ok: false, error: "Write actions must be executed from a saved plan with persisted approval.", status: 403 },
@@ -115,7 +110,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (isWriteSlug(toolSlug)) {
+    if (isWriteActionSlug(toolSlug)) {
       const claimed = await claimPersistedPlanStep({
         userId,
         taskId: taskId!,
@@ -135,7 +130,7 @@ export async function POST(req: NextRequest) {
     // Write arguments must remain byte-for-byte equivalent to the approved
     // persisted plan. Resolve convenience fields only for read-only actions.
     let fillNotes: string[] = [];
-    if (!isWriteSlug(toolSlug)) {
+    if (!isWriteActionSlug(toolSlug)) {
       try {
         const resolved = await resolveToolArgs({
           userId,
@@ -239,7 +234,7 @@ export async function POST(req: NextRequest) {
       result: result.data,
       toolkit: match.toolkit,
       toolSlug,
-      wrote: isWriteSlug(toolSlug),
+      wrote: isWriteActionSlug(toolSlug),
       filled: fillNotes,
     });
   } catch {
