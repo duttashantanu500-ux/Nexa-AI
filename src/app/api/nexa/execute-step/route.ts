@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { updateStepResult, updateTaskStatus, isPersistedPlanStepMatch } from "@/lib/nexa/taskStore";
+import { updateStepResult, updateTaskStatus, claimPersistedPlanStep } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import {
   resolveToolArgs,
@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
           { status: 403 }
         );
       }
-      const matchesPlan = await isPersistedPlanStepMatch({
+      const claimed = await claimPersistedPlanStep({
         userId,
         taskId,
         stepIndex,
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
         toolkit,
         args,
       });
-      if (!matchesPlan) {
+      if (!claimed) {
         return NextResponse.json(
           { ok: false, error: "Approval does not match this saved action. Create a fresh plan and approve its exact details.", status: 403 },
           { status: 403 }
