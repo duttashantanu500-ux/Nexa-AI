@@ -278,6 +278,7 @@ export async function updateUserTaskStep(params: {
   const sb = adminDb();
   if (!sb || !params.userId || !params.taskId || !Number.isInteger(params.stepIndex)) return false;
   try {
+    if (!(await isUserTaskOpen(params.userId, params.taskId))) return false;
     const { data, error } = await sb.from("nexa_task_steps")
       .update({
         status: params.status,
