@@ -1,7 +1,7 @@
 /**
  * Multi-step execution planner for Nexa workforce chat.
  * Never invents tool results — only plans steps for real execution.
- * Plans never claim work already completed.
+ * Uses batch toolkit fallbacks + live discovery for the full catalogue.
  */
 
 import {
@@ -16,6 +16,12 @@ import {
   extractMessageBody,
   extractSubject,
 } from "./resolveArgs";
+import {
+  getReadFallback,
+  getWriteFallback,
+  guessGenericReadSlug,
+  guessGenericWriteSlug,
+} from "./toolkitFallbacks";
 
 export type PlanStepStatus =
   | "pending"
@@ -50,84 +56,6 @@ export type ExecutionPlan = {
   canRunDirectly: boolean;
 };
 
-const FALLBACK_READ: Record<string, DiscoveredTool> = {
-  gmail: {
-    slug: "GMAIL_FETCH_EMAILS",
-    name: "Fetch emails",
-    description: "List recent messages",
-    toolkit: "gmail",
-  },
-  slack: {
-    slug: "SLACK_LIST_CHANNELS",
-    name: "List channels",
-    description: "List Slack channels",
-    toolkit: "slack",
-  },
-  notion: {
-    slug: "NOTION_SEARCH",
-    name: "Search Notion",
-    description: "Search pages",
-    toolkit: "notion",
-  },
-  github: {
-    slug: "GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER",
-    name: "List repositories",
-    description: "List repos",
-    toolkit: "github",
-  },
-  outlook: {
-    slug: "OUTLOOK_LIST_MESSAGES",
-    name: "List messages",
-    description: "List Outlook mail",
-    toolkit: "outlook",
-  },
-  googlecalendar: {
-    slug: "GOOGLECALENDAR_LIST_EVENTS",
-    name: "List events",
-    description: "List calendar events",
-    toolkit: "googlecalendar",
-  },
-  googledrive: {
-    slug: "GOOGLEDRIVE_LIST_FILES",
-    name: "List files",
-    description: "List Drive files",
-    toolkit: "googledrive",
-  },
-  airtable: {
-    slug: "AIRTABLE_LIST_BASES",
-    name: "List bases",
-    description: "List Airtable bases",
-    toolkit: "airtable",
-  },
-};
-
-const FALLBACK_WRITE: Record<string, DiscoveredTool> = {
-  gmail: {
-    slug: "GMAIL_SEND_EMAIL",
-    name: "Send email",
-    description: "Send an email",
-    toolkit: "gmail",
-  },
-  slack: {
-    slug: "SLACK_SEND_MESSAGE",
-    name: "Send message",
-    description: "Post to a channel",
-    toolkit: "slack",
-  },
-  notion: {
-    slug: "NOTION_CREATE_PAGE",
-    name: "Create page",
-    description: "Create a Notion page",
-    toolkit: "notion",
-  },
-  airtable: {
-    slug: "AIRTABLE_CREATE_BASE",
-    name: "Create base",
-    description: "Create an Airtable base",
-    toolkit: "airtable",
-  },
-};
-
 function isWriteIntent(text: string): boolean {
   return /\b(send|post|create|add|update|delete|remove|write|compose|publish|invite|build|setup|set\s*up)\b/i.test(
     text
@@ -152,11 +80,13 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
     score -= 40;
   }
 
-  if (/fetch_emails|list_messages|list_channels|list_repos|list_events|list_files|list_bases/i.test(blob))
+  if (
+    /fetch_emails|list_messages|list_channels|list_repos|list_events|list_files|list_bases|list_tasks|list_issues|list_products|list_contacts/i.test(
+      blob
+    )
+  )
     score += 30;
-  if (/gmail_fetch|slack_list_channel|notion_search|github_list_repo|airtable_list/i.test(blob))
-    score += 20;
-  if (/list|fetch|search|read/i.test(blob)) score += 3;
+  if (/list|fetch|search|read|get_/i.test(blob)) score += 3;
 
   const t = text.toLowerCase();
   if (toolkit === "gmail" || toolkit === "outlook") {
@@ -192,7 +122,10 @@ function pickReadTool(
   text: string
 ): DiscoveredTool | null {
   const tk = toolkit.toLowerCase();
-  const fallback = FALLBACK_READ[tk] || null;
+  const fb = getReadFallback(tk);
+  const fallback: DiscoveredTool | null = fb
+    ? { slug: fb.slug, name: fb.name, description: fb.name, toolkit: fb.toolkit }
+    : null;
 
   if (tools.length) {
     const ranked = [...tools].sort(
@@ -200,10 +133,18 @@ function pickReadTool(
     );
     const best = ranked[0];
     const score = best ? scoreTool(best, tk, text) : -999;
-    if (best && score >= 20) return best;
+    if (best && score >= 15) return best;
+    if (best && score >= 0) return best;
   }
 
-  return fallback;
+  if (fallback) return fallback;
+
+  return {
+    slug: guessGenericReadSlug(tk),
+    name: `List ${tk}`,
+    description: "Generic list",
+    toolkit: tk,
+  };
 }
 
 function pickWriteTool(
@@ -212,7 +153,10 @@ function pickWriteTool(
   text: string
 ): DiscoveredTool | null {
   const tk = toolkit.toLowerCase();
-  const fallback = FALLBACK_WRITE[tk] || null;
+  const fb = getWriteFallback(tk);
+  const fallback: DiscoveredTool | null = fb
+    ? { slug: fb.slug, name: fb.name, description: fb.name, toolkit: fb.toolkit }
+    : null;
   if (tools.length) {
     const ranked = [...tools].sort(
       (a, b) => scoreWriteTool(b, text) - scoreWriteTool(a, text)
@@ -220,7 +164,13 @@ function pickWriteTool(
     const best = ranked[0];
     if (best && scoreWriteTool(best, text) > 0) return best;
   }
-  return fallback;
+  if (fallback) return fallback;
+  return {
+    slug: guessGenericWriteSlug(tk, text),
+    name: `Write ${tk}`,
+    description: "Generic write",
+    toolkit: tk,
+  };
 }
 
 function buildWriteArgs(toolkit: string, text: string): Record<string, unknown> {
@@ -398,7 +348,6 @@ export async function buildExecutionPlan(params: {
     }
   }
 
-  // Generic CRM only when no specific app was named
   if (
     !steps.length &&
     /\b(lead|customer|crm|research|follow.?up)\b/i.test(text) &&
@@ -465,7 +414,7 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     );
   } else if (plan.steps.some((s) => s.toolSlug && !s.readOnly)) {
     lines.push(
-      "\nNothing has run yet. Connect the apps above, then say “run it”."
+      "\nNothing has run yet. Connect the apps above, then say “run it"."
     );
   }
   return lines.join("\n");
