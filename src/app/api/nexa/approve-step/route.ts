@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     const approved = await approvePersistedPlanStep({
       userId: auth.userId,
       taskId,
-      stepIndex,
+      stepIndex: stepIndex as number,
       toolkit,
       toolSlug,
       args,
