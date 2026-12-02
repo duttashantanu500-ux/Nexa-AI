@@ -134,7 +134,7 @@ function pickReadTool(
   return ranked[0] || null;
 }
 
-function writeIntentKind(text: string): "reply_all" | "reply" | "forward" | "send" | "draft" | "archive" | "label" | "star" | "delete" | "create" | "post" | "other" {
+function writeIntentKind(text: string): "reply_all" | "reply" | "forward" | "send" | "draft" | "archive" | "label" | "star" | "delete" | "create" | "update" | "add" | "post" | "other" {
   const t = text.toLowerCase();
   if (/\breply\s+all\b/.test(t)) return "reply_all";
   if (/\breply\b/.test(t)) return "reply";
@@ -145,7 +145,9 @@ function writeIntentKind(text: string): "reply_all" | "reply" | "forward" | "sen
   if (/\b(label|mark as)\b/.test(t)) return "label";
   if (/\bstar\b/.test(t)) return "star";
   if (/\b(delete|remove|trash)\b/.test(t)) return "delete";
-  if (/\b(create|add|update)\b/.test(t)) return "create";
+  if (/\bupdate|edit|modify\b/.test(t)) return "update";
+  if (/\badd\b/.test(t)) return "add";
+  if (/\bcreate\b/.test(t)) return "create";
   if (/\b(post|publish)\b/.test(t)) return "post";
   return "other";
 }
@@ -163,15 +165,19 @@ function actionMatchesIntent(tool: DiscoveredTool, text: string): boolean {
     label: /label|mark/,
     star: /star/,
     delete: /delete|remove|trash/,
-    create: /create|add|update/,
+    create: /create/,
+    update: /update|edit|modify/,
+    add: /add|append/,
     post: /post|publish|send.*message/,
-    other: /./,
+    other: /(?!)/,
   };
   if (!patterns[kind].test(blob)) return false;
   if (kind === "reply_all" && /reply(?!.?all)|respond(?!.?all)/.test(blob)) return false;
   if (kind === "reply" && /reply.?all|respond.?all/.test(blob)) return false;
   if (kind === "delete" && /undelete|restore/.test(blob)) return false;
-  return true;
+  if (kind === "create" && /update|edit|modify/.test(blob)) return false;
+  if (kind === "update" && /create|insert|add/.test(blob)) return false;
+  return kind !== "other";
 }
 
 function pickWriteTool(
