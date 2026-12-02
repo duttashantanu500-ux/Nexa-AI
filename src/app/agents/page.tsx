@@ -26,6 +26,7 @@ import {
 import { listDueAgents } from "@/lib/clientScheduler";
 import { statusBadgeClass } from "@/lib/runLifecycle";
 import type { Agent } from "@/types";
+import { WorkforceChat } from "@/components/WorkforceChat";
 
 export default function AgentsPage() {
   const router = useRouter();
@@ -167,6 +168,15 @@ export default function AgentsPage() {
               Hire role
             </Link>
           }
+        />
+
+        <WorkforceChat
+          agentNames={agents.map((a) => a.name).filter(Boolean)}
+          agentIdsByName={Object.fromEntries(
+            agents.filter((a) => a.name && a.id).map((a) => [a.name as string, a.id])
+          )}
+          recentRunCount={0}
+          failedRunCount={0}
         />
 
         {dueCount > 0 && (
