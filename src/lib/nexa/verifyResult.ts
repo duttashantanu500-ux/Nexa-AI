@@ -17,9 +17,12 @@ function isEmptyPayload(data: unknown): boolean {
     if (o.error || o.successful === false) return false; // has explicit failure signal
     const keys = Object.keys(o);
     if (!keys.length) return true;
-    // Common empty list envelopes
-    for (const k of ["items", "data", "messages", "emails", "channels", "results"]) {
-      if (Array.isArray(o[k]) && (o[k] as unknown[]).length === 0) return true;
+    // Treat an envelope as empty only when every recognized result collection
+    // is empty. One empty auxiliary collection must not hide populated results.
+    const collections = ["items", "data", "messages", "emails", "channels", "results"]
+      .filter((k) => Array.isArray(o[k]));
+    if (collections.length > 0 && collections.every((k) => (o[k] as unknown[]).length === 0)) {
+      return true;
     }
   }
   return false;
