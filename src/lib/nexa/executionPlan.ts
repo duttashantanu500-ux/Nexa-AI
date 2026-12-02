@@ -435,7 +435,7 @@ export async function buildExecutionPlan(params: {
         continue;
       }
       if ((gmailReply || gmailReplyAll || gmailForward) && !/\b(?:thread|message|email)\s*id\s*[:=]?\s*[a-zA-Z0-9_-]+/i.test(text)) {
-        needsClarification = "Which email should I use? Give me its subject or sender, or ask me to find the latest email from a specific person first.";
+        needsClarification = "I need the target email's message or thread ID before I can safely reply or forward it. Subject/sender-based inbox lookup is not wired into this flow yet.";
         continue;
       }
       const tool = pickWriteTool(app.slug, tools, text);
