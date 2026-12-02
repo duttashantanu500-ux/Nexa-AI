@@ -133,7 +133,12 @@ export async function assertCanAddConnection(
   try {
     used = await countActiveConnections(nexaUserId);
   } catch {
-    used = 0;
+    return {
+      ok: false,
+      used: 0,
+      limit: Number.isFinite(maxAllowed) ? maxAllowed : Number.POSITIVE_INFINITY,
+      message: "Could not verify your connected accounts. Please retry before connecting another app.",
+    };
   }
   const limit = Number.isFinite(maxAllowed) ? maxAllowed : Number.POSITIVE_INFINITY;
   if (Number.isFinite(limit) && used >= limit) {
