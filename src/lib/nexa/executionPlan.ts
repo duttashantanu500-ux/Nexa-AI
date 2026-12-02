@@ -124,8 +124,8 @@ function pickReadTool(
   if (!tools.length) return null;
   const readOnlyCandidates = tools.filter((tool) => {
     const blob = `${tool.slug} ${tool.name} ${tool.description}`.toLowerCase();
-    if (/\\b(send|reply|respond|forward|draft|create|update|delete|remove|archive|label|star|post|publish|upload|invite|write|modify|trash)\\b/.test(blob)) return false;
-    return /\\b(list|fetch|get|read|search|find|retrieve|view|show)\\b/.test(blob);
+    if (/\b(send|reply|respond|forward|draft|create|update|delete|remove|archive|label|star|post|publish|upload|invite|write|modify|trash)\b/.test(blob)) return false;
+    return /\b(list|fetch|get|read|search|find|retrieve|view|show)\b/.test(blob);
   });
   if (!readOnlyCandidates.length) return null;
   const ranked = [...readOnlyCandidates].sort(
