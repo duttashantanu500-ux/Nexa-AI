@@ -10,6 +10,7 @@ import {
   getPlan,
 } from "@/lib/plans";
 import { getUserSubscription } from "@/lib/billing";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,11 @@ async function resolveLimit(userId: string): Promise<number> {
 
 /** GET /api/composio/connections?userId= */
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
+  const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+  if (mismatch) return mismatch;
+
   if (!composioConfigured()) {
     return NextResponse.json({
       ok: false,
@@ -36,9 +42,7 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const userId = composioUserId(
-    req.nextUrl.searchParams.get("userId") || ""
-  );
+  const userId = composioUserId(auth.userId);
   if (!userId) {
     return NextResponse.json(
       { ok: false, error: "Sign in required.", accounts: [] },
