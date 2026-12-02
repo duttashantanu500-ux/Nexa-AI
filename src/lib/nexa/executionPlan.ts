@@ -1,7 +1,7 @@
 /**
- * Multi-step execution planner for Nexa main chat / workforce.
- * Builds dependency-aware plans from natural language.
+ * Multi-step execution planner for Nexa workforce chat.
  * Never invents tool results — only plans steps for real execution.
+ * Plans never claim work already completed.
  */
 
 import {
@@ -93,6 +93,12 @@ const FALLBACK_READ: Record<string, DiscoveredTool> = {
     description: "List Drive files",
     toolkit: "googledrive",
   },
+  airtable: {
+    slug: "AIRTABLE_LIST_BASES",
+    name: "List bases",
+    description: "List Airtable bases",
+    toolkit: "airtable",
+  },
 };
 
 const FALLBACK_WRITE: Record<string, DiscoveredTool> = {
@@ -114,10 +120,16 @@ const FALLBACK_WRITE: Record<string, DiscoveredTool> = {
     description: "Create a Notion page",
     toolkit: "notion",
   },
+  airtable: {
+    slug: "AIRTABLE_CREATE_BASE",
+    name: "Create base",
+    description: "Create an Airtable base",
+    toolkit: "airtable",
+  },
 };
 
 function isWriteIntent(text: string): boolean {
-  return /\b(send|post|create|add|update|delete|remove|write|compose|publish|invite)\b/i.test(
+  return /\b(send|post|create|add|update|delete|remove|write|compose|publish|invite|build|setup|set\s*up)\b/i.test(
     text
   );
 }
@@ -140,9 +152,9 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
     score -= 40;
   }
 
-  if (/fetch_emails|list_messages|list_channels|list_repos|list_events|list_files/i.test(blob))
+  if (/fetch_emails|list_messages|list_channels|list_repos|list_events|list_files|list_bases/i.test(blob))
     score += 30;
-  if (/gmail_fetch|slack_list_channel|notion_search|github_list_repo/i.test(blob))
+  if (/gmail_fetch|slack_list_channel|notion_search|github_list_repo|airtable_list/i.test(blob))
     score += 20;
   if (/list|fetch|search|read/i.test(blob)) score += 3;
 
@@ -154,6 +166,8 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
   if (toolkit === "slack" && /channel|list|slack/i.test(t) && /channel/i.test(blob))
     score += 12;
   if (toolkit === "github" && /repo/i.test(t) && /repo/i.test(blob)) score += 10;
+  if (toolkit === "airtable" && /base|table|crm/i.test(t) && /base|table|list/i.test(blob))
+    score += 12;
 
   return score;
 }
@@ -168,6 +182,7 @@ function scoreWriteTool(tool: DiscoveredTool, text: string): number {
   if (/send|email|mail/.test(t) && /send|email|mail/.test(blob)) score += 10;
   if (/post|slack|message/.test(t) && /send|message|post/.test(blob)) score += 10;
   if (/create|page|notion/.test(t) && /create|page/.test(blob)) score += 10;
+  if (/airtable|crm|base/.test(t) && /create|base|table/.test(blob)) score += 15;
   return score;
 }
 
@@ -225,12 +240,19 @@ function buildWriteArgs(toolkit: string, text: string): Record<string, unknown> 
     args.recipient_email = emails[0];
     args.to = emails[0];
   }
-  if (channel) {
+  if (channel && toolkit !== "airtable") {
     args.channel = channel;
   }
   if (subject) args.subject = subject;
   if (toolkit === "notion" && !args.title) {
     args.title = subject || text.slice(0, 60) || "Note from Nexa";
+  }
+  if (toolkit === "airtable") {
+    delete args.channel;
+    if (!args.name && !args.base_name) {
+      args.name = /crm/i.test(text) ? "CRM" : subject || "Nexa base";
+      args.base_name = args.name;
+    }
   }
   return args;
 }
@@ -253,8 +275,6 @@ export async function buildExecutionPlan(params: {
     connected: connected.has(slug),
   }));
 
-  // Only search the full catalogue when we don't already know the app(s).
-  // Avoids noise like "Doppler / Helloleads" on "send to #general on slack".
   if (hints.length === 0) {
     try {
       const discovered = await discoverAppsForIntent(
@@ -273,7 +293,6 @@ export async function buildExecutionPlan(params: {
       /* offline discovery ok */
     }
   } else {
-    // Enrich names only for hinted apps
     try {
       const discovered = await discoverAppsForIntent(
         hints.join(" "),
@@ -288,12 +307,10 @@ export async function buildExecutionPlan(params: {
     }
   }
 
-  // Prefer connected apps first; drop unconnected noise unless user named them
   apps = apps
     .filter((a) => connected.has(a.slug) || hints.includes(a.slug))
     .slice(0, 4);
 
-  // If still empty but user has connections and a generic read, use first connected
   if (!apps.length && connected.size && isReadIntent(text)) {
     const first = Array.from(connected)[0];
     apps = [{ slug: first, name: first, description: "", connected: true }];
@@ -361,7 +378,8 @@ export async function buildExecutionPlan(params: {
       const explicit = Boolean(
         extractEmails(text).length ||
           extractChannelHint(text) ||
-          extractMessageBody(text)
+          extractMessageBody(text) ||
+          /airtable|crm|base/i.test(text)
       );
       steps.push({
         id: `step_${++i}`,
@@ -380,7 +398,12 @@ export async function buildExecutionPlan(params: {
     }
   }
 
-  if (!steps.length && /\b(lead|customer|crm|research|follow.?up)\b/i.test(text)) {
+  // Generic CRM only when no specific app was named
+  if (
+    !steps.length &&
+    /\b(lead|customer|crm|research|follow.?up)\b/i.test(text) &&
+    !/\b(airtable|hubspot|salesforce|notion|slack|gmail)\b/i.test(text)
+  ) {
     const sequence = ["gmail", "hubspot", "slack"];
     for (const slug of sequence) {
       steps.push({
@@ -417,7 +440,7 @@ export async function buildExecutionPlan(params: {
   };
 }
 
-/** Format plan for chat (no fake success). */
+/** Format plan for chat — never implies work already finished. */
 export function formatPlanForChat(plan: ExecutionPlan): string {
   if (plan.needsClarification && !plan.steps.length) {
     return plan.needsClarification;
@@ -437,7 +460,13 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     );
   }
   if (plan.canRunDirectly) {
-    lines.push("\nSay “run it” or “approve” to execute.");
+    lines.push(
+      "\nNothing has run yet. Say “run it” or “approve” to execute these steps for real."
+    );
+  } else if (plan.steps.some((s) => s.toolSlug && !s.readOnly)) {
+    lines.push(
+      "\nNothing has run yet. Connect the apps above, then say “run it”."
+    );
   }
   return lines.join("\n");
 }
