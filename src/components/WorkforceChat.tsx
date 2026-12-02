@@ -8,6 +8,7 @@ import {
 } from "@/lib/workforceIntent";
 import { loadOperatorState } from "@/lib/operatorStore";
 import { listComposioConnections } from "@/lib/composio/chatTools";
+import { authHeaders } from "@/lib/authHeaders";
 
 type Line = { role: "user" | "assistant"; content: string };
 
@@ -20,6 +21,7 @@ type PendingPlanStep = {
   args?: Record<string, unknown>;
   stepIndex: number;
   requiresApproval?: boolean;
+  originalMessage: string;
 };
 
 function friendlyAppName(raw: string): string {
@@ -154,9 +156,10 @@ async function resolveAppFromText(
   connectedSlugs: string[]
 ): Promise<{ slug: string; name: string; connected: boolean } | null> {
   try {
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/nexa/resolve-app", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ message: text, userId, connectedSlugs }),
     });
     const data = await res.json().catch(() => ({}));
@@ -232,6 +235,7 @@ async function executeVerifiedStep(params: {
   taskId?: string | null;
   stepIndex?: number;
   confirmed?: boolean;
+  message?: string;
 }): Promise<{
   ok: boolean;
   status?: string;
@@ -240,9 +244,10 @@ async function executeVerifiedStep(params: {
   error?: string;
 }> {
   try {
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/nexa/execute-step", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         userId: params.userId,
         toolkit: params.toolkit,
@@ -251,6 +256,7 @@ async function executeVerifiedStep(params: {
         taskId: params.taskId || undefined,
         stepIndex: params.stepIndex,
         confirmed: params.confirmed === true,
+        message: params.message || "",
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -417,9 +423,10 @@ export function WorkforceChat({
       });
     } else {
       try {
+        const headers = await authHeaders({ "Content-Type": "application/json" });
         const res = await fetch("/api/nexa/read-app", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             userId,
             toolkit: match.toolkit,
@@ -488,9 +495,10 @@ export function WorkforceChat({
   const requestPlan = async (text: string) => {
     const s = loadOperatorState();
     const userId = s.user?.id || "";
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/nexa/plan", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         message: text,
         userId,
@@ -523,6 +531,7 @@ export function WorkforceChat({
           args: st.args && typeof st.args === "object" ? st.args : {},
           stepIndex: idx,
           requiresApproval: Boolean(st.requiresApproval) || !st.readOnly,
+          originalMessage: text,
         });
       }
     });
@@ -576,6 +585,7 @@ export function WorkforceChat({
         taskId,
         stepIndex: step.stepIndex,
         confirmed: true,
+        message: step.originalMessage,
       });
 
       const label = friendlyAppName(step.toolkit);
@@ -625,7 +635,7 @@ export function WorkforceChat({
       return;
     }
 
-    if (looksMultiStep(text)) {
+    if (looksMultiStep(text) || /\b(send|compose|email|post|publish|create|delete|update|invite|upload)\b/i.test(text)) {
       await requestPlan(text);
       return;
     }
@@ -756,7 +766,7 @@ export function WorkforceChat({
           Nexa
         </h2>
         <p className="mt-0.5 text-[11px] text-zinc-500">
-          Real work on connected apps · plan · approve · execute
+          Chat with Nexa · connect apps · plan, approve and execute real work
         </p>
       </div>
       <div className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto px-4 py-3">
