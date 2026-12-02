@@ -30,19 +30,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let connectedSlugs: string[] = Array.isArray(body.connectedSlugs)
-      ? body.connectedSlugs.map(String)
-      : [];
-
-    if (userId && !connectedSlugs.length) {
-      try {
-        const accounts = await listUserAccounts(userId);
-        connectedSlugs = accounts
-          .filter((a) => isFullyConnected(a.status, a.isDisabled))
-          .map((a) => a.toolkit);
-      } catch {
-        /* */
-      }
+    let connectedSlugs: string[] = [];
+    try {
+      const accounts = await listUserAccounts(userId);
+      connectedSlugs = accounts
+        .filter((a) => isFullyConnected(a.status, a.isDisabled))
+        .map((a) => a.toolkit);
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Could not verify your connected apps. Please retry." },
+        { status: 503 }
+      );
     }
 
     const plan = await buildExecutionPlan({ text, connectedSlugs });
