@@ -48,9 +48,9 @@ export function extractMessageBody(text: string): string {
 
   const patterns = [
     // send hello to #general / post update in channel
-    /\b(?:send|post)\s+(.+?)\s+(?:to|on|in)\s+(?:#|[a-zA-Z0-9@])/i,
-    /\b(?:saying|message|text|body|content)\s*[:：]\s*["']?(.+?)["']?\s*$/i,
-    /\b(?:say|post|send)\s+["'](.+?)["']/i,
+    /\b(?:send|post|reply|forward)\s+(.+?)\s+(?:to|on|in)\s+(?:#|[a-zA-Z0-9@])/i,
+    /\b(?:saying|message|text|body|content|reply(?:ing)? with|forward note)\s*[:：]?\s*["']?(.+?)["']?\s*$/i,
+    /\b(?:say|post|send|reply|forward)\s+["'](.+?)["']/i,
     /:\s*["'](.+?)["']\s*$/i,
   ];
   for (const re of patterns) {
