@@ -116,7 +116,8 @@ export async function fetchBillingStatus(
     // Force connection limit to product policy even if older API returns Infinity
     const limits = {
       ...(data.limits || plan.limits),
-      maxConnections: MAX_COMPOSIO_CONNECTIONS,
+      maxConnections:
+        data.limits?.maxConnections ?? plan.limits.maxConnections,
     };
     const state: ClientBillingState = {
       planId,
@@ -318,10 +319,7 @@ export function canConnectService(
   activeConnectionCount: number,
   billing: ClientBillingState
 ): { ok: true } | { ok: false; message: string } {
-  const max = Math.min(
-    billing.limits.maxConnections,
-    MAX_COMPOSIO_CONNECTIONS
-  );
+  const max = billing.limits.maxConnections;
   if (activeConnectionCount >= max) {
     return { ok: false, message: LIMIT_MESSAGES.connections };
   }
