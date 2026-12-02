@@ -40,19 +40,30 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireAuthUser(req);
     if ("error" in auth) return auth.error;
-    const body = await req.json().catch(() => ({}));
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: "A valid execution request is required." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
     const mismatch = assertUserIdMatch(auth.userId, body.userId);
     if (mismatch) return mismatch;
     const userId = composioUserId(auth.userId);
-    const toolkit = String(body.toolkit || "").toLowerCase().trim();
+    const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim() : "";
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    let args =
-      body.arguments && typeof body.arguments === "object"
-        ? { ...body.arguments }
-        : {};
-    const taskId = body.taskId ? String(body.taskId) : null;
-    const stepIndex =
-      typeof body.stepIndex === "number" ? body.stepIndex : undefined;
+    if (body.arguments !== undefined && (!body.arguments || typeof body.arguments !== "object" || Array.isArray(body.arguments))) {
+      return NextResponse.json({ ok: false, error: "Action arguments must be an object." }, { status: 400 });
+    }
+    let args = body.arguments ? { ...(body.arguments as Record<string, unknown>) } : {};
+    if (JSON.stringify(args).length > 65536) {
+      return NextResponse.json({ ok: false, error: "Action arguments are too large." }, { status: 413 });
+    }
+    const taskId = typeof body.taskId === "string" && body.taskId.trim() ? body.taskId.trim() : null;
+    const stepIndex = body.stepIndex === undefined ? undefined : body.stepIndex;
+    if ((taskId !== null && taskId.length > 200) || (toolkit && toolkit.length > 100) || toolSlug.length > 200 ||
+        (stepIndex !== undefined && (!Number.isInteger(stepIndex) || (stepIndex as number) < 0)) ||
+        (taskId !== null && stepIndex === undefined) || (taskId === null && stepIndex !== undefined)) {
+      return NextResponse.json({ ok: false, error: "Invalid saved action reference." }, { status: 400 });
+    }
     const message = String(body.message || body.text || "").trim();
 
     if (!userId) {
@@ -91,13 +102,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const normalizeToolkit = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
     const match = toolkit
-      ? active.find(
-          (a) =>
-            a.toolkit === toolkit ||
-            a.toolkit.includes(toolkit) ||
-            toolkit.includes(a.toolkit)
-        )
+      ? active.find((a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit))
       : active[0];
 
     if (!match) {
@@ -165,9 +172,8 @@ export async function POST(req: NextRequest) {
         connectedAccountId: match.id,
       });
     } catch (executionError) {
-      const errorMessage = executionError instanceof Error
-        ? executionError.message
-        : "The connected app action failed unexpectedly.";
+      // Provider exceptions may contain request metadata; expose only a safe summary.
+      const errorMessage = "The connected app action failed unexpectedly. Please retry or reconnect the app.";
       if (taskId && stepIndex !== undefined) {
         await updateStepResult({
           userId: auth.userId,
