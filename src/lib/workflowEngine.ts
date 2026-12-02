@@ -386,7 +386,7 @@ async function executeViaComposioBridge(
     if (typeof window !== "undefined") {
       const res = await fetch("/api/composio/execute", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await browserAuthHeaders(),
         body: JSON.stringify({
           userId,
           toolSlug: bridged.toolSlug,
