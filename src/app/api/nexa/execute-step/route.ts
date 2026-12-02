@@ -138,20 +138,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Auto-fill channel / parent / recipient / body from message + live data
+    // Write arguments must remain byte-for-byte equivalent to the approved
+    // persisted plan. Resolve convenience fields only for read-only actions.
     let fillNotes: string[] = [];
-    try {
-      const resolved = await resolveToolArgs({
-        userId,
-        toolkit: match.toolkit,
-        toolSlug,
-        message,
-        args,
-      });
-      args = resolved.args;
-      fillNotes = resolved.notes;
-    } catch {
-      /* non-fatal */
+    if (!isWriteSlug(toolSlug)) {
+      try {
+        const resolved = await resolveToolArgs({
+          userId,
+          toolkit: match.toolkit,
+          toolSlug,
+          message,
+          args,
+        });
+        args = resolved.args;
+        fillNotes = resolved.notes;
+      } catch {
+        /* non-fatal */
+      }
     }
 
     if (taskId && stepIndex !== undefined) {
