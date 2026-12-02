@@ -188,7 +188,9 @@ export default function ConnectionsPage() {
     const params = new URLSearchParams(window.location.search);
     const err = params.get("error");
     const connected = params.get("connected");
+    const notice = params.get("notice");
     if (err) setError(friendlyError(err));
+    if (notice) setBanner(notice);
     if (connected) {
       setBanner(
         `${friendlyAppName(connected)} connected. You can assign it to an AI employee anytime.`
