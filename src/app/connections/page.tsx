@@ -80,8 +80,8 @@ function friendlyError(msg: string): string {
   ) {
     return "App connections aren’t available right now. Please try again later.";
   }
-  if (/limit|slot|3 of 3|already have/i.test(m)) {
-    return "You’ve used all 3 connection slots. Disconnect an app to free one.";
+  if (/limit|slot|already have/i.test(m)) {
+    return "You’ve reached your connection limit. Disconnect an app to free a slot or upgrade your plan.";
   }
   if (/sign in required|not signed in|session expired|no session/i.test(m)) {
     return "Sign in again, then try connecting the app.";
@@ -225,7 +225,7 @@ export default function ConnectionsPage() {
     if (!userId || connecting) return;
     if (!unlimitedConnections && used >= connectionLimit) {
       setBanner(
-        "You’ve used all 3 connection slots. Disconnect an app to free one."
+        "You’ve reached your connection limit. Disconnect an app to free a slot or upgrade your plan."
       );
       return;
     }
