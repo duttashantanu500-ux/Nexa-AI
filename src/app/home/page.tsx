@@ -8,7 +8,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { loadOperatorState, saveOperatorState } from "@/lib/operatorStore";
 import { fetchServerAgents } from "@/lib/serverAgentClient";
 import { Agent, AgentRun, defaultPermissions } from "@/types";
-import { WorkforceChat } from "@/components/WorkforceChat";
 
 function greeting() {
   const h = new Date().getHours();
@@ -152,14 +151,20 @@ export default function HomePage() {
           }
         />
 
-        <WorkforceChat
-          agentNames={agents.map((a) => a.name).filter(Boolean)}
-          agentIdsByName={Object.fromEntries(
-            agents.filter((a) => a.name && a.id).map((a) => [a.name, a.id])
-          )}
-          recentRunCount={runs.length}
-          failedRunCount={failedRuns.length}
-        />
+        <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+            Work with your AI team
+          </h2>
+          <p className="mt-1 text-sm text-zinc-500">
+            Chat and real app work live under AI Team — not on this home page.
+          </p>
+          <Link
+            href="/agents"
+            className="mt-3 inline-flex rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-500"
+          >
+            Open AI Team
+          </Link>
+        </section>
 
         <section className="grid gap-3 sm:grid-cols-3">
           <Link
