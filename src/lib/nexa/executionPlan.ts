@@ -340,7 +340,9 @@ export async function buildExecutionPlan(params: {
         toolSlug: tool?.slug,
         args,
         requiresConnection: true,
-        requiresApproval: !explicit,
+        // Every write is shown to the user and requires a separate approval turn.
+        // Explicit parameters make the plan complete; they do not grant consent.
+        requiresApproval: true,
         readOnly: false,
         dependsOn: steps.length ? [steps[steps.length - 1].id] : [],
         status: "pending",
