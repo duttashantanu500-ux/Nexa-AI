@@ -116,7 +116,7 @@ function scoreWriteTool(tool: DiscoveredTool, text: string): number {
   return score;
 }
 
-function pickReadTool(
+export function pickReadTool(
   _toolkit: string,
   tools: DiscoveredTool[],
   text: string
@@ -192,7 +192,7 @@ function pickWriteTool(
   )[0] || null;
 }
 
-function getToolInputSchema(tool: DiscoveredTool): Record<string, any> {
+export function getToolInputSchema(tool: DiscoveredTool): Record<string, any> {
   const raw = (tool.parameters || {}) as Record<string, any>;
   const candidates = [
     raw,
@@ -211,7 +211,7 @@ function getToolInputSchema(tool: DiscoveredTool): Record<string, any> {
   return {};
 }
 
-function buildSchemaAwareArgs(
+export function buildSchemaAwareArgs(
   tool: DiscoveredTool,
   text: string,
   base: Record<string, unknown>
