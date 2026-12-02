@@ -131,17 +131,17 @@ function pickReadTool(
 
 function writeIntentKind(text: string): "reply_all" | "reply" | "forward" | "send" | "draft" | "archive" | "label" | "star" | "delete" | "create" | "post" | "other" {
   const t = text.toLowerCase();
-  if (/\\breply\\s+all\\b/.test(t)) return "reply_all";
-  if (/\\breply\\b/.test(t)) return "reply";
-  if (/\\bforward\\b/.test(t)) return "forward";
-  if (/\\b(send|compose)\\b/.test(t)) return "send";
-  if (/\\bdraft\\b/.test(t)) return "draft";
-  if (/\\barchive\\b/.test(t)) return "archive";
-  if (/\\b(label|mark as)\\b/.test(t)) return "label";
-  if (/\\bstar\\b/.test(t)) return "star";
-  if (/\\b(delete|remove|trash)\\b/.test(t)) return "delete";
-  if (/\\b(create|add|update)\\b/.test(t)) return "create";
-  if (/\\b(post|publish)\\b/.test(t)) return "post";
+  if (/\breply\s+all\b/.test(t)) return "reply_all";
+  if (/\breply\b/.test(t)) return "reply";
+  if (/\bforward\b/.test(t)) return "forward";
+  if (/\b(send|compose)\b/.test(t)) return "send";
+  if (/\bdraft\b/.test(t)) return "draft";
+  if (/\barchive\b/.test(t)) return "archive";
+  if (/\b(label|mark as)\b/.test(t)) return "label";
+  if (/\bstar\b/.test(t)) return "star";
+  if (/\b(delete|remove|trash)\b/.test(t)) return "delete";
+  if (/\b(create|add|update)\b/.test(t)) return "create";
+  if (/\b(post|publish)\b/.test(t)) return "post";
   return "other";
 }
 
