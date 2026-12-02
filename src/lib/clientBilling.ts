@@ -201,9 +201,11 @@ function writeStatusCacheCount(used: number) {
 async function fetchConnectedCountForUser(userId: string): Promise<number> {
   if (!userId) return 0;
   try {
+    const token = await resolveAccessToken();
+    if (!token) return readStatusCacheCount();
     const res = await fetch(
       `/api/composio/connections?userId=${encodeURIComponent(userId)}`,
-      { cache: "no-store" }
+      { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }
     );
     const data = await res.json().catch(() => ({}));
     if (typeof data.used === "number") {
