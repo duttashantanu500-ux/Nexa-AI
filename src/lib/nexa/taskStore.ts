@@ -194,7 +194,7 @@ export async function approvePersistedPlanStep(params: {
       .eq("args", params.args)
       .eq("requires_approval", true)
       .eq("read_only", false)
-      .eq("status", "approved")
+      .eq("status", "pending")
       .select("task_id")
       .maybeSingle();
     return !error && Boolean(data?.task_id);
@@ -232,7 +232,7 @@ export async function claimPersistedPlanStep(params: {
       .eq("args", params.args)
       .eq("requires_approval", true)
       .eq("read_only", false)
-      .eq("status", "pending")
+      .eq("status", "approved")
       .select("task_id")
       .maybeSingle();
     return !error && Boolean(data?.task_id);
