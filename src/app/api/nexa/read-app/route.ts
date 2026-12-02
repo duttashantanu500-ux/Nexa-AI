@@ -9,6 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { discoverToolsForToolkit } from "@/lib/nexa/capabilityDiscovery";
+import { buildSchemaAwareArgs, getToolInputSchema, pickReadTool } from "@/lib/nexa/executionPlan";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
@@ -16,40 +17,6 @@ import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-/** Prefer safe read tools; hard-reject write-looking slugs. */
-function scoreReadTool(slug: string, name: string, text: string): number {
-  const blob = `${slug} ${name}`.toLowerCase();
-  let score = 0;
-  if (/send|create|post|delete|update|write|publish|invite|revoke|upload/i.test(blob))
-    return -100;
-  if (/list|fetch|get|search|read|find|query|retrieve|show/i.test(blob)) score += 10;
-  if (/profile|assistant|cse|admin|settings|watch|batch|label/i.test(blob))
-    score -= 15;
-  const t = text.toLowerCase();
-  for (const term of t.split(/\s+/)) {
-    if (term.length > 2 && blob.includes(term)) score += 2;
-  }
-  return score;
-}
-
-const KNOWN: Record<string, string> = {
-  gmail: "GMAIL_FETCH_EMAILS",
-  slack: "SLACK_LIST_CHANNELS",
-  notion: "NOTION_SEARCH",
-  github: "GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER",
-  outlook: "OUTLOOK_LIST_MESSAGES",
-  googlecalendar: "GOOGLECALENDAR_LIST_EVENTS",
-  googledrive: "GOOGLEDRIVE_LIST_FILES",
-  googlesheets: "GOOGLESHEETS_LIST_SPREADSHEETS",
-  airtable: "AIRTABLE_LIST_BASES",
-  linear: "LINEAR_LIST_ISSUES",
-  asana: "ASANA_GET_TASKS",
-  trello: "TRELLO_GET_BOARDS",
-  jira: "JIRA_GET_ALL_PROJECTS",
-  hubspot: "HUBSPOT_LIST_CONTACTS",
-  shopify: "SHOPIFY_GET_PRODUCTS",
-};
 
 /**
  * POST /api/nexa/read-app
@@ -106,7 +73,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let toolSlug = KNOWN[match.toolkit] || KNOWN[toolkit] || "";
+    const tools = await discoverToolsForToolkit(match.toolkit, message);
+    const selected = pickReadTool(match.toolkit, tools, message);
+    const toolSlug = selected?.slug || "";
+    const args = selected ? buildSchemaAwareArgs(selected, message, {}) : {};
+    const schema = selected ? getToolInputSchema(selected) : {};
+    const missing = Array.isArray(schema.required)
+      ? schema.required.filter((field: unknown) => {
+          const value = args[String(field)];
+          return value === undefined || value === null || value === "";
+        })
+      : [];
+    if (missing.length) {
+      return NextResponse.json({
+        ok: false,
+        needsClarification: true,
+        error: `To read from ${match.toolkit}, Nexa needs: ${missing.join(", ")}.`,
+      }, { status: 400 });
+    }
 
     if (!toolSlug) {
       const tools = await discoverToolsForToolkit(match.toolkit, message);
@@ -147,9 +131,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const args: Record<string, unknown> = {};
-    if (toolSlug === "GMAIL_FETCH_EMAILS") args.max_results = 10;
-    if (toolSlug === "NOTION_SEARCH") args.query = "";
 
     const result = await executeComposioTool({
       toolSlug,
