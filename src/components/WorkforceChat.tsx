@@ -187,6 +187,27 @@ async function executeVerifiedStep(params: {
 }> {
   try {
     const headers = await authHeaders({ "Content-Type": "application/json" });
+    if (params.confirmed === true) {
+      if (!params.taskId || params.stepIndex === undefined) {
+        return { ok: false, error: "This write action has no saved approval record." };
+      }
+      const approval = await fetch("/api/nexa/approve-step", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          userId: params.userId,
+          taskId: params.taskId,
+          stepIndex: params.stepIndex,
+          toolkit: params.toolkit,
+          toolSlug: params.toolSlug,
+          arguments: params.args || {},
+        }),
+      });
+      const approvalData = await approval.json().catch(() => ({}));
+      if (!approval.ok || !approvalData.ok) {
+        return { ok: false, status: "failed", error: softError(String(approvalData.error || "Could not persist approval.")) };
+      }
+    }
     const res = await fetch("/api/nexa/execute-step", {
       method: "POST",
       headers,
