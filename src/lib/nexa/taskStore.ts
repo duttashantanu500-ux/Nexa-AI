@@ -122,3 +122,47 @@ export async function updateStepResult(params: {
     /* */
   }
 }
+
+
+/**
+ * Verify a write execution against the exact persisted plan step owned by the
+ * authenticated user. This prevents a generic approval from authorizing
+ * caller-substituted tool names or arguments.
+ */
+export async function isPersistedPlanStepMatch(params: {
+  userId: string;
+  taskId: string;
+  stepIndex: number;
+  toolSlug: string;
+  toolkit: string;
+  args: Record<string, unknown>;
+}): Promise<boolean> {
+  const sb = adminDb();
+  if (!sb || !params.userId || !params.taskId || !Number.isInteger(params.stepIndex)) {
+    return false;
+  }
+  try {
+    const { data, error } = await sb
+      .from("nexa_task_steps")
+      .select("tool_slug, toolkit, args, user_id, requires_approval, read_only")
+      .eq("task_id", params.taskId)
+      .eq("user_id", params.userId)
+      .eq("step_index", params.stepIndex)
+      .maybeSingle();
+    if (error || !data || data.user_id !== params.userId) return false;
+    if (!data.requires_approval || data.read_only) return false;
+    if (String(data.tool_slug || "") !== params.toolSlug) return false;
+    if (String(data.toolkit || "").toLowerCase() !== params.toolkit.toLowerCase()) return false;
+    const stable = (value: unknown): string => {
+      if (Array.isArray(value)) return "[" + value.map(stable).join(",") + "]";
+      if (value && typeof value === "object") {
+        const obj = value as Record<string, unknown>;
+        return "{" + Object.keys(obj).sort().map((key) => JSON.stringify(key) + ":" + stable(obj[key])).join(",") + "}";
+      }
+      return JSON.stringify(value);
+    };
+    return stable(data.args || {}) === stable(params.args || {});
+  } catch {
+    return false;
+  }
+}
