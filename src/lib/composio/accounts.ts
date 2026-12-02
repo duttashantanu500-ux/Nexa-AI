@@ -105,13 +105,18 @@ export async function countActiveConnections(
   nexaUserId: string
 ): Promise<number> {
   const accounts = await listUserAccounts(nexaUserId);
-  // One slot per toolkit when multiple ACTIVE rows exist for same app
-  const toolkits = new Set(
-    accounts
-      .filter((a) => isFullyConnected(a.status, a.isDisabled))
-      .map((a) => a.toolkit)
+  // One slot per connected account, not per toolkit. Multiple accounts
+  // for the same app (for example, two Gmail accounts) consume two slots.
+  // De-duplicate repeated provider rows by connected-account ID.
+  const connected = accounts.filter((a) =>
+    isFullyConnected(a.status, a.isDisabled)
   );
-  return toolkits.size;
+  const uniqueAccounts = new Set(
+    connected.map((account, index) =>
+      account.id ? `id:${account.id}` : `row:${index}`
+    )
+  );
+  return uniqueAccounts.size;
 }
 
 /**
