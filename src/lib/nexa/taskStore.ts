@@ -169,6 +169,41 @@ export async function isPersistedPlanStepMatch(params: {
 
 
 /**
+ * Persist the user's explicit approval on the exact saved write step.
+ * The conditional pending->approved transition makes approval one-time.
+ */
+export async function approvePersistedPlanStep(params: {
+  userId: string;
+  taskId: string;
+  stepIndex: number;
+  toolSlug: string;
+  toolkit: string;
+  args: Record<string, unknown>;
+}): Promise<boolean> {
+  const sb = adminDb();
+  if (!sb || !params.userId || !params.taskId || !Number.isInteger(params.stepIndex)) return false;
+  try {
+    const { data, error } = await sb
+      .from("nexa_task_steps")
+      .update({ status: "approved" })
+      .eq("task_id", params.taskId)
+      .eq("user_id", params.userId)
+      .eq("step_index", params.stepIndex)
+      .eq("tool_slug", params.toolSlug)
+      .eq("toolkit", params.toolkit)
+      .eq("args", params.args)
+      .eq("requires_approval", true)
+      .eq("read_only", false)
+      .eq("status", "approved")
+      .select("task_id")
+      .maybeSingle();
+    return !error && Boolean(data?.task_id);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Atomically claim a pending approved write step for execution.
  * A successful claim changes its state to running, preventing a second request
  * from replaying the same saved approval.
