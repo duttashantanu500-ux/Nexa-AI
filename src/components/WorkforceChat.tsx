@@ -74,64 +74,6 @@ function looksMultiStep(text: string): boolean {
   return false;
 }
 
-function guessTool(
-  toolkit: string,
-  text: string,
-  toolArgs?: Record<string, unknown>
-): { slug: string; args: Record<string, unknown> } | null {
-  const t = text.toLowerCase();
-  const tk = toolkit.toLowerCase().replace(/\s+/g, "");
-  const q = String(toolArgs?.query || "").trim();
-
-  if (tk === "gmail" || tk === "googlemail") {
-    if (/send|compose|write/.test(t)) return null;
-    return {
-      slug: "GMAIL_FETCH_EMAILS",
-      args: { max_results: /unread|latest|recent/.test(t) ? 5 : 10 },
-    };
-  }
-  if (tk === "slack") {
-    if (/send|post|message/.test(t) && !/list|channels?/.test(t)) return null;
-    return { slug: "SLACK_LIST_CHANNELS", args: {} };
-  }
-  if (tk === "notion") {
-    if (/create|new page|write/.test(t)) return null;
-    return { slug: "NOTION_SEARCH", args: q ? { query: q } : { query: "" } };
-  }
-  if (tk === "github") {
-    if (/issue/.test(t)) return { slug: "GITHUB_LIST_ISSUES_FOR_REPO", args: {} };
-    return { slug: "GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER", args: {} };
-  }
-  if (tk === "googlecalendar" || tk === "calendar") {
-    return { slug: "GOOGLECALENDAR_LIST_EVENTS", args: {} };
-  }
-  if (tk === "googledrive" || tk === "drive") {
-    return { slug: "GOOGLEDRIVE_LIST_FILES", args: {} };
-  }
-  if (tk === "googlesheets" || tk === "sheets") {
-    return { slug: "GOOGLESHEETS_LIST_SPREADSHEETS", args: {} };
-  }
-  if (tk === "googledocs" || tk === "docs") {
-    return { slug: "GOOGLEDOCS_SEARCH_DOCUMENTS", args: q ? { query: q } : {} };
-  }
-  if (tk === "outlook") {
-    if (/send/.test(t)) return null;
-    if (/calendar|event/.test(t)) return { slug: "OUTLOOK_LIST_EVENTS", args: {} };
-    return { slug: "OUTLOOK_LIST_MESSAGES", args: {} };
-  }
-  if (tk === "discord") return { slug: "DISCORD_LIST_CHANNELS", args: {} };
-  if (tk === "linear") return { slug: "LINEAR_LIST_ISSUES", args: {} };
-  if (tk === "asana") return { slug: "ASANA_GET_TASKS", args: {} };
-  if (tk === "trello") return { slug: "TRELLO_GET_BOARDS", args: {} };
-  if (tk === "jira") return { slug: "JIRA_GET_ALL_PROJECTS", args: {} };
-  if (tk === "airtable") return { slug: "AIRTABLE_LIST_BASES", args: {} };
-  if (tk === "linkedin") return { slug: "LINKEDIN_GET_PROFILE", args: {} };
-  if (tk === "twitter" || tk === "x") return { slug: "TWITTER_USER_LOOKUP_ME", args: {} };
-  if (tk === "youtube") return { slug: "YOUTUBE_LIST_CHANNEL_VIDEOS", args: {} };
-  if (tk === "hubspot") return { slug: "HUBSPOT_LIST_CONTACTS", args: {} };
-  if (tk === "buffer") return { slug: "BUFFER_GET_PENDING_UPDATES", args: {} };
-  return null;
-}
 
 function softError(msg: string): string {
   const m = String(msg || "");
@@ -352,8 +294,7 @@ export function WorkforceChat({
   const runAppOperation = async (
     text: string,
     toolkit: string,
-    toolArgs?: Record<string, unknown>,
-    forcedSlug?: string
+    _toolArgs?: Record<string, unknown>
   ) => {
     const s = loadOperatorState();
     const userId = s.user?.id || "";
@@ -402,10 +343,6 @@ export function WorkforceChat({
       return false;
     }
 
-    const tool = forcedSlug
-      ? { slug: forcedSlug, args: toolArgs || {} }
-      : guessTool(toolkit, text, toolArgs);
-
     let exec: {
       ok: boolean;
       status?: string;
@@ -414,14 +351,7 @@ export function WorkforceChat({
       error?: string;
     };
 
-    if (tool) {
-      exec = await executeVerifiedStep({
-        userId,
-        toolkit: match.toolkit,
-        toolSlug: tool.slug,
-        args: tool.args,
-      });
-    } else {
+    {
       try {
         const headers = await authHeaders({ "Content-Type": "application/json" });
         const res = await fetch("/api/nexa/read-app", {
