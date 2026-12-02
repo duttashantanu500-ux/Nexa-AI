@@ -581,7 +581,9 @@ export function WorkforceChat({
     setActiveTaskId(null);
     const finalStatus = failed > 0
       ? (completed + partial > 0 ? "partial" : "failed")
-      : "completed";
+      : partial > 0
+        ? "partial"
+        : "completed";
     if (taskId) {
       await fetch("/api/nexa/update-task", {
         method: "POST",
