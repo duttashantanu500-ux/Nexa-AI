@@ -15,6 +15,7 @@ import {
   messageImpliesWriteConfirmation,
   resolveToolArgs,
 } from "@/lib/nexa/resolveArgs";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,8 +44,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const auth = await requireAuthUser(req);
+    if ("error" in auth) return auth.error;
     const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(String(body.userId || ""));
+    const mismatch = assertUserIdMatch(auth.userId, body.userId);
+    if (mismatch) return mismatch;
+    const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
     let args =
