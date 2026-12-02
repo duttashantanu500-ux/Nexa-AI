@@ -16,10 +16,6 @@ import {
   extractMessageBody,
   extractSubject,
 } from "./resolveArgs";
-import {
-  getReadFallback,
-  getWriteFallback,
-} from "./toolkitFallbacks";
 
 export type PlanStepStatus =
   | "pending"
@@ -121,54 +117,68 @@ function scoreWriteTool(tool: DiscoveredTool, text: string): number {
 }
 
 function pickReadTool(
-  toolkit: string,
+  _toolkit: string,
   tools: DiscoveredTool[],
   text: string
 ): DiscoveredTool | null {
-  const tk = toolkit.toLowerCase();
-  const fb = getReadFallback(tk);
-  const fallback: DiscoveredTool | null = fb
-    ? { slug: fb.slug, name: fb.name, description: fb.name, toolkit: fb.toolkit }
-    : null;
+  if (!tools.length) return null;
+  const ranked = [...tools].sort(
+    (a, b) => scoreTool(b, _toolkit, text) - scoreTool(a, _toolkit, text)
+  );
+  const best = ranked[0];
+  return best && scoreTool(best, _toolkit, text) >= 0 ? best : null;
+}
 
-  if (tools.length) {
-    const ranked = [...tools].sort(
-      (a, b) => scoreTool(b, tk, text) - scoreTool(a, tk, text)
-    );
-    const best = ranked[0];
-    const score = best ? scoreTool(best, tk, text) : -999;
-    if (best && score >= 15) return best;
-    if (best && score >= 0) return best;
-  }
+function writeIntentKind(text: string): "reply_all" | "reply" | "forward" | "send" | "draft" | "archive" | "label" | "star" | "delete" | "create" | "post" | "other" {
+  const t = text.toLowerCase();
+  if (/\\breply\\s+all\\b/.test(t)) return "reply_all";
+  if (/\\breply\\b/.test(t)) return "reply";
+  if (/\\bforward\\b/.test(t)) return "forward";
+  if (/\\b(send|compose)\\b/.test(t)) return "send";
+  if (/\\bdraft\\b/.test(t)) return "draft";
+  if (/\\barchive\\b/.test(t)) return "archive";
+  if (/\\b(label|mark as)\\b/.test(t)) return "label";
+  if (/\\bstar\\b/.test(t)) return "star";
+  if (/\\b(delete|remove|trash)\\b/.test(t)) return "delete";
+  if (/\\b(create|add|update)\\b/.test(t)) return "create";
+  if (/\\b(post|publish)\\b/.test(t)) return "post";
+  return "other";
+}
 
-  if (fallback) return fallback;
-
-  // Never fabricate provider action names. Only execute discovered or
-  // explicitly validated fallback actions.
-  return null;
+function actionMatchesIntent(tool: DiscoveredTool, text: string): boolean {
+  const blob = `${tool.slug} ${tool.name} ${tool.description}`.toLowerCase();
+  const kind = writeIntentKind(text);
+  const patterns: Record<string, RegExp> = {
+    reply_all: /reply.?all|respond.?all/,
+    reply: /reply|respond/,
+    forward: /forward/,
+    send: /send|compose|create.*email/,
+    draft: /draft/,
+    archive: /archive/,
+    label: /label|mark/,
+    star: /star/,
+    delete: /delete|remove|trash/,
+    create: /create|add|update/,
+    post: /post|publish|send.*message/,
+    other: /./,
+  };
+  if (!patterns[kind].test(blob)) return false;
+  if (kind === "reply_all" && /reply(?!.?all)|respond(?!.?all)/.test(blob)) return false;
+  if (kind === "reply" && /reply.?all|respond.?all/.test(blob)) return false;
+  if (kind === "delete" && /undelete|restore/.test(blob)) return false;
+  return true;
 }
 
 function pickWriteTool(
-  toolkit: string,
+  _toolkit: string,
   tools: DiscoveredTool[],
   text: string
 ): DiscoveredTool | null {
-  const tk = toolkit.toLowerCase();
-  const fb = getWriteFallback(tk);
-  const fallback: DiscoveredTool | null = fb
-    ? { slug: fb.slug, name: fb.name, description: fb.name, toolkit: fb.toolkit }
-    : null;
-  if (tools.length) {
-    const ranked = [...tools].sort(
-      (a, b) => scoreWriteTool(b, text) - scoreWriteTool(a, text)
-    );
-    const best = ranked[0];
-    if (best && scoreWriteTool(best, text) > 0) return best;
-  }
-  // A static fallback is safe only when its own action matches this intent.
-  if (fallback && scoreWriteTool(fallback, text) > 0) return fallback;
-  // Never invent a tool slug: only execute actions returned by Composio discovery.
-  return null;
+  const eligible = tools.filter((tool) => actionMatchesIntent(tool, text));
+  if (!eligible.length) return null;
+  return eligible.sort(
+    (a, b) => scoreWriteTool(b, text) - scoreWriteTool(a, text)
+  )[0] || null;
 }
 
 function getToolInputSchema(tool: DiscoveredTool): Record<string, any> {
