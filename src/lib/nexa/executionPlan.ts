@@ -224,36 +224,53 @@ export function buildSchemaAwareArgs(
   base: Record<string, unknown>
 ): Record<string, unknown> {
   const schema = getToolInputSchema(tool);
-  const properties = schema.properties as Record<string, any> | undefined;
-  if (!properties || !Object.keys(properties).length) return {};
   const emails = extractEmails(text);
   const body = extractMessageBody(text);
   const subject = extractSubject(text);
   const channel = extractChannelHint(text);
-  const out: Record<string, unknown> = {};
-  const lowerBase = new Map(Object.entries(base).map(([key, value]) => [key.toLowerCase(), value]));
-  const explicitId = text.match(/\b(?:thread|message|email|record|issue|page)\s*id\s*[:=]?\s*([a-zA-Z0-9_-]+)/i)?.[1];
-  const query = text.replace(/\b(find|search|look for|show me|please)\b/ig, "").trim();
+  const explicitId = text.match(/\\b(?:thread|message|email|record|issue|page)\\s*id\\s*[:=]?\\s*([a-zA-Z0-9_-]+)/i)?.[1];
+  const query = text.replace(/\\b(find|search|look for|show me|please)\\b/ig, "").trim();
 
-  for (const [key, specValue] of Object.entries(properties)) {
-    const spec = (specValue || {}) as Record<string, any>;
-    const k = key.toLowerCase();
-    const baseValue = base[key] ?? lowerBase.get(k);
-    if (baseValue !== undefined && baseValue !== "") {
-      out[key] = baseValue;
-      continue;
+  const build = (
+    node: Record<string, any>,
+    supplied: Record<string, unknown>,
+    depth: number
+  ): Record<string, unknown> => {
+    if (depth > 4 || !node || typeof node !== "object") return {};
+    const properties = node.properties as Record<string, any> | undefined;
+    if (!properties) return {};
+    const out: Record<string, unknown> = {};
+    const lowerBase = new Map(Object.entries(supplied || {}).map(([key, value]) => [key.toLowerCase(), value]));
+
+    for (const [key, rawSpec] of Object.entries(properties)) {
+      const spec = (rawSpec || {}) as Record<string, any>;
+      const k = key.toLowerCase();
+      const baseValue = supplied[key] ?? lowerBase.get(k);
+      if (baseValue !== undefined && baseValue !== "") {
+        out[key] = baseValue;
+        continue;
+      }
+
+      let value: unknown;
+      if (/(recipient|^to$|email_address|assignee)/.test(k)) value = emails[0];
+      else if (/(subject|title|summary)/.test(k)) value = subject;
+      else if (/(body|content|message|^text$|description|comment)/.test(k)) value = body;
+      else if (/channel/.test(k)) value = channel;
+      else if (/(thread|message|email|record|issue|page)_?id|^id$/.test(k)) value = explicitId;
+      else if (/(query|search|filter)/.test(k)) value = query || undefined;
+      else if (spec.default !== undefined) value = spec.default;
+      else if (Array.isArray(spec.enum) && spec.enum.length === 1) value = spec.enum[0];
+      else if (spec.type === "object" && spec.properties) {
+        const nested = build(spec, {}, depth + 1);
+        if (Object.keys(nested).length) value = nested;
+      }
+
+      if (value !== undefined && value !== null && value !== "") out[key] = value;
     }
-    if (/(recipient|^to$|email_address|assignee)/.test(k) && emails[0]) out[key] = emails[0];
-    else if (/(subject|title|summary)/.test(k) && subject) out[key] = subject;
-    else if (/(body|content|message|^text$|description|comment)/.test(k) && body) out[key] = body;
-    else if (/(channel)/.test(k) && channel) out[key] = channel;
-    else if (/(thread|message|email|record|issue|page)_?id|^id$/.test(k) && explicitId) out[key] = explicitId;
-    else if (/(query|search|filter)/.test(k) && query) out[key] = query;
-    else if (spec.default !== undefined) out[key] = spec.default;
-    else if (spec.enum?.length === 1) out[key] = spec.enum[0];
-    else if (spec.type === "array" && Array.isArray(spec.default)) out[key] = spec.default;
-  }
-  return out;
+    return out;
+  };
+
+  return build(schema, base || {}, 0);
 }
 
 function buildWriteArgs(toolkit: string, text: string): Record<string, unknown> {
