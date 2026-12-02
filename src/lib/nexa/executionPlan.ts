@@ -413,6 +413,14 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
         ? " (connect first)"
         : "";
     lines.push(`${idx + 1}. ${s.title}${flag}`);
+    if (s.toolkit === "gmail" && /SEND|EMAIL/i.test(s.toolSlug || "")) {
+      const recipient = String(s.args?.recipient_email || s.args?.to || "");
+      const subject = String(s.args?.subject || "Message from Nexa");
+      const body = String(s.args?.body || s.args?.text || s.args?.message || "");
+      if (recipient) lines.push(`   To: ${recipient}`);
+      lines.push(`   Subject: ${subject}`);
+      if (body) lines.push(`   Message: ${body.slice(0, 500)}${body.length > 500 ? "…" : ""}`);
+    }
   });
   if (plan.missingApps.length) {
     lines.push(
@@ -421,7 +429,7 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
   }
   if (plan.canRunDirectly) {
     lines.push(
-      "\nNothing has run yet. Say “run it” or “approve” to execute these steps for real."
+      "\nNothing has been sent yet. Review the details above, then reply “approve” to execute."
     );
   } else if (plan.steps.some((s) => s.toolSlug && !s.readOnly)) {
     lines.push(
