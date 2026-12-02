@@ -536,7 +536,7 @@ export function WorkforceChat({
         args: step.args,
         taskId,
         stepIndex: step.stepIndex,
-        confirmed: true,
+        confirmed: step.requiresApproval,
         message: step.originalMessage,
       });
 
