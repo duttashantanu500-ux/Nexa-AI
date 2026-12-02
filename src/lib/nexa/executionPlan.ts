@@ -600,13 +600,23 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
         ? " (connect first)"
         : "";
     lines.push(`${idx + 1}. ${s.title}${flag}`);
-    if (s.toolkit === "gmail" && /SEND|EMAIL/i.test(s.toolSlug || "")) {
-      const recipient = String(s.args?.recipient_email || s.args?.to || "");
-      const subject = String(s.args?.subject || "Message from Nexa");
-      const body = String(s.args?.body || s.args?.text || s.args?.message || "");
-      if (recipient) lines.push(`   To: ${recipient}`);
-      lines.push(`   Subject: ${subject}`);
-      if (body) lines.push(`   Message: ${body.slice(0, 500)}${body.length > 500 ? "…" : ""}`);
+    if (s.requiresApproval || !s.readOnly) {
+      const entries = Object.entries(s.args || {});
+      if (entries.length) {
+        const details = entries.map(([key, value]) => {
+          let rendered: string;
+          try {
+            rendered = typeof value === "string" ? value : JSON.stringify(value);
+          } catch {
+            rendered = String(value);
+          }
+          if (rendered.length > 700) rendered = rendered.slice(0, 700) + "…";
+          return `   ${key}: ${rendered}`;
+        });
+        lines.push(...details);
+      } else {
+        lines.push("   Action arguments: none supplied");
+      }
     }
   });
   if (plan.missingApps.length) {
@@ -616,11 +626,11 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
   }
   if (plan.canRunDirectly) {
     lines.push(
-      "\nNothing has been sent yet. Review the details above, then reply “approve” to execute."
+      "\nNothing has run yet. Review every action and its arguments above. Reply “approve” only if you consent to all listed write actions."
     );
   } else if (plan.steps.some((s) => s.toolSlug && !s.readOnly)) {
     lines.push(
-      "\nNothing has run yet. Connect the apps above, then say “run it"."
+      "\nNothing has run yet. Connect the apps above, review every listed write action and its arguments, then say “run it” only if you approve all of them."
     );
   }
   return lines.join("\n");
