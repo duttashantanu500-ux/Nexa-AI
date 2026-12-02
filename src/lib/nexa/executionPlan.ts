@@ -595,7 +595,7 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
   const lines: string[] = ["Here’s the plan:"];
   plan.steps.forEach((s, idx) => {
     const flag = s.requiresApproval
-      ? " (say approve to run)"
+      ? " (requires approval)"
       : !s.toolSlug && s.requiresConnection
         ? " (connect first)"
         : "";
