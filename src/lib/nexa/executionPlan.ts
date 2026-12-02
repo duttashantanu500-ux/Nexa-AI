@@ -109,7 +109,7 @@ function scoreWriteTool(tool: DiscoveredTool, text: string): number {
   if (/delete|revoke|admin/i.test(blob)) score -= 10;
   if (/list|fetch|get|search|read/i.test(blob)) score -= 30;
   const t = text.toLowerCase();
-  if (/\\b(send|compose)\\b/.test(t) && /send|compose/i.test(blob)) score += 35;
+  if (/\b(send|compose)\b/.test(t) && /send|compose/i.test(blob)) score += 35;
   if (/\breply all\b/.test(t) && /reply.?all|respond.?all/i.test(blob)) score += 120;
   else if (/\breply\b/.test(t) && /reply|respond/i.test(blob)) score += 100;
   if (/\bforward\b/.test(t) && /forward/i.test(blob)) score += 100;
@@ -197,10 +197,10 @@ function buildSchemaAwareArgs(
     else if (/(body|content|message|^text$|description)/.test(k) && body) out[key] = body;
     else if (/(channel)/.test(k) && channel) out[key] = channel;
     else if (/(thread|message)_?id|^id$/.test(k)) {
-      const id = text.match(/\\b(?:thread|message|email)\\s*id\\s*[:=]?\\s*([a-zA-Z0-9_-]+)/i)?.[1];
+      const id = text.match(/\b(?:thread|message|email)\s*id\s*[:=]?\s*([a-zA-Z0-9_-]+)/i)?.[1];
       if (id) out[key] = id;
     } else if (/(query|search|filter)/.test(k)) {
-      const q = text.replace(/\\b(find|search|look for|show me)\\b/i, "").trim();
+      const q = text.replace(/\b(find|search|look for|show me)\b/i, "").trim();
       if (q) out[key] = q;
     } else if (spec?.default !== undefined) out[key] = spec.default;
   }
@@ -385,7 +385,7 @@ export async function buildExecutionPlan(params: {
             : "What should the email say?";
         continue;
       }
-      if ((gmailReply || gmailForward) && !/(thread|message|email)\\s*id\\s*[:=]?\\s*[a-zA-Z0-9_-]+/i.test(text)) {
+      if ((gmailReply || gmailForward) && !/\b(?:thread|message|email)\s*id\s*[:=]?\s*[a-zA-Z0-9_-]+/i.test(text)) {
         needsClarification = "Which email should I use? Give me its subject or sender, or ask me to find the latest email from a specific person first.";
         continue;
       }
