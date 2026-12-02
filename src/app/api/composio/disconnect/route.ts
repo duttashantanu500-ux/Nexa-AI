@@ -5,6 +5,7 @@ import {
   composioFetch,
   composioUserId,
 } from "@/lib/composio/client";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,8 +24,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const authUser = await requireAuthUser(req);
+    if ("error" in authUser) return authUser.error;
     const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(String(body.userId || ""));
+    const mismatch = assertUserIdMatch(authUser.userId, body.userId);
+    if (mismatch) return mismatch;
+    const userId = composioUserId(authUser.userId);
     const connectedAccountId = String(
       body.connectedAccountId || body.id || ""
     ).trim();
