@@ -171,33 +171,59 @@ function pickWriteTool(
   return null;
 }
 
+function getToolInputSchema(tool: DiscoveredTool): Record<string, any> {
+  const raw = (tool.parameters || {}) as Record<string, any>;
+  const candidates = [
+    raw,
+    raw.input_schema,
+    raw.inputSchema,
+    raw.json_schema,
+    raw.jsonSchema,
+    raw.parameters,
+    raw.parameters?.json_schema,
+  ];
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const schema = candidate as Record<string, any>;
+    if (schema.properties && typeof schema.properties === "object") return schema;
+  }
+  return {};
+}
+
 function buildSchemaAwareArgs(
   tool: DiscoveredTool,
   text: string,
   base: Record<string, unknown>
 ): Record<string, unknown> {
-  const schema = (tool.parameters || {}) as Record<string, any>;
-  const properties = (schema.properties || schema.parameters?.properties || {}) as Record<string, any>;
-  if (!Object.keys(properties).length) return {}; // No schema means no safe generic argument mapping.
+  const schema = getToolInputSchema(tool);
+  const properties = schema.properties as Record<string, any> | undefined;
+  if (!properties || !Object.keys(properties).length) return {};
   const emails = extractEmails(text);
   const body = extractMessageBody(text);
   const subject = extractSubject(text);
   const channel = extractChannelHint(text);
   const out: Record<string, unknown> = {};
-  for (const [key, spec] of Object.entries(properties)) {
+  const lowerBase = new Map(Object.entries(base).map(([key, value]) => [key.toLowerCase(), value]));
+  const explicitId = text.match(/\\b(?:thread|message|email|record|issue|page)\\s*id\\s*[:=]?\\s*([a-zA-Z0-9_-]+)/i)?.[1];
+  const query = text.replace(/\\b(find|search|look for|show me|please)\\b/ig, "").trim();
+
+  for (const [key, specValue] of Object.entries(properties)) {
+    const spec = (specValue || {}) as Record<string, any>;
     const k = key.toLowerCase();
-    if (base[key] !== undefined && base[key] !== "") { out[key] = base[key]; continue; }
-    if (/(recipient|email|^to$|email_address)/.test(k) && emails[0]) out[key] = emails[0];
-    else if (/(subject|title|summary)/.test(k) && subject) out[key] = subject;
-    else if (/(body|content|message|^text$|description)/.test(k) && body) out[key] = body;
+    const baseValue = base[key] ?? lowerBase.get(k);
+    if (baseValue !== undefined && baseValue !== "") {
+      out[key] = baseValue;
+      continue;
+    }
+    if (/(recipient|email|^to$|email_address|assignee)/.test(k) && emails[0]) out[key] = emails[0];
+    else if (/(subject|title|summary|name)/.test(k) && subject) out[key] = subject;
+    else if (/(body|content|message|^text$|description|comment)/.test(k) && body) out[key] = body;
     else if (/(channel)/.test(k) && channel) out[key] = channel;
-    else if (/(thread|message)_?id|^id$/.test(k)) {
-      const id = text.match(/\b(?:thread|message|email)\s*id\s*[:=]?\s*([a-zA-Z0-9_-]+)/i)?.[1];
-      if (id) out[key] = id;
-    } else if (/(query|search|filter)/.test(k)) {
-      const q = text.replace(/\b(find|search|look for|show me)\b/i, "").trim();
-      if (q) out[key] = q;
-    } else if (spec?.default !== undefined) out[key] = spec.default;
+    else if (/(thread|message|email|record|issue|page)_?id|^id$/.test(k) && explicitId) out[key] = explicitId;
+    else if (/(query|search|filter)/.test(k) && query) out[key] = query;
+    else if (spec.default !== undefined) out[key] = spec.default;
+    else if (spec.enum?.length === 1) out[key] = spec.enum[0];
+    else if (spec.type === "array" && Array.isArray(spec.default)) out[key] = spec.default;
   }
   return out;
 }
@@ -390,12 +416,10 @@ export async function buildExecutionPlan(params: {
         continue;
       }
       const schemaArgs = buildSchemaAwareArgs(tool, text, args);
-      const toolSchema = (tool.parameters || {}) as Record<string, any>;
+      const toolSchema = getToolInputSchema(tool);
       const requiredFields = Array.isArray(toolSchema.required)
         ? toolSchema.required
-        : Array.isArray(toolSchema.parameters?.required)
-          ? toolSchema.parameters.required
-          : [];
+        : [];
       const missingFields = requiredFields.filter((field: unknown) => {
         const key = String(field);
         const value = schemaArgs[key];
