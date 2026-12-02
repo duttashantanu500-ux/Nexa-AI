@@ -109,7 +109,7 @@ function scoreWriteTool(tool: DiscoveredTool, text: string): number {
   if (/delete|revoke|admin/i.test(blob)) score -= 10;
   if (/list|fetch|get|search|read/i.test(blob)) score -= 30;
   const t = text.toLowerCase();
-  if (/send|email|mail/.test(t) && /send|email|mail/.test(blob)) score += 10;
+  if (/\\b(send|compose)\\b/.test(t) && /send|compose/i.test(blob)) score += 35;
   if (/\breply all\b/.test(t) && /reply.?all|respond.?all/i.test(blob)) score += 120;
   else if (/\breply\b/.test(t) && /reply|respond/i.test(blob)) score += 100;
   if (/\bforward\b/.test(t) && /forward/i.test(blob)) score += 100;
@@ -170,8 +170,10 @@ function pickWriteTool(
     const best = ranked[0];
     if (best && scoreWriteTool(best, text) > 0) return best;
   }
+  // A static fallback is safe only when its own action matches this intent.
+  if (fallback && scoreWriteTool(fallback, text) > 0) return fallback;
   // Never invent a tool slug: only execute actions returned by Composio discovery.
-  return fallback;
+  return null;
 }
 
 function buildSchemaAwareArgs(
@@ -383,7 +385,7 @@ export async function buildExecutionPlan(params: {
             : "What should the email say?";
         continue;
       }
-      if ((gmailReply || gmailForward) && !/thread|message|email.?id|latest email|most recent email/i.test(text)) {
+      if ((gmailReply || gmailForward) && !/(thread|message|email)\\s*id\\s*[:=]?\\s*[a-zA-Z0-9_-]+/i.test(text)) {
         needsClarification = "Which email should I use? Give me its subject or sender, or ask me to find the latest email from a specific person first.";
         continue;
       }
