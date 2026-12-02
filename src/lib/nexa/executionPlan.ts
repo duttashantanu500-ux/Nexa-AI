@@ -185,11 +185,18 @@ function pickWriteTool(
   tools: DiscoveredTool[],
   text: string
 ): DiscoveredTool | null {
-  const eligible = tools.filter((tool) => actionMatchesIntent(tool, text));
+  const eligible = tools
+    .filter((tool) => actionMatchesIntent(tool, text))
+    .map((tool) => ({ tool, score: scoreWriteTool(tool, text) }))
+    .sort((a, b) => b.score - a.score);
   if (!eligible.length) return null;
-  return eligible.sort(
-    (a, b) => scoreWriteTool(b, text) - scoreWriteTool(a, text)
-  )[0] || null;
+
+  // If live metadata leaves two actions equally plausible, do not pick one
+  // arbitrarily: a wrong write action can change user data.
+  if (eligible.length > 1 && eligible[0].score === eligible[1].score) {
+    return null;
+  }
+  return eligible[0].tool;
 }
 
 export function getToolInputSchema(tool: DiscoveredTool): Record<string, any> {
@@ -388,12 +395,10 @@ export async function buildExecutionPlan(params: {
 
     if (read && !write) {
       const tool = pickReadTool(app.slug, tools, text);
-      const baseArgs: Record<string, unknown> =
-        tool?.slug === "GMAIL_FETCH_EMAILS"
-          ? { max_results: 10 }
-          : {};
+      // Supply conservative paging defaults only when the discovered
+      // action schema actually exposes those fields.
       const defaultArgs = tool
-        ? buildSchemaAwareArgs(tool, text, baseArgs)
+        ? buildSchemaAwareArgs(tool, text, { max_results: 10, limit: 10 })
         : {};
       const readSchema = tool ? getToolInputSchema(tool) : {};
       const missingReadFields = Array.isArray(readSchema.required)
