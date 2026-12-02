@@ -177,6 +177,7 @@ export async function POST(req: NextRequest) {
 
     if (taskId && stepIndex !== undefined) {
       await updateStepResult({
+        userId: auth.userId,
         taskId,
         stepIndex,
         status: verified.status,
