@@ -178,7 +178,7 @@ function buildSchemaAwareArgs(
 ): Record<string, unknown> {
   const schema = (tool.parameters || {}) as Record<string, any>;
   const properties = (schema.properties || schema.parameters?.properties || {}) as Record<string, any>;
-  if (!Object.keys(properties).length) return base;
+  if (!Object.keys(properties).length) return {}; // No schema means no safe generic argument mapping.
   const emails = extractEmails(text);
   const body = extractMessageBody(text);
   const subject = extractSubject(text);
@@ -390,6 +390,21 @@ export async function buildExecutionPlan(params: {
         continue;
       }
       const schemaArgs = buildSchemaAwareArgs(tool, text, args);
+      const toolSchema = (tool.parameters || {}) as Record<string, any>;
+      const requiredFields = Array.isArray(toolSchema.required)
+        ? toolSchema.required
+        : Array.isArray(toolSchema.parameters?.required)
+          ? toolSchema.parameters.required
+          : [];
+      const missingFields = requiredFields.filter((field: unknown) => {
+        const key = String(field);
+        const value = schemaArgs[key];
+        return value === undefined || value === null || value === "";
+      });
+      if (missingFields.length) {
+        needsClarification = `To ${tool.name}, Nexa still needs: ${missingFields.join(", ")}. Please provide those details.`;
+        continue;
+      }
       const explicit = Boolean(
         extractEmails(text).length ||
           extractChannelHint(text) ||
