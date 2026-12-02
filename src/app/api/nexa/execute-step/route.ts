@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { updateStepResult, updateTaskStatus } from "@/lib/nexa/taskStore";
+import { updateStepResult, updateTaskStatus, isPersistedPlanStepMatch } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import {
   resolveToolArgs,
@@ -29,7 +29,7 @@ function isWriteSlug(toolSlug: string): boolean {
 /**
  * POST /api/nexa/execute-step
  * Runs a tool with arg auto-fill + verification.
- * Writes allowed when confirmed OR the original message is an explicit write request.
+ * Writes require a separate confirmation and an exact persisted plan-step match.
  */
 export async function POST(req: NextRequest) {
   if (!composioConfigured()) {
@@ -76,18 +76,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (isWriteSlug(toolSlug) && !confirmed) {
-      return NextResponse.json(
-        {
-          ok: false,
-          needsConfirmation: true,
-          error:
-            "This will change data in the app. Say “approve” or restate the full action (e.g. send X to #channel).",
-          toolSlug,
-          toolkit,
-        },
-        { status: 403 }
-      );
+    if (isWriteSlug(toolSlug)) {
+      if (!confirmed) {
+        return NextResponse.json(
+          { ok: false, needsConfirmation: true, error: "Review the exact action and approve it before execution.", toolSlug, toolkit },
+          { status: 403 }
+        );
+      }
+      if (!taskId || stepIndex === undefined) {
+        return NextResponse.json(
+          { ok: false, error: "Write actions must be executed from a saved, approved plan.", status: 403 },
+          { status: 403 }
+        );
+      }
+      const matchesPlan = await isPersistedPlanStepMatch({
+        userId,
+        taskId,
+        stepIndex,
+        toolSlug,
+        toolkit,
+        args,
+      });
+      if (!matchesPlan) {
+        return NextResponse.json(
+          { ok: false, error: "Approval does not match this saved action. Create a fresh plan and approve its exact details.", status: 403 },
+          { status: 403 }
+        );
+      }
     }
 
     const accounts = await listUserAccounts(userId);
