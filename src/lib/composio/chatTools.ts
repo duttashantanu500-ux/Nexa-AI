@@ -1,3 +1,5 @@
+import { MAX_FREE_CONNECTIONS } from "@/lib/plans";
+
 /**
  * Browser helper: ask the server to execute a Composio tool for the signed-in user.
  * Never passes secrets; server validates ownership.
@@ -47,10 +49,10 @@ export async function listComposioConnections(userId: string): Promise<{
     const data = await res.json().catch(() => ({}));
     return {
       used: Number(data.used) || 0,
-      limit: Number(data.limit) || 3,
+      limit: data.unlimited ? Number.POSITIVE_INFINITY : Number(data.limit ?? MAX_FREE_CONNECTIONS),
       accounts: Array.isArray(data.accounts) ? data.accounts : [],
     };
   } catch {
-    return { used: 0, limit: 3, accounts: [] };
+    return { used: 0, limit: MAX_FREE_CONNECTIONS, accounts: [] };
   }
 }
