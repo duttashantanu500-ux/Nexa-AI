@@ -165,9 +165,10 @@ export function EmployeeBuilderChat({
         }
       : undefined;
 
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/agent-builder", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         userId: s.user?.id || "",
         mode: "edit",
