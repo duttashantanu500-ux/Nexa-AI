@@ -76,7 +76,9 @@ export async function POST(req: NextRequest) {
     const tools = await discoverToolsForToolkit(match.toolkit, message);
     const selected = pickReadTool(match.toolkit, tools, message);
     const toolSlug = selected?.slug || "";
-    const args = selected ? buildSchemaAwareArgs(selected, message, {}) : {};
+    const args = selected
+      ? buildSchemaAwareArgs(selected, message, { max_results: 10, limit: 10 })
+      : {};
     const schema = selected ? getToolInputSchema(selected) : {};
     const missing = Array.isArray(schema.required)
       ? schema.required.filter((field: unknown) => {
