@@ -355,6 +355,20 @@ export async function buildExecutionPlan(params: {
     .filter((a) => connected.has(a.slug) || hints.includes(a.slug))
     .slice(0, 4);
 
+  // A single natural-language write request must not be replayed against
+  // several connected apps merely because multiple app names were detected.
+  // Multi-app workflows need an explicit sequence and per-step arguments.
+  if (isWriteIntent(text) && apps.length > 1) {
+    return {
+      objective: text,
+      steps: [],
+      missingApps: [],
+      needsClarification:
+        "I found more than one app for this write request. Which single app should receive the change? I won't duplicate a write across apps without an explicit per-app plan.",
+      canRunDirectly: false,
+    };
+  }
+
   if (!apps.length && connected.size && isReadIntent(text)) {
     const first = Array.from(connected)[0];
     apps = [{ slug: first, name: first, description: "", connected: true }];
