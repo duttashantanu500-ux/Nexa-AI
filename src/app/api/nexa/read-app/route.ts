@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { discoverToolsForToolkit } from "@/lib/nexa/capabilityDiscovery";
-import { buildSchemaAwareArgs, getToolInputSchema, pickReadTool } from "@/lib/nexa/executionPlan";
+import { buildSchemaAwareArgs, getToolInputSchema, getMissingRequiredSchemaFields, pickReadTool } from "@/lib/nexa/executionPlan";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
@@ -80,12 +80,7 @@ export async function POST(req: NextRequest) {
       ? buildSchemaAwareArgs(selected, message, { max_results: 10, limit: 10 })
       : {};
     const schema = selected ? getToolInputSchema(selected) : {};
-    const missing = Array.isArray(schema.required)
-      ? schema.required.filter((field: unknown) => {
-          const value = args[String(field)];
-          return value === undefined || value === null || value === "";
-        })
-      : [];
+    const missing = getMissingRequiredSchemaFields(schema, args);
     if (missing.length) {
       return NextResponse.json({
         ok: false,
