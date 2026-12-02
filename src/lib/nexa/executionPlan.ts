@@ -263,6 +263,13 @@ export function buildSchemaAwareArgs(
       else if (spec.type === "object" && spec.properties) {
         const nested = build(spec, {}, depth + 1);
         if (Object.keys(nested).length) value = nested;
+      } else if (spec.type === "array" && spec.items?.type === "object" && spec.items?.properties) {
+        // Only synthesize a single array item when the user's text actually
+        // supplies at least one schema-mapped value; never invent list rows.
+        const item = build(spec.items, {}, depth + 1);
+        if (Object.keys(item).length) value = [item];
+      } else if (spec.type === "array" && Array.isArray(spec.items?.enum) && spec.items.enum.length === 1) {
+        value = [spec.items.enum[0]];
       }
 
       if (value !== undefined && value !== null && value !== "") out[key] = value;
@@ -295,6 +302,12 @@ export function getMissingRequiredSchemaFields(
     const child = properties[key];
     if (child?.type === "object" && child.properties && value && typeof value === "object" && !Array.isArray(value)) {
       missing.push(...getMissingRequiredSchemaFields(child, value as Record<string, unknown>, path));
+    } else if (child?.type === "array" && child.items?.type === "object" && Array.isArray(value)) {
+      value.forEach((item, index) => {
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          missing.push(...getMissingRequiredSchemaFields(child.items, item as Record<string, unknown>, `${path}[${index}]`));
+        }
+      });
     }
   }
   return missing;
