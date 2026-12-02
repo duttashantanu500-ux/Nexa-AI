@@ -236,8 +236,8 @@ export function buildSchemaAwareArgs(
       out[key] = baseValue;
       continue;
     }
-    if (/(recipient|email|^to$|email_address|assignee)/.test(k) && emails[0]) out[key] = emails[0];
-    else if (/(subject|title|summary|name)/.test(k) && subject) out[key] = subject;
+    if (/(recipient|^to$|email_address|assignee)/.test(k) && emails[0]) out[key] = emails[0];
+    else if (/(subject|title|summary)/.test(k) && subject) out[key] = subject;
     else if (/(body|content|message|^text$|description|comment)/.test(k) && body) out[key] = body;
     else if (/(channel)/.test(k) && channel) out[key] = channel;
     else if (/(thread|message|email|record|issue|page)_?id|^id$/.test(k) && explicitId) out[key] = explicitId;
