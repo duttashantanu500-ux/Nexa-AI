@@ -16,6 +16,7 @@ import {
   extractMessageBody,
   extractSubject,
 } from "./resolveArgs";
+import { isWriteActionSlug } from "./actionSafety";
 
 export type PlanStepStatus =
   | "pending"
