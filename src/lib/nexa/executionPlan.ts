@@ -509,9 +509,6 @@ export async function buildExecutionPlan(params: {
       }
       const schemaArgs = buildSchemaAwareArgs(tool, text, args);
       const toolSchema = getToolInputSchema(tool);
-      const requiredFields = Array.isArray(toolSchema.required)
-        ? toolSchema.required
-        : [];
       const missingFields = getMissingRequiredSchemaFields(toolSchema, schemaArgs);
       if (missingFields.length) {
         needsClarification = `To ${tool.name}, Nexa still needs: ${missingFields.join(", ")}. Please provide those details.`;
