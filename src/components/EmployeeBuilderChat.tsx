@@ -24,6 +24,7 @@ import {
   type IntentContext,
 } from "@/lib/employeeIntent";
 import { listComposioConnections } from "@/lib/composio/chatTools";
+import { authHeaders } from "@/lib/authHeaders";
 
 let connectedCache: { at: number; map: Record<string, boolean> } | null = null;
 const CONNECTED_TTL_MS = 30_000;
