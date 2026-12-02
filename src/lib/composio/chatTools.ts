@@ -16,9 +16,11 @@ export async function executeComposioTool(params: {
   connectedAccountId?: string;
 }): Promise<ComposioExecuteResult> {
   try {
+    const { authHeaders } = await import("@/lib/authHeaders");
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/composio/execute", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         userId: params.userId,
         toolSlug: params.toolSlug,
@@ -42,9 +44,11 @@ export async function listComposioConnections(userId: string): Promise<{
   accounts: { id: string; toolkit: string; status: string }[];
 }> {
   try {
+    const { authHeaders } = await import("@/lib/authHeaders");
+    const headers = await authHeaders();
     const res = await fetch(
       `/api/composio/connections?userId=${encodeURIComponent(userId)}`,
-      { cache: "no-store" }
+      { headers, cache: "no-store" }
     );
     const data = await res.json().catch(() => ({}));
     return {
