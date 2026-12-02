@@ -418,22 +418,23 @@ export async function buildExecutionPlan(params: {
 
     if (write) {
       const args = buildWriteArgs(app.slug, text);
-      const gmailReply = app.slug === "gmail" && /\breply\b/i.test(text);
+      const gmailReplyAll = app.slug === "gmail" && /\breply\s+all\b/i.test(text);
+      const gmailReply = app.slug === "gmail" && !gmailReplyAll && /\breply\b/i.test(text);
       const gmailForward = app.slug === "gmail" && /\bforward\b/i.test(text);
-      const gmailSend = app.slug === "gmail" && !gmailReply && !gmailForward && /\b(send|compose)\b/i.test(text);
-      if (gmailSend && !extractEmails(text).length) {
+      const gmailSend = app.slug === "gmail" && !gmailReply && !gmailReplyAll && !gmailForward && /\b(send|compose)\b/i.test(text);
+      if ((gmailSend || gmailForward) && !extractEmails(text).length) {
         needsClarification = "Who should receive the email? Please provide the recipient address.";
         continue;
       }
-      if ((gmailSend || gmailReply || gmailForward) && !extractMessageBody(text)) {
-        needsClarification = gmailReply
+      if ((gmailSend || gmailReply || gmailReplyAll || gmailForward) && !extractMessageBody(text)) {
+        needsClarification = (gmailReply || gmailReplyAll)
           ? "What should the reply say?"
           : gmailForward
-            ? "Who should receive the forwarded email, and what note should I include?"
+            ? "What note should I include with the forwarded email?"
             : "What should the email say?";
         continue;
       }
-      if ((gmailReply || gmailForward) && !/\b(?:thread|message|email)\s*id\s*[:=]?\s*[a-zA-Z0-9_-]+/i.test(text)) {
+      if ((gmailReply || gmailReplyAll || gmailForward) && !/\b(?:thread|message|email)\s*id\s*[:=]?\s*[a-zA-Z0-9_-]+/i.test(text)) {
         needsClarification = "Which email should I use? Give me its subject or sender, or ask me to find the latest email from a specific person first.";
         continue;
       }
