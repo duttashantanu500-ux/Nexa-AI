@@ -46,7 +46,13 @@ export async function createTaskFromPlan(params: {
     }));
 
     if (rows.length) {
-      await sb.from("nexa_task_steps").insert(rows);
+      const { error: stepsError } = await sb.from("nexa_task_steps").insert(rows);
+      if (stepsError) {
+        // Never return a usable task ID when its plan steps were not persisted.
+        // Best-effort rollback prevents orphaned, apparently valid tasks.
+        await sb.from("nexa_tasks").delete().eq("id", taskId).eq("user_id", params.userId);
+        return { taskId: null };
+      }
     }
 
     return { taskId };
