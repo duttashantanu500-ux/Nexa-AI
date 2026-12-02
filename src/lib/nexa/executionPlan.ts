@@ -19,8 +19,6 @@ import {
 import {
   getReadFallback,
   getWriteFallback,
-  guessGenericReadSlug,
-  guessGenericWriteSlug,
 } from "./toolkitFallbacks";
 
 export type PlanStepStatus =
@@ -145,12 +143,9 @@ function pickReadTool(
 
   if (fallback) return fallback;
 
-  return {
-    slug: guessGenericReadSlug(tk),
-    name: `List ${tk}`,
-    description: "Generic list",
-    toolkit: tk,
-  };
+  // Never fabricate provider action names. Only execute discovered or
+  // explicitly validated fallback actions.
+  return null;
 }
 
 function pickWriteTool(
