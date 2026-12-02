@@ -145,7 +145,7 @@ function writeIntentKind(text: string): "reply_all" | "reply" | "forward" | "sen
   if (/\b(label|mark as)\b/.test(t)) return "label";
   if (/\bstar\b/.test(t)) return "star";
   if (/\b(delete|remove|trash)\b/.test(t)) return "delete";
-  if (/\bupdate|edit|modify\b/.test(t)) return "update";
+  if (/\b(update|edit|modify)\b/.test(t)) return "update";
   if (/\badd\b/.test(t)) return "add";
   if (/\bcreate\b/.test(t)) return "create";
   if (/\b(post|publish)\b/.test(t)) return "post";
@@ -463,12 +463,6 @@ export async function buildExecutionPlan(params: {
         needsClarification = `To ${tool.name}, Nexa still needs: ${missingFields.join(", ")}. Please provide those details.`;
         continue;
       }
-      const explicit = Boolean(
-        extractEmails(text).length ||
-          extractChannelHint(text) ||
-          extractMessageBody(text) ||
-          /airtable|crm|base/i.test(text)
-      );
       steps.push({
         id: `step_${++i}`,
         title: tool
