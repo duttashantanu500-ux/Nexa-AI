@@ -59,9 +59,6 @@ export async function POST(req: NextRequest) {
     const stepIndex =
       typeof body.stepIndex === "number" ? body.stepIndex : undefined;
     const message = String(body.message || body.text || "").trim();
-    // The original request describes intent, not consent. Only a distinct
-    // approval interaction may authorize a write.
-    const confirmed = body.confirmed === true;
 
     if (!userId) {
       return NextResponse.json(
@@ -77,15 +74,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (isWriteSlug(toolSlug)) {
-      if (!confirmed) {
-        return NextResponse.json(
-          { ok: false, needsConfirmation: true, error: "Review the exact action and approve it before execution.", toolSlug, toolkit },
-          { status: 403 }
-        );
-      }
       if (!taskId || stepIndex === undefined) {
         return NextResponse.json(
-          { ok: false, error: "Write actions must be executed from a saved, approved plan.", status: 403 },
+          { ok: false, error: "Write actions must be executed from a saved plan with persisted approval.", status: 403 },
           { status: 403 }
         );
       }
@@ -135,7 +126,7 @@ export async function POST(req: NextRequest) {
       });
       if (!claimed) {
         return NextResponse.json(
-          { ok: false, error: "Approval does not match this saved action. Create a fresh plan and approve its exact details.", status: 403 },
+          { ok: false, error: "No persisted approval exists for this exact action, or it has already been used. Approve a fresh plan.", status: 403 },
           { status: 403 }
         );
       }
