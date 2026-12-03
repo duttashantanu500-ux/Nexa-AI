@@ -11,6 +11,7 @@ import { takeToken } from "./rateLimit";
 import { redactStepResult } from "./redact";
 import { resolveBridgedTool } from "./composio/actionBridge";
 import { resolveToolArgs } from "./nexa/resolveArgs";
+import { isWriteActionSlug } from "./nexa/actionSafety";
 
 export interface WorkflowContext {
   list: string[];
@@ -140,10 +141,16 @@ export async function runWorkflow(params: {
     const started = new Date().toISOString();
     const inputSent = { ...(step.config || {}) };
     const onError = step.onError || "stop";
-    const maxAttempts =
-      onError === "retry" ? Math.max(1, step.retryPolicy?.maxAttempts ?? 2) : 1;
-
     const bridged = resolveBridgedTool(step.actionId);
+    // Retrying a write after a timeout or ambiguous provider response can
+    // duplicate externally visible side effects. Retry only read-only actions.
+    const mayRetry =
+      !def?.requiresApproval &&
+      !isWriteActionSlug(bridged?.toolSlug || step.actionId);
+    const maxAttempts =
+      onError === "retry" && mayRetry
+        ? Math.max(1, Math.min(5, step.retryPolicy?.maxAttempts ?? 2))
+        : 1;
     if (!def && !bridged) {
       results.push(
         failResult(
@@ -250,7 +257,7 @@ export async function runWorkflow(params: {
         lastNorm = detail.error;
         if (attempts < maxAttempts) await sleep(500);
       } catch (e) {
-        lastError = e instanceof Error ? e.message : "Step failed.";
+        lastError = "The workflow step failed unexpectedly. Please retry or reconnect the app.";
         if (attempts < maxAttempts) await sleep(500);
       }
     }
