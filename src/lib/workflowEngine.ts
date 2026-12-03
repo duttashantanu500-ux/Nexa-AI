@@ -144,9 +144,14 @@ export async function runWorkflow(params: {
     const bridged = resolveBridgedTool(step.actionId);
     // Retrying a write after a timeout or ambiguous provider response can
     // duplicate externally visible side effects. Retry only read-only actions.
+    // The generic bridge permits a configured toolSlug override. Classify
+    // the effective slug, not just the actionId, or a read-looking actionId
+    // could override itself to a write tool and be retried unsafely.
+    const effectiveToolSlug =
+      step.config?.toolSlug || step.config?.tool_slug || bridged?.toolSlug || step.actionId;
     const mayRetry =
       !def?.requiresApproval &&
-      !isWriteActionSlug(bridged?.toolSlug || step.actionId);
+      !isWriteActionSlug(effectiveToolSlug);
     const maxAttempts =
       onError === "retry" && mayRetry
         ? Math.max(1, Math.min(5, step.retryPolicy?.maxAttempts ?? 2))
