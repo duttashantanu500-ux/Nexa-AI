@@ -345,12 +345,22 @@ export function WorkforceChat({
     }
 
     const label = friendlyAppName(toolkit);
-    const match = active.find(
-      (a) =>
-        a.toolkit.toLowerCase() === toolkit.toLowerCase() ||
-        a.toolkit.toLowerCase().includes(toolkit.toLowerCase()) ||
-        toolkit.toLowerCase().includes(a.toolkit.toLowerCase())
+    const normalizeToolkit = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const matches = active.filter(
+      (a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit)
     );
+    if (matches.length > 1) {
+      setLines((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: `Multiple ${label} accounts are connected. Choose the intended account in Connections before asking Nexa to read from it.`,
+        },
+      ]);
+      return false;
+    }
+    const match = matches[0];
 
     if (!match) {
       const have = active.map((a) => friendlyAppName(a.toolkit)).join(", ");
