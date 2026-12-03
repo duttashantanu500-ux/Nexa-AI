@@ -178,6 +178,7 @@ async function executeVerifiedStep(params: {
   stepIndex?: number;
   confirmed?: boolean;
   message?: string;
+  connectedAccountId?: string;
 }): Promise<{
   ok: boolean;
   status?: string;
@@ -214,6 +215,7 @@ async function executeVerifiedStep(params: {
       body: JSON.stringify({
         userId: params.userId,
         toolkit: params.toolkit,
+        connectedAccountId: params.connectedAccountId,
         toolSlug: params.toolSlug,
         arguments: params.args || {},
         taskId: params.taskId || undefined,
@@ -558,6 +560,18 @@ export function WorkforceChat({
 
     const steps = [...pendingSteps];
     const taskId = activeTaskId;
+    const missingAccountChoice = steps.find((step) => {
+      const key = toolkitKey(step.toolkit);
+      const matches = accounts.filter((account) => toolkitKey(account.toolkit) === key);
+      return matches.length > 1 && !selectedAccounts[key];
+    });
+    if (missingAccountChoice) {
+      setLines((prev) => [...prev, {
+        role: "assistant",
+        content: `Choose the ${friendlyAppName(missingAccountChoice.toolkit)} account in the selector above before running this plan. Your plan is still waiting.`,
+      }]);
+      return;
+    }
     setPendingSteps([]);
 
     let completed = 0;
@@ -570,6 +584,7 @@ export function WorkforceChat({
       const exec = await executeVerifiedStep({
         userId,
         toolkit: step.toolkit,
+        connectedAccountId: selectedAccounts[toolkitKey(step.toolkit)] || accounts.find((account) => toolkitKey(account.toolkit) === toolkitKey(step.toolkit))?.id,
         toolSlug: step.toolSlug,
         args: step.args,
         taskId,
