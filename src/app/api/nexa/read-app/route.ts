@@ -44,6 +44,13 @@ export async function POST(req: NextRequest) {
     const userId = composioUserId(auth.userId);
     const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim() : "";
     const message = String(body.message || body.text || "list").trim();
+    const requestedAccountId =
+      typeof body.connectedAccountId === "string" && body.connectedAccountId.trim()
+        ? body.connectedAccountId.trim()
+        : undefined;
+    if (requestedAccountId && requestedAccountId.length > 200) {
+      return NextResponse.json({ ok: false, error: "Invalid connection selection." }, { status: 400 });
+    }
     if (toolkit.length > 100 || message.length > 12000) {
       return NextResponse.json({ ok: false, error: "The app-read request is too large." }, { status: 413 });
     }
@@ -69,13 +76,23 @@ export async function POST(req: NextRequest) {
     const toolkitMatches = active.filter(
       (a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit)
     );
-    if (toolkitMatches.length > 1) {
+    const match = requestedAccountId
+      ? toolkitMatches.find((a) => a.id === requestedAccountId)
+      : toolkitMatches.length === 1
+        ? toolkitMatches[0]
+        : undefined;
+    if (requestedAccountId && !match) {
+      return NextResponse.json(
+        { ok: false, error: "The selected connection is unavailable or does not match this app." },
+        { status: 403 }
+      );
+    }
+    if (!requestedAccountId && toolkitMatches.length > 1) {
       return NextResponse.json(
         { ok: false, error: `Multiple ${toolkit} accounts are connected. Select the account you want Nexa to read from.` },
         { status: 409 }
       );
     }
-    const match = toolkitMatches[0];
     if (!match) {
       return NextResponse.json(
         {
