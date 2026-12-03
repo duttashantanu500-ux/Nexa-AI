@@ -175,7 +175,7 @@ export async function claimPersistedReadStep(params: {
       .eq("user_id", params.userId)
       .eq("step_index", params.stepIndex)
       .eq("tool_slug", params.toolSlug)
-      .eq("toolkit", params.toolkit)
+      .ilike("toolkit", params.toolkit)
       .eq("requires_approval", false)
       .eq("read_only", true)
       .eq("status", "pending")
