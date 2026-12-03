@@ -66,7 +66,16 @@ export async function POST(req: NextRequest) {
       isFullyConnected(a.status, a.isDisabled)
     );
     const normalizeToolkit = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const match = active.find((a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit));
+    const toolkitMatches = active.filter(
+      (a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit)
+    );
+    if (toolkitMatches.length > 1) {
+      return NextResponse.json(
+        { ok: false, error: `Multiple ${toolkit} accounts are connected. Select the account you want Nexa to read from.` },
+        { status: 409 }
+      );
+    }
+    const match = toolkitMatches[0];
     if (!match) {
       return NextResponse.json(
         {
