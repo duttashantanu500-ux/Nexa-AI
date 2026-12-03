@@ -170,13 +170,13 @@ export async function executeServerAction(params: {
       data: result.data,
     };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Provider call failed";
-    const authish = /auth|token|connect|permission|unauthorized|401|403/i.test(
-      msg
-    );
+    const msg = e instanceof Error ? e.message : "";
+    const authish = /auth|token|connect|permission|unauthorized|401|403/i.test(msg);
     return {
       ok: false,
-      message: msg,
+      message: authish
+        ? "The connected app needs attention. Please reconnect it and try again."
+        : "The connected app action failed unexpectedly. Please retry.",
       error: { category: authish ? "auth" : "server_error" },
     };
   }
