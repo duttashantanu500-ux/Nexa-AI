@@ -13,6 +13,7 @@ export type ArgContext = {
   userId: string;
   toolkit: string;
   toolSlug: string;
+  accountId?: string;
   message?: string;
   args?: Record<string, unknown>;
 };
@@ -190,9 +191,8 @@ export async function resolveToolArgs(
   const match = accounts.find(
     (a) =>
       isFullyConnected(a.status, a.isDisabled) &&
-      (a.toolkit === toolkit ||
-        a.toolkit.includes(toolkit) ||
-        toolkit.includes(a.toolkit))
+      a.toolkit === toolkit &&
+      (!ctx.accountId || a.id === ctx.accountId)
   );
 
   // Prefer resolving channel when only a name was prefilled (e.g. plan args)
