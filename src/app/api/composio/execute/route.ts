@@ -66,21 +66,31 @@ export async function POST(req: NextRequest) {
   try {
     const authUser = await requireAuthUser(req);
     if ("error" in authUser) return authUser.error;
-    const body = await req.json().catch(() => ({}));
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: "A valid execution request is required." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
     const mismatch = assertUserIdMatch(authUser.userId, body.userId);
     if (mismatch) return mismatch;
     const userId = composioUserId(authUser.userId);
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    const args =
-      body.arguments && typeof body.arguments === "object"
-        ? body.arguments
-        : {};
-    let connectedAccountId = body.connectedAccountId
-      ? String(body.connectedAccountId)
+    if (body.arguments !== undefined && (!body.arguments || typeof body.arguments !== "object" || Array.isArray(body.arguments))) {
+      return NextResponse.json({ ok: false, error: "Action arguments must be an object." }, { status: 400 });
+    }
+    const args = body.arguments ? body.arguments as Record<string, unknown> : {};
+    if (JSON.stringify(args).length > 65536) {
+      return NextResponse.json({ ok: false, error: "Action arguments are too large." }, { status: 413 });
+    }
+    let connectedAccountId = typeof body.connectedAccountId === "string" && body.connectedAccountId.trim()
+      ? body.connectedAccountId.trim()
       : undefined;
     const toolkitHint = String(body.toolkit || body.app || "")
       .toLowerCase()
       .trim();
+    if (toolSlug.length > 200 || toolkitHint.length > 100 || (connectedAccountId && connectedAccountId.length > 200)) {
+      return NextResponse.json({ ok: false, error: "The execution request is too large." }, { status: 413 });
+    }
 
     if (!userId) {
       return NextResponse.json(
