@@ -34,12 +34,19 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireAuthUser(req);
     if ("error" in auth) return auth.error;
-    const body = await req.json().catch(() => ({}));
-    const mismatch = assertUserIdMatch(auth.userId, body.userId);
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: "A valid app-read request is required." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
+    const mismatch = assertUserIdMatch(auth.userId, typeof body.userId === "string" ? body.userId : null);
     if (mismatch) return mismatch;
     const userId = composioUserId(auth.userId);
-    const toolkit = String(body.toolkit || "").toLowerCase().trim();
+    const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim() : "";
     const message = String(body.message || body.text || "list").trim();
+    if (toolkit.length > 100 || message.length > 12000) {
+      return NextResponse.json({ ok: false, error: "The app-read request is too large." }, { status: 413 });
+    }
 
     if (!userId) {
       return NextResponse.json(
@@ -58,12 +65,8 @@ export async function POST(req: NextRequest) {
     const active = accounts.filter((a) =>
       isFullyConnected(a.status, a.isDisabled)
     );
-    const match = active.find(
-      (a) =>
-        a.toolkit === toolkit ||
-        a.toolkit.includes(toolkit) ||
-        toolkit.includes(a.toolkit)
-    );
+    const normalizeToolkit = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const match = active.find((a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit));
     if (!match) {
       return NextResponse.json(
         {
