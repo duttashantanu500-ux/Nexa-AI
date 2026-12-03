@@ -596,21 +596,28 @@ export function WorkforceChat({
       : partial > 0
         ? "partial"
         : "completed";
+    let taskSaved = !taskId;
     if (taskId) {
-      await fetch("/api/nexa/update-task", {
-        method: "POST",
-        headers: await authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          userId, taskId, status: finalStatus,
-          resultSummary: `Verified: ${completed}; empty: ${partial}; failed: ${failed}.`,
-        }),
-      }).catch(() => null);
+      try {
+        const finalizeResponse = await fetch("/api/nexa/update-task", {
+          method: "POST",
+          headers: await authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            userId, taskId, status: finalStatus,
+            resultSummary: `Verified: ${completed}; empty: ${partial}; failed: ${failed}.`,
+          }),
+        });
+        const finalizeData = await finalizeResponse.json().catch(() => ({}));
+        taskSaved = finalizeResponse.ok && finalizeData.ok === true;
+      } catch {
+        taskSaved = false;
+      }
     }
     setLines((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: `Plan ${finalStatus} — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}. Later steps were stopped after a failure.`,
+        content: `Plan ${finalStatus} — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}. Later steps were stopped after a failure.${taskSaved ? "" : " Warning: the execution result could not be saved to task history. Refresh task history or retry before relying on its recorded status."}`,
       },
     ]);
   };
