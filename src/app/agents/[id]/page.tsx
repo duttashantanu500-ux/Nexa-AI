@@ -20,6 +20,7 @@ import {
   updateAgentRun,
 } from "@/lib/operatorStore";
 import { fetchServerAgents } from "@/lib/serverAgentClient";
+import { authHeaders } from "@/lib/authHeaders";
 import { runWorkflow } from "@/lib/workflowEngine";
 import {
   mapWorkflowResultToRunStatus,
@@ -342,7 +343,7 @@ export default function AgentDetailPage() {
                 : "failed";
         await fetch("/api/nexa/teams/tasks", {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: await authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             userId: uid,
             taskId: teamTaskId,
