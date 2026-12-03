@@ -103,9 +103,16 @@ export async function POST(req: NextRequest) {
     }
 
     const normalizeToolkit = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const match = toolkit
-      ? active.find((a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit))
-      : active[0];
+    const toolkitMatches = toolkit
+      ? active.filter((a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit))
+      : [];
+    if (toolkitMatches.length > 1) {
+      return NextResponse.json(
+        { ok: false, error: `Multiple ${toolkit} accounts are connected. Select the intended account before executing this action.` },
+        { status: 409 }
+      );
+    }
+    const match = toolkitMatches[0];
 
     if (!match) {
       return NextResponse.json(
