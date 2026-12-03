@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   classifyWorkforceMessage,
   type WorkforceContext,
@@ -881,11 +882,8 @@ export function WorkforceChat({
     setInput("");
     setBusy(true);
     try {
-      const chatEmployeeId = await ensureEmployeeForConversation(t);
+      await ensureEmployeeForConversation(t);
       await handleResult(t);
-      if (agentId && chatEmployeeId !== agentId) {
-        router.replace(`/agents/${chatEmployeeId}`);
-      }
       const uid = loadOperatorState().user?.id || "";
       recordChatUsage(uid, 2);
     } finally {
@@ -907,6 +905,11 @@ export function WorkforceChat({
         <button type="button" onClick={startNewConversation} disabled={busy} className="shrink-0 rounded-lg border border-indigo-300 px-3 py-2 text-xs font-medium text-indigo-700 transition active:scale-95 disabled:opacity-50 dark:border-indigo-700 dark:text-indigo-300">
           New chat
         </button>
+        {agentId && conversationAgentId && conversationAgentId !== agentId && (
+          <Link href={`/agents/${conversationAgentId}`} className="shrink-0 rounded-lg border border-emerald-300 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-700 dark:text-emerald-300">
+            Open employee
+          </Link>
+        )}
       </div>
       {accounts.some((a) => accounts.filter((b) => toolkitKey(b.toolkit) === toolkitKey(a.toolkit)).length > 1) && (
         <div className="space-y-2 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
