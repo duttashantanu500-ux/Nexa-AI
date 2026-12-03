@@ -149,12 +149,16 @@ export async function resolveToolArgs(
   const toolkit = (ctx.toolkit || "").toLowerCase();
 
   const accounts = await listUserAccounts(ctx.userId);
-  const match = accounts.find(
+  const matches = accounts.filter(
     (a) =>
       isFullyConnected(a.status, a.isDisabled) &&
-      a.toolkit === toolkit &&
+      a.toolkit.toLowerCase().replace(/[^a-z0-9]/g, "") ===
+        toolkit.replace(/[^a-z0-9]/g, "") &&
       (!ctx.accountId || a.id === ctx.accountId)
   );
+  // Enrichment may query account-specific resources (for example Slack
+  // channels). Never choose an arbitrary account when more than one matches.
+  const match = matches.length === 1 ? matches[0] : undefined;
 
   // Prefer resolving channel when only a name was prefilled (e.g. plan args)
   if (/SLACK/i.test(slug) && match) {
