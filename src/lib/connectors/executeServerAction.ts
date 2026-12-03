@@ -4,7 +4,7 @@
  */
 
 import type { NormalizedProviderError } from "@/types";
-import { listUserAccounts } from "@/lib/composio/accounts";
+import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import {
   composioConfigured,
   composioUserId,
@@ -107,20 +107,35 @@ export async function executeServerAction(params: {
 
   try {
     const accounts = await listUserAccounts(userId);
+    const normalizeToolkit = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const providerKey = normalizeToolkit(provider);
     const active = accounts.filter(
       (a) =>
-        !a.isDisabled &&
-        /ACTIVE|CONNECTED|SUCCESS/i.test(a.status) &&
-        (a.toolkit.toLowerCase() === provider.toLowerCase() ||
-          a.toolkit.toLowerCase().includes(provider.toLowerCase()))
+        isFullyConnected(a.status, a.isDisabled) &&
+        normalizeToolkit(a.toolkit) === providerKey
     );
 
-    if (!active.length) {
+    if (params.connectedAccountId) {
+      const selected = active.find((a) => a.id === params.connectedAccountId);
+      if (!selected) {
+        return {
+          ok: false,
+          message: "The selected connection is unavailable or does not match this action.",
+          error: { category: "auth" },
+        };
+      }
+    } else if (active.length > 1) {
+      return {
+        ok: false,
+        message: `Multiple ${provider} accounts are connected. Select the intended account before running this action.`,
+        error: { category: "validation" },
+      };
+    } else if (!active.length) {
       return notConnected(provider);
     }
 
-    const connectedAccountId =
-      params.connectedAccountId || active[0]?.id || undefined;
+    const connectedAccountId = params.connectedAccountId || active[0].id;
     const toolSlug = params.composioToolSlug || toComposioSlug(actionId);
 
     const args: Record<string, unknown> = { ...input };
