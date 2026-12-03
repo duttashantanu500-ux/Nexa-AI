@@ -629,11 +629,14 @@ export function WorkforceChat({
       }
     }
     if (taskSaved) setActiveTaskId(null);
+    const historyWarning = taskSaved
+      ? ""
+      : ` Warning: task history may be incomplete${skippedPersistenceFailures ? ` (${skippedPersistenceFailures} skipped step update(s) failed)` : ""}. Refresh task history and verify the saved status before relying on it.`;
     setLines((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: `Plan ${finalStatus} — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}. Later steps were stopped after a failure.${taskSaved ? "" : " Warning: task history may be incomplete${skippedPersistenceFailures ? ` (${skippedPersistenceFailures} skipped step update(s) failed)` : ""}. Refresh task history and verify the saved status before relying on it."}`,
+        content: `Plan ${finalStatus} — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}. Later steps were stopped after a failure.${historyWarning}`,
       },
     ]);
   };
