@@ -41,7 +41,7 @@ export async function executeComposioTool(params: {
 export async function listComposioConnections(userId: string): Promise<{
   used: number;
   limit: number;
-  accounts: { id: string; toolkit: string; status: string }[];
+  accounts: { id: string; toolkit: string; status: string; isDisabled?: boolean }[];
 }> {
   try {
     const { authHeaders } = await import("@/lib/authHeaders");
