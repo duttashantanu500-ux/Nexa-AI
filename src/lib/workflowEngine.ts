@@ -445,10 +445,10 @@ async function executeViaComposioBridge(
       };
     }
     return { ok: true, message: "Done", data: result.data };
-  } catch (e) {
+  } catch {
     return {
       ok: false,
-      message: e instanceof Error ? e.message : "Could not run this step.",
+      message: "The connected app action failed unexpectedly. Please retry or reconnect the app.",
       error: { category: "server_error" },
     };
   }
