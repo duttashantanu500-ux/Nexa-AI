@@ -3,7 +3,7 @@
  * Unknown verbs should not be assumed safe when they can mutate connected apps.
  */
 const WRITE_ACTION_VERBS = new Set([
-  "SEND", "CREATE", "ADD", "POST", "DELETE", "UPDATE", "EDIT", "PATCH", "PUT",
+  "SEND", "CREATE", "ADD", "POST", "DELETE", "UPDATE", "EDIT", "PATCH", "PUT", "UPSERT", "IMPORT", "MERGE",
   "WRITE", "PUBLISH", "INVITE", "INSERT", "UPLOAD", "REMOVE", "MODIFY", "TRASH",
   "UNARCHIVE", "UNSUBSCRIBE", "SUBSCRIBE", "REPLY", "RESPOND", "FORWARD", "DRAFT",
   "ARCHIVE", "LABEL", "STAR", "UNSTAR", "MARK", "MOVE", "COPY", "DUPLICATE",

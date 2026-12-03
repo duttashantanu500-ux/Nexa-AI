@@ -6,6 +6,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -102,6 +103,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { ok: false, error: "Choose an action to run." },
         { status: 400 }
+      );
+    }
+
+    // This legacy endpoint has no persisted approval token. Never let it
+    // execute data-changing actions; those must use Nexa's approved plan flow.
+    if (isWriteActionSlug(toolSlug)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Write actions must be executed from a saved Nexa plan after explicit approval.",
+          status: 403,
+        },
+        { status: 403 }
       );
     }
 
