@@ -17,10 +17,17 @@ export async function POST(req: NextRequest) {
   try {
     const auth = await requireAuthUser(req);
     if ("error" in auth) return auth.error;
-    const body = await req.json().catch(() => ({}));
-    const mismatch = assertUserIdMatch(auth.userId, body.userId);
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: "A valid planning request is required." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
+    const mismatch = assertUserIdMatch(auth.userId, typeof body.userId === "string" ? body.userId : null);
     if (mismatch) return mismatch;
     const text = String(body.message || body.text || "").trim();
+    if (text.length > 12000) {
+      return NextResponse.json({ ok: false, error: "The planning request is too long." }, { status: 413 });
+    }
     const userId = composioUserId(auth.userId);
 
     if (!text) {
