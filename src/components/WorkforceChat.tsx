@@ -129,11 +129,15 @@ async function resolveAppFromText(
 
 function recordChatUsage(userId: string, by = 2) {
   if (!userId) return;
-  void fetch("/api/usage/chat", {
-    method: "POST",
-    headers: await authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ userId, by }),
-  }).catch(() => {});
+  void authHeaders({ "Content-Type": "application/json" })
+    .then((headers) =>
+      fetch("/api/usage/chat", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ userId, by }),
+      })
+    )
+    .catch(() => {});
 }
 
 async function groundedReply(
