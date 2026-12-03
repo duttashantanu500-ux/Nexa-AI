@@ -18,7 +18,7 @@ Plan limits:
 - **Free:** 5 fully connected accounts.
 - **Pro:** Unlimited Nexa connection slots, subject to Composio/provider availability.
 
-Each distinct connected-account ID consumes one slot, including multiple accounts from the same toolkit (for example, two Gmail accounts). Repeated provider rows with the same account ID are de-duplicated. Pending, failed, expired, disabled, or disconnected accounts do not consume slots.
+Each distinct connected-account ID consumes one slot, including multiple accounts from the same toolkit (for example, two Gmail accounts). Repeated provider rows with the same account ID are de-duplicated. Pending, failed, expired, disabled, or disconnected accounts do not consume slots. Account listing follows Composio's `next_cursor` until all pages are read; pagination failures reject new connections rather than undercounting usage.
 
 Enforced server-side by `POST /api/composio/connect` using the plan limits in `src/lib/plans.ts` and `assertCanAddConnection`. If the provider account list cannot be verified, a new connection is rejected rather than bypassing the limit.
 
