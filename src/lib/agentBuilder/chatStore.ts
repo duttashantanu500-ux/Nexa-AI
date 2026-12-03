@@ -179,3 +179,9 @@ export function draftScopeId(userId: string): string {
 export function employeeScopeId(agentId: string): string {
   return `employee:${agentId}`;
 }
+
+
+/** Separate durable transcript for chatting with an employee (not its configuration chat). */
+export function employeeConversationScopeId(agentId: string): string {
+  return `employee-conversation:${agentId}`;
+}

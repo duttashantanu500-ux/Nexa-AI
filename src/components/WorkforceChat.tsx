@@ -7,7 +7,7 @@ import {
   type WorkforceContext,
 } from "@/lib/workforceIntent";
 import { createAgent, loadOperatorState, saveOperatorState } from "@/lib/operatorStore";
-import { loadBuilderChatHydrated, saveBuilderChat, employeeScopeId } from "@/lib/agentBuilder/chatStore";
+import { loadBuilderChatHydrated, saveBuilderChat, employeeConversationScopeId } from "@/lib/agentBuilder/chatStore";
 import { listComposioConnections } from "@/lib/composio/chatTools";
 import { authHeaders } from "@/lib/authHeaders";
 
@@ -286,7 +286,7 @@ export function WorkforceChat({
     let active = true;
     setConversationAgentId(agentId);
     setLines([]);
-    void loadBuilderChatHydrated(employeeScopeId(agentId)).then((messages) => {
+    void loadBuilderChatHydrated(employeeConversationScopeId(agentId)).then((messages) => {
       if (active) setLines(messages);
     });
     return () => { active = false; };
@@ -294,7 +294,7 @@ export function WorkforceChat({
 
   useEffect(() => {
     if (!conversationAgentId || !lines.length) return;
-    saveBuilderChat(employeeScopeId(conversationAgentId), lines, conversationAgentId);
+    saveBuilderChat(employeeConversationScopeId(conversationAgentId), lines, conversationAgentId);
   }, [conversationAgentId, lines]);
 
   const ensureEmployeeForConversation = async (firstMessage: string): Promise<string> => {
