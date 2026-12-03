@@ -121,9 +121,9 @@ async function resolveSlackChannel(
     arguments: {},
     connectedAccountId: accountId,
   });
-  if (!result.ok) return hint ? `#${hint}` : "";
+  if (!result.ok) return "";
   const channels = digChannels(result.data);
-  if (!channels.length) return hint ? `#${hint}` : "";
+  if (!channels.length) return "";
   // Never guess a destination channel. Only use a uniquely named match
   // explicitly mentioned by the user.
   if (!hint) return "";
