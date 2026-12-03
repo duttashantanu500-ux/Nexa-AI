@@ -236,22 +236,3 @@ export async function resolveToolArgs(
   return { args, notes };
 }
 
-/**
- * User already stated a write in the same message → treat as confirmation.
- * e.g. "send hello to #general on slack"
- */
-export function messageImpliesWriteConfirmation(text: string): boolean {
-  const t = (text || "").trim();
-  if (!t) return false;
-  if (!/\b(send|post|create|publish|compose|write|invite|delete|remove|update)\b/i.test(t))
-    return false;
-  if (
-    extractEmails(t).length ||
-    extractChannelHint(t) ||
-    extractMessageBody(t).length > 0 ||
-    /\b(to|into|on|in|subject)\b/i.test(t)
-  ) {
-    return true;
-  }
-  return false;
-}
