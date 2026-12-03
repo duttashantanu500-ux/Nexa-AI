@@ -49,6 +49,13 @@ export async function POST(req: NextRequest) {
     if (mismatch) return mismatch;
     const userId = composioUserId(auth.userId);
     const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim() : "";
+    const requestedAccountId =
+      typeof body.connectedAccountId === "string" && body.connectedAccountId.trim()
+        ? body.connectedAccountId.trim()
+        : undefined;
+    if (requestedAccountId && requestedAccountId.length > 200) {
+      return NextResponse.json({ ok: false, error: "Invalid connection selection." }, { status: 400 });
+    }
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
     if (body.arguments !== undefined && (!body.arguments || typeof body.arguments !== "object" || Array.isArray(body.arguments))) {
       return NextResponse.json({ ok: false, error: "Action arguments must be an object." }, { status: 400 });
@@ -106,13 +113,23 @@ export async function POST(req: NextRequest) {
     const toolkitMatches = toolkit
       ? active.filter((a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit))
       : [];
-    if (toolkitMatches.length > 1) {
+    const match = requestedAccountId
+      ? toolkitMatches.find((a) => a.id === requestedAccountId)
+      : toolkitMatches.length === 1
+        ? toolkitMatches[0]
+        : undefined;
+    if (requestedAccountId && !match) {
+      return NextResponse.json(
+        { ok: false, error: "The selected connection is unavailable or does not match this app." },
+        { status: 403 }
+      );
+    }
+    if (!requestedAccountId && toolkitMatches.length > 1) {
       return NextResponse.json(
         { ok: false, error: `Multiple ${toolkit} accounts are connected. Select the intended account before executing this action.` },
         { status: 409 }
       );
     }
-    const match = toolkitMatches[0];
 
     if (!match) {
       return NextResponse.json(
