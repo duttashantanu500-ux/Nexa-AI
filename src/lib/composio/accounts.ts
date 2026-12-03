@@ -121,11 +121,36 @@ export async function listUserAccounts(
     }
     allItems.push(...items);
 
+    const rawNextCursor = res.data?.next_cursor ?? res.data?.nextCursor;
+    if (
+      rawNextCursor !== undefined &&
+      rawNextCursor !== null &&
+      typeof rawNextCursor !== "string"
+    ) {
+      throw new Error("The connected-account pagination metadata was invalid.");
+    }
     const nextCursor =
-      typeof res.data?.next_cursor === "string" && res.data.next_cursor.trim()
-        ? res.data.next_cursor.trim()
+      typeof rawNextCursor === "string" && rawNextCursor.trim()
+        ? rawNextCursor.trim()
         : null;
-    if (!nextCursor) return allItems.map(mapAccount);
+
+    const totalPages = Number(res.data?.total_pages ?? res.data?.totalPages);
+    const currentPage = Number(res.data?.current_page ?? res.data?.currentPage);
+    const providerReportsMorePages =
+      Number.isFinite(totalPages) &&
+      Number.isFinite(currentPage) &&
+      totalPages > 0 &&
+      currentPage > 0 &&
+      totalPages > currentPage;
+
+    // Never silently accept a truncated page when the provider says more
+    // pages exist but omitted the cursor required to retrieve them.
+    if (!nextCursor) {
+      if (providerReportsMorePages) {
+        throw new Error("The connected-account listing ended before all pages were read.");
+      }
+      return allItems.map(mapAccount);
+    }
 
     // A repeated cursor or an unexpectedly long listing must fail closed.
     // Returning a partial list here could undercount a user's plan usage.
