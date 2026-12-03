@@ -174,8 +174,12 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.ok) {
+      const providerError = String(result.error || "");
+      const authish = /auth|token|connect|permission|unauthorized|401|403/i.test(providerError);
       return NextResponse.json(
-        { ok: false, error: result.error || "Tool execution failed" },
+        { ok: false, error: authish
+          ? "The connected app needs attention. Please reconnect it and try again."
+          : "The connected app action failed unexpectedly. Please retry." },
         { status: 500 }
       );
     }
