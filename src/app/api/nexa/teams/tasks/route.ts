@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/billing";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +17,11 @@ const ALLOWED = new Set([
 
 /** GET /api/nexa/teams/tasks?userId=&teamId= */
 export async function GET(req: NextRequest) {
-  const userId = String(req.nextUrl.searchParams.get("userId") || "").trim();
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
+  const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+  if (mismatch) return mismatch;
+  const userId = auth.userId;
   const teamId = String(req.nextUrl.searchParams.get("teamId") || "").trim();
   if (!userId) {
     return NextResponse.json(
@@ -56,8 +61,15 @@ export async function GET(req: NextRequest) {
 
 /** POST — assign a task to a team member (real employee id). */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => ({}));
-  const userId = String(body.userId || "").trim();
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ ok: false, error: "A valid task request is required." }, { status: 400 });
+  }
+  const mismatch = assertUserIdMatch(auth.userId, body.userId);
+  if (mismatch) return mismatch;
+  const userId = auth.userId;
   const teamId = String(body.teamId || "").trim();
   const title = String(body.title || "").trim();
   const employeeId = String(
@@ -165,8 +177,15 @@ export async function POST(req: NextRequest) {
 
 /** PATCH — update status after a real employee run (no fake completion). */
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => ({}));
-  const userId = String(body.userId || "").trim();
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ ok: false, error: "A valid task update is required." }, { status: 400 });
+  }
+  const mismatch = assertUserIdMatch(auth.userId, body.userId);
+  if (mismatch) return mismatch;
+  const userId = auth.userId;
   const taskId = String(body.taskId || body.id || "").trim();
   const status = String(body.status || "").trim().toLowerCase();
   const summary = body.resultSummary != null ? String(body.resultSummary) : undefined;
