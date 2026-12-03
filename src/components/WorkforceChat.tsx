@@ -301,7 +301,7 @@ export function WorkforceChat({
     if (conversationAgentId) return conversationAgentId;
     const userId = loadOperatorState().user?.id || "";
     if (!userId) throw new Error("Sign in before starting an employee conversation.");
-    const topic = firstMessage.split(/[.!?\\n]/)[0].trim().split(/\\s+/).slice(0, 5).join(" ").slice(0, 48) || "New conversation";
+    const topic = firstMessage.split(/[.!?\n]/)[0].trim().split(/\s+/).slice(0, 5).join(" ").slice(0, 48) || "New conversation";
     const name = `AI Employee — ${topic}`.slice(0, 80);
     let remoteId = "";
     try {
