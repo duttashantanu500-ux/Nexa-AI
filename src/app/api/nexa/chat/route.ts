@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildNexaSystemPrompt, scrubPublicText } from "@/lib/nexaBrain";
 import { callOpenAICompat, callGemini, callOllama } from "@/lib/agentBuilder/modelClients";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,12 @@ function getApiKey(...names: string[]): string | null {
  */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthUser(req);
+    if ("error" in auth) return auth.error;
     const body = await req.json().catch(() => ({}));
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ ok: false, error: "A valid chat request is required." }, { status: 400 });
+    }
     const message = String(body.message || "").trim();
     if (!message) {
       return NextResponse.json(
