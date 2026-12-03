@@ -12,7 +12,7 @@ import { authHeaders } from "@/lib/authHeaders";
 
 type Line = { role: "user" | "assistant"; content: string };
 
-type ConnAccount = { id: string; toolkit: string; status: string };
+type ConnAccount = { id: string; toolkit: string; status: string; isDisabled?: boolean };
 
 type PendingPlanStep = {
   toolkit: string;
@@ -61,8 +61,9 @@ function friendlyAppName(raw: string): string {
   return s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function isActive(status: string): boolean {
-  return /ACTIVE|CONNECTED|SUCCESS|ENABLED/i.test(String(status || ""));
+function isActive(status: string, isDisabled?: boolean): boolean {
+  if (isDisabled) return false;
+  return /^(ACTIVE|CONNECTED|SUCCESS|ENABLED)$/i.test(String(status || "").trim());
 }
 
 function looksMultiStep(text: string): boolean {
@@ -273,7 +274,7 @@ export function WorkforceChat({
     const userId = s.user?.id || "";
     if (!userId) return;
     const listed = await listComposioConnections(userId);
-    const active = listed.accounts.filter((a) => isActive(a.status));
+    const active = listed.accounts.filter((a) => isActive(a.status, a.isDisabled));
     setAccounts(active);
     setUsed(listed.used);
     setLimit(
