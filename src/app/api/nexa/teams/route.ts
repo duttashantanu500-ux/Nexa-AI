@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/billing";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** GET /api/nexa/teams?userId= — list teams for user */
 export async function GET(req: NextRequest) {
-  const userId = String(req.nextUrl.searchParams.get("userId") || "").trim();
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
+  const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+  if (mismatch) return mismatch;
+  const userId = auth.userId;
   if (!userId) {
     return NextResponse.json(
       { ok: false, error: "Sign in required.", teams: [] },
@@ -62,8 +67,15 @@ export async function GET(req: NextRequest) {
 
 /** POST — create a team with optional employee members */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => ({}));
-  const userId = String(body.userId || "").trim();
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ ok: false, error: "A valid team request is required." }, { status: 400 });
+  }
+  const mismatch = assertUserIdMatch(auth.userId, body.userId);
+  if (mismatch) return mismatch;
+  const userId = auth.userId;
   const name = String(body.name || "").trim();
   const objective = String(body.objective || "").trim();
   const members = Array.isArray(body.members) ? body.members : [];
