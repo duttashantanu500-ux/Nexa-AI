@@ -221,3 +221,32 @@ button:active:not(:disabled) {
     transform: none;
   }
 }
+
+
+/* Mobile browser stability: keep AI Team layouts inside the visual viewport. */
+html,
+body {
+  width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  .nexa-card:hover {
+    transform: none;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px rgb(15 23 42 / 0.04);
+  }
+
+  main,
+  main > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}

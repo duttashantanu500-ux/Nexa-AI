@@ -35,6 +35,7 @@ import {
 } from "@/lib/clientBilling";
 import { Agent, AgentRun, WorkflowStep } from "@/types";
 import { EmployeeBuilderChat } from "@/components/EmployeeBuilderChat";
+import { WorkforceChat } from "@/components/WorkforceChat";
 import { UpgradeLimitModal } from "@/components/UpgradeLimitModal";
 import {
   injectNotionParentIntoSteps,
@@ -532,6 +533,14 @@ export default function AgentDetailPage() {
           )}
         </section>
 
+        <WorkforceChat
+          agentId={agent.id}
+          employeeName={agent.name}
+          agentNames={[agent.name]}
+          agentIdsByName={{ [agent.name]: agent.id }}
+          recentRunCount={realRuns.length}
+          failedRunCount={realRuns.filter((run) => run.status === "failed").length}
+        />
         <EmployeeBuilderChat agentId={agent.id} onRequestWork={execute} />
 
         <section>

@@ -171,6 +171,7 @@ export default function AgentsPage() {
         />
 
         <WorkforceChat
+          onEmployeeCreated={() => { void refresh(); }}
           agentNames={agents.map((a) => a.name).filter(Boolean)}
           agentIdsByName={Object.fromEntries(
             agents.filter((a) => a.name && a.id).map((a) => [a.name as string, a.id])

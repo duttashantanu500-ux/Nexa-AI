@@ -6,7 +6,8 @@ import {
   classifyWorkforceMessage,
   type WorkforceContext,
 } from "@/lib/workforceIntent";
-import { loadOperatorState } from "@/lib/operatorStore";
+import { createAgent, loadOperatorState, saveOperatorState } from "@/lib/operatorStore";
+import { loadBuilderChatHydrated, saveBuilderChat, employeeScopeId } from "@/lib/agentBuilder/chatStore";
 import { listComposioConnections } from "@/lib/composio/chatTools";
 import { authHeaders } from "@/lib/authHeaders";
 
@@ -254,14 +255,21 @@ export function WorkforceChat({
   agentIdsByName = {},
   recentRunCount = 0,
   failedRunCount = 0,
+  agentId,
+  employeeName,
+  onEmployeeCreated,
 }: {
   agentNames?: string[];
   agentIdsByName?: Record<string, string>;
   recentRunCount?: number;
   failedRunCount?: number;
+  agentId?: string;
+  employeeName?: string;
+  onEmployeeCreated?: (id: string) => void;
 }) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>([]);
+  const [conversationAgentId, setConversationAgentId] = useState<string | null>(agentId || null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [accounts, setAccounts] = useState<ConnAccount[]>([]);
@@ -272,6 +280,74 @@ export function WorkforceChat({
   const [pendingSteps, setPendingSteps] = useState<PendingPlanStep[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!agentId) return;
+    let active = true;
+    setConversationAgentId(agentId);
+    setLines([]);
+    void loadBuilderChatHydrated(employeeScopeId(agentId)).then((messages) => {
+      if (active) setLines(messages);
+    });
+    return () => { active = false; };
+  }, [agentId]);
+
+  useEffect(() => {
+    if (!conversationAgentId || !lines.length) return;
+    saveBuilderChat(employeeScopeId(conversationAgentId), lines, conversationAgentId);
+  }, [conversationAgentId, lines]);
+
+  const ensureEmployeeForConversation = async (firstMessage: string): Promise<string> => {
+    if (conversationAgentId) return conversationAgentId;
+    const userId = loadOperatorState().user?.id || "";
+    if (!userId) throw new Error("Sign in before starting an employee conversation.");
+    const topic = firstMessage.split(/[.!?\\n]/)[0].trim().split(/\\s+/).slice(0, 5).join(" ").slice(0, 48) || "New conversation";
+    const name = `AI Employee — ${topic}`.slice(0, 80);
+    let remoteId = "";
+    try {
+      const response = await fetch("/api/agents", {
+        method: "POST",
+        headers: await authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          name,
+          description: firstMessage.slice(0, 1000),
+          purpose: firstMessage.slice(0, 1000),
+          status: "draft",
+          steps: [],
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.ok && typeof data.id === "string") remoteId = data.id;
+    } catch {
+      /* Local employee creation remains available if server storage is offline. */
+    }
+    const created = createAgent({
+      userId,
+      name,
+      description: firstMessage.slice(0, 1000),
+      purpose: firstMessage.slice(0, 1000),
+      status: "draft",
+      steps: [],
+    });
+    const id = remoteId || created.id;
+    if (remoteId && remoteId !== created.id) {
+      const latest = loadOperatorState();
+      latest.agents = latest.agents.map((a) => a.id === created.id ? { ...a, id: remoteId } : a);
+      saveOperatorState(latest);
+    }
+    setConversationAgentId(id);
+    onEmployeeCreated?.(id);
+    return id;
+  };
+
+  const startNewConversation = () => {
+    setConversationAgentId(null);
+    setLines([]);
+    setPendingSteps([]);
+    setActiveTaskId(null);
+    setInput("");
+  };
 
   const refreshConnections = useCallback(async () => {
     const s = loadOperatorState();
@@ -318,7 +394,8 @@ export function WorkforceChat({
   ]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = chatScrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [lines, busy]);
 
   const runAppOperation = async (
@@ -805,6 +882,7 @@ export function WorkforceChat({
     setInput("");
     setBusy(true);
     try {
+      await ensureEmployeeForConversation(t);
       await handleResult(t);
       const uid = loadOperatorState().user?.id || "";
       recordChatUsage(uid, 2);
@@ -814,14 +892,19 @@ export function WorkforceChat({
   };
 
   return (
-    <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
-        <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-          Nexa
-        </h2>
-        <p className="mt-0.5 text-[11px] text-zinc-500">
-          Chat with Nexa · connect apps · plan, approve and execute real work
-        </p>
+    <section className="min-w-0 max-w-full overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+            {employeeName || (conversationAgentId ? "Employee conversation" : "New employee chat")}
+          </h2>
+          <p className="mt-0.5 text-[11px] text-zinc-500">
+            Each new chat creates its own AI employee and saves this conversation
+          </p>
+        </div>
+        <button type="button" onClick={startNewConversation} disabled={busy} className="shrink-0 rounded-lg border border-indigo-300 px-3 py-2 text-xs font-medium text-indigo-700 transition active:scale-95 disabled:opacity-50 dark:border-indigo-700 dark:text-indigo-300">
+          New chat
+        </button>
       </div>
       {accounts.some((a) => accounts.filter((b) => toolkitKey(b.toolkit) === toolkitKey(a.toolkit)).length > 1) && (
         <div className="space-y-2 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
@@ -844,7 +927,7 @@ export function WorkforceChat({
           })}
         </div>
       )}
-      <div className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto px-4 py-3">
+      <div ref={chatScrollRef} className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto overscroll-contain px-4 py-3">
         {lines.length === 0 && (
           <div className="space-y-1 text-sm text-zinc-400 dark:text-zinc-500">
             <p>Ask Nexa to check apps, plan work, or run employee steps.</p>
@@ -881,7 +964,7 @@ export function WorkforceChat({
             }
           }}
           placeholder="Message Nexa…"
-          className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+          className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-950"
           disabled={busy}
         />
         <button
