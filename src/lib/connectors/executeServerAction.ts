@@ -156,11 +156,15 @@ export async function executeServerAction(params: {
     });
 
     if (!result.ok) {
+      const providerError = String(result.error || "");
+      const authish = /auth|token|connect|permission|unauthorized|401|403/i.test(providerError);
       return {
         ok: false,
-        message: result.error || "Tool execution failed",
+        message: authish
+          ? "The connected app needs attention. Please reconnect it and try again."
+          : "The connected app action failed unexpectedly. Please retry.",
         data: result.data,
-        error: { category: "server_error" },
+        error: { category: authish ? "auth" : "server_error" },
       };
     }
 
