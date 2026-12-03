@@ -143,6 +143,7 @@ export async function POST(req: NextRequest) {
           userId,
           toolkit: match.toolkit,
           toolSlug,
+          accountId: match.id,
           message,
           args,
         });
