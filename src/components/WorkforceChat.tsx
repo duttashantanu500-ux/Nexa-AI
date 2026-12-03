@@ -548,6 +548,7 @@ export function WorkforceChat({
     let completed = 0;
     let partial = 0;
     let failed = 0;
+    let skippedPersistenceFailures = 0;
 
     for (let stepPosition = 0; stepPosition < steps.length; stepPosition++) {
       const step = steps[stepPosition];
@@ -574,8 +575,9 @@ export function WorkforceChat({
         ]);
         // Fail closed: later steps may depend on this result.
         for (const skipped of steps.slice(stepPosition + 1)) {
-          if (taskId) {
-            await fetch("/api/nexa/update-step", {
+          if (!taskId) continue;
+          try {
+            const skipResponse = await fetch("/api/nexa/update-step", {
               method: "POST",
               headers: await authHeaders({ "Content-Type": "application/json" }),
               body: JSON.stringify({
@@ -583,7 +585,11 @@ export function WorkforceChat({
                 status: "skipped",
                 error: "Skipped because an earlier plan step failed.",
               }),
-            }).catch(() => null);
+            });
+            const skipData = await skipResponse.json().catch(() => ({}));
+            if (!skipResponse.ok || skipData.ok !== true) skippedPersistenceFailures++;
+          } catch {
+            skippedPersistenceFailures++;
           }
         }
         break;
@@ -600,13 +606,12 @@ export function WorkforceChat({
       ]);
     }
 
-    setActiveTaskId(null);
     const finalStatus = failed > 0
       ? (completed + partial > 0 ? "partial" : "failed")
       : partial > 0
         ? "partial"
         : "completed";
-    let taskSaved = !taskId;
+    let taskSaved = !taskId && skippedPersistenceFailures === 0;
     if (taskId) {
       try {
         const finalizeResponse = await fetch("/api/nexa/update-task", {
@@ -618,16 +623,17 @@ export function WorkforceChat({
           }),
         });
         const finalizeData = await finalizeResponse.json().catch(() => ({}));
-        taskSaved = finalizeResponse.ok && finalizeData.ok === true;
+        taskSaved = finalizeResponse.ok && finalizeData.ok === true && skippedPersistenceFailures === 0;
       } catch {
         taskSaved = false;
       }
     }
+    if (taskSaved) setActiveTaskId(null);
     setLines((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: `Plan ${finalStatus} — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}. Later steps were stopped after a failure.${taskSaved ? "" : " Warning: the execution result could not be saved to task history. Refresh task history or retry before relying on its recorded status."}`,
+        content: `Plan ${finalStatus} — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}. Later steps were stopped after a failure.${taskSaved ? "" : " Warning: task history may be incomplete${skippedPersistenceFailures ? ` (${skippedPersistenceFailures} skipped step update(s) failed)` : ""}. Refresh task history and verify the saved status before relying on it."}`,
       },
     ]);
   };
