@@ -333,7 +333,7 @@ export function WorkforceChat({
     }
 
     const listed = await listComposioConnections(userId);
-    const active = listed.accounts.filter((a) => isActive(a.status));
+    const active = listed.accounts.filter((a) => isActive(a.status, a.isDisabled));
     setAccounts(active);
     setUsed(listed.used);
 
@@ -752,7 +752,7 @@ export function WorkforceChat({
       const listed = await listComposioConnections(
         loadOperatorState().user?.id || ""
       );
-      const active = listed.accounts.filter((a) => isActive(a.status));
+      const active = listed.accounts.filter((a) => isActive(a.status, a.isDisabled));
       const labels = active.map((a) => friendlyAppName(a.toolkit));
       const lim =
         listed.limit == null ? "∞" : String(listed.limit || 5);
