@@ -258,6 +258,8 @@ export function WorkforceChat({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [accounts, setAccounts] = useState<ConnAccount[]>([]);
+  const [selectedAccounts, setSelectedAccounts] = useState<Record<string, string>>({});
+  const toolkitKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
   const [used, setUsed] = useState(0);
   const [limit, setLimit] = useState(5);
   const [pendingSteps, setPendingSteps] = useState<PendingPlanStep[]>([]);
@@ -350,17 +352,29 @@ export function WorkforceChat({
     const matches = active.filter(
       (a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit)
     );
-    if (matches.length > 1) {
-      setLines((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: `Multiple ${label} accounts are connected. Choose the intended account in Connections before asking Nexa to read from it.`,
-        },
-      ]);
+    const selectedId = selectedAccounts[toolkitKey(toolkit)];
+    const match = selectedId
+      ? matches.find((a) => a.id === selectedId)
+      : matches.length === 1 ? matches[0] : undefined;
+    if (matches.length > 1 && !selectedId) {
+      setLines((prev) => [...prev, {
+        role: "assistant",
+        content: `Multiple ${label} accounts are connected. Choose the account in the selector above, then retry.`,
+      }]);
       return false;
     }
-    const match = matches[0];
+    if (selectedId && !match) {
+      setSelectedAccounts((prev) => {
+        const next = { ...prev };
+        delete next[toolkitKey(toolkit)];
+        return next;
+      });
+      setLines((prev) => [...prev, {
+        role: "assistant",
+        content: `That ${label} selection is no longer available. Refresh Connections and choose again.`,
+      }]);
+      return false;
+    }
 
     if (!match) {
       const have = active.map((a) => friendlyAppName(a.toolkit)).join(", ");
@@ -391,6 +405,7 @@ export function WorkforceChat({
           body: JSON.stringify({
             userId,
             toolkit: match.toolkit,
+            connectedAccountId: match.id,
             message: text,
           }),
         });
@@ -788,6 +803,27 @@ export function WorkforceChat({
           Chat with Nexa · connect apps · plan, approve and execute real work
         </p>
       </div>
+      {accounts.some((a) => accounts.filter((b) => toolkitKey(b.toolkit) === toolkitKey(a.toolkit)).length > 1) && (
+        <div className="space-y-2 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+          <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Choose which connected account Nexa should use</p>
+          {Array.from(new Set(accounts.filter((a) => accounts.filter((b) => toolkitKey(b.toolkit) === toolkitKey(a.toolkit)).length > 1).map((a) => toolkitKey(a.toolkit)))).map((key) => {
+            const group = accounts.filter((a) => toolkitKey(a.toolkit) === key);
+            return (
+              <label key={key} className="flex flex-col gap-1 text-xs text-zinc-500">
+                {friendlyAppName(group[0].toolkit)}
+                <select
+                  value={selectedAccounts[key] || ""}
+                  onChange={(e) => setSelectedAccounts((prev) => ({ ...prev, [key]: e.target.value }))}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                  <option value="">Select account…</option>
+                  {group.map((a, i) => <option key={a.id} value={a.id}>{friendlyAppName(a.toolkit)} · Account {i + 1} ({a.status})</option>)}
+                </select>
+              </label>
+            );
+          })}
+        </div>
+      )}
       <div className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto px-4 py-3">
         {lines.length === 0 && (
           <div className="space-y-1 text-sm text-zinc-400 dark:text-zinc-500">
