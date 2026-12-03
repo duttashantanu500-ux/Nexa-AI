@@ -152,6 +152,42 @@ export async function updateStepResult(params: {
 
 
 /**
+ * Atomically claim a persisted read-only step before executing it.
+ * The pending → running update is conditional, so concurrent requests cannot
+ * both execute the same saved step.
+ */
+export async function claimPersistedReadStep(params: {
+  userId: string;
+  taskId: string;
+  stepIndex: number;
+  toolSlug: string;
+  toolkit: string;
+}): Promise<boolean> {
+  const sb = adminDb();
+  if (!sb || !params.userId || !params.taskId || params.taskId.length > 200 ||
+      !Number.isInteger(params.stepIndex) || params.stepIndex < 0) return false;
+  try {
+    if (!(await isUserTaskOpen(params.userId, params.taskId))) return false;
+    const { data, error } = await sb
+      .from("nexa_task_steps")
+      .update({ status: "running", started_at: new Date().toISOString() })
+      .eq("task_id", params.taskId)
+      .eq("user_id", params.userId)
+      .eq("step_index", params.stepIndex)
+      .eq("tool_slug", params.toolSlug)
+      .eq("toolkit", params.toolkit)
+      .eq("requires_approval", false)
+      .eq("read_only", true)
+      .eq("status", "pending")
+      .select("task_id")
+      .maybeSingle();
+    return !error && Boolean(data?.task_id);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Verify a write execution against the exact persisted plan step owned by the
  * authenticated user. This prevents a generic approval from authorizing
  * caller-substituted tool names or arguments.

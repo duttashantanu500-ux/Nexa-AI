@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { updateStepResult, updateTaskStatus, claimPersistedPlanStep } from "@/lib/nexa/taskStore";
+import { updateStepResult, updateTaskStatus, claimPersistedPlanStep, claimPersistedReadStep } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import {
   resolveToolArgs,
@@ -141,19 +141,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (isWriteActionSlug(toolSlug)) {
-      const claimed = await claimPersistedPlanStep({
-        userId,
-        taskId: taskId!,
-        stepIndex: stepIndex!,
-        toolSlug,
-        toolkit: match.toolkit,
-        args,
-      });
+    if (taskId && stepIndex !== undefined) {
+      const claimed = isWriteActionSlug(toolSlug)
+        ? await claimPersistedPlanStep({
+            userId,
+            taskId,
+            stepIndex: stepIndex as number,
+            toolSlug,
+            toolkit: match.toolkit,
+            args,
+          })
+        : await claimPersistedReadStep({
+            userId,
+            taskId,
+            stepIndex: stepIndex as number,
+            toolSlug,
+            toolkit: match.toolkit,
+          });
       if (!claimed) {
         return NextResponse.json(
-          { ok: false, error: "No persisted approval exists for this exact action, or it has already been used. Approve a fresh plan.", status: 403 },
-          { status: 403 }
+          {
+            ok: false,
+            error: isWriteActionSlug(toolSlug)
+              ? "No persisted approval exists for this exact action, or it has already been used. Approve a fresh plan."
+              : "This saved step is unavailable or has already started. Refresh the plan before retrying.",
+            status: 409,
+          },
+          { status: isWriteActionSlug(toolSlug) ? 403 : 409 }
         );
       }
     }
@@ -179,16 +193,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (taskId && stepIndex !== undefined) {
-      // Write steps were atomically claimed as running above. Only read-only
-      // steps need this separate pending → running transition.
-      if (!isWriteActionSlug(toolSlug)) {
-        await updateStepResult({
-          userId: auth.userId,
-          taskId,
-          stepIndex,
-          status: "running",
-        });
-      }
+      // Both read and write saved steps were atomically claimed above.
       await updateTaskStatus({ userId: auth.userId, taskId, status: "running" });
     }
 
