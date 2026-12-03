@@ -65,7 +65,9 @@ export function isFullyConnected(
 
 function mapAccount(a: any): ComposioAccountView {
   const status = String(a.status || "UNKNOWN");
-  const isDisabled = Boolean(a.isDisabled ?? a.is_disabled);
+  const isDisabled = Boolean(
+    a.isDisabled ?? a.is_disabled ?? a.auth_config?.is_disabled ?? a.auth_config?.isDisabled
+  );
   return {
     id: String(a.id || a.nanoid || ""),
     toolkit: String(
@@ -89,19 +91,52 @@ export async function listUserAccounts(
   const userId = composioUserId(nexaUserId);
   if (!userId) return [];
 
-  const res = await composioFetch(
-    `/connected_accounts?user_ids=${encodeURIComponent(userId)}&limit=50`
-  );
-  if (!res.ok) {
-    throw new Error("Could not verify connected accounts with the provider.");
+  // Composio's connected-account list is cursor-paginated. Fetch every page
+  // so both slot enforcement and execution account selection see the same set.
+  const pageSize = 50;
+  const maxPages = 100;
+  const seenCursors = new Set<string>();
+  const allItems: any[] = [];
+  let cursor: string | null = null;
+
+  for (let page = 0; page < maxPages; page++) {
+    const params = new URLSearchParams({
+      user_ids: userId,
+      limit: String(pageSize),
+    });
+    if (cursor) params.set("cursor", cursor);
+
+    const res = await composioFetch(`/connected_accounts?${params.toString()}`);
+    if (!res.ok) {
+      throw new Error("Could not verify connected accounts with the provider.");
+    }
+
+    const items =
+      res.data?.items ??
+      res.data?.data ??
+      res.data?.connected_accounts ??
+      (Array.isArray(res.data) ? res.data : null);
+    if (!Array.isArray(items)) {
+      throw new Error("The connected-account response was incomplete.");
+    }
+    allItems.push(...items);
+
+    const nextCursor =
+      typeof res.data?.next_cursor === "string" && res.data.next_cursor.trim()
+        ? res.data.next_cursor.trim()
+        : null;
+    if (!nextCursor) return allItems.map(mapAccount);
+
+    // A repeated cursor or an unexpectedly long listing must fail closed.
+    // Returning a partial list here could undercount a user's plan usage.
+    if (seenCursors.has(nextCursor)) {
+      throw new Error("The connected-account pagination cursor repeated.");
+    }
+    seenCursors.add(nextCursor);
+    cursor = nextCursor;
   }
-  const items =
-    res.data?.items ||
-    res.data?.data ||
-    res.data?.connected_accounts ||
-    (Array.isArray(res.data) ? res.data : []);
-  if (!Array.isArray(items)) return [];
-  return items.map(mapAccount);
+
+  throw new Error("Connected-account listing exceeded the safe pagination limit.");
 }
 
 export async function countActiveConnections(
