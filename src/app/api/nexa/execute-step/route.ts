@@ -154,12 +154,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (taskId && stepIndex !== undefined) {
-      await updateStepResult({
-        userId: auth.userId,
-        taskId,
-        stepIndex,
-        status: "running",
-      });
+      // Write steps were atomically claimed as running above. Only read-only
+      // steps need this separate pending → running transition.
+      if (!isWriteActionSlug(toolSlug)) {
+        await updateStepResult({
+          userId: auth.userId,
+          taskId,
+          stepIndex,
+          status: "running",
+        });
+      }
       await updateTaskStatus({ userId: auth.userId, taskId, status: "running" });
     }
 
