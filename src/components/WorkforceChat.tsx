@@ -279,7 +279,6 @@ export function WorkforceChat({
   const [limit, setLimit] = useState(5);
   const [pendingSteps, setPendingSteps] = useState<PendingPlanStep[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -882,8 +881,11 @@ export function WorkforceChat({
     setInput("");
     setBusy(true);
     try {
-      await ensureEmployeeForConversation(t);
+      const chatEmployeeId = await ensureEmployeeForConversation(t);
       await handleResult(t);
+      if (agentId && chatEmployeeId !== agentId) {
+        router.replace(`/agents/${chatEmployeeId}`);
+      }
       const uid = loadOperatorState().user?.id || "";
       recordChatUsage(uid, 2);
     } finally {
@@ -896,7 +898,7 @@ export function WorkforceChat({
       <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
         <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            {employeeName || (conversationAgentId ? "Employee conversation" : "New employee chat")}
+            {employeeName && conversationAgentId === agentId ? employeeName : (conversationAgentId ? "Employee conversation" : "New employee chat")}
           </h2>
           <p className="mt-0.5 text-[11px] text-zinc-500">
             Each new chat creates its own AI employee and saves this conversation
@@ -951,7 +953,6 @@ export function WorkforceChat({
           </div>
         ))}
         {busy && <p className="text-xs text-zinc-500">Working…</p>}
-        <div ref={bottomRef} />
       </div>
       <div className="flex gap-2 border-t border-zinc-100 p-3 dark:border-zinc-800">
         <input
