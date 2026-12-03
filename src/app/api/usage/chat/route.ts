@@ -4,6 +4,7 @@ import {
   incrementChatMessages,
 } from "@/lib/billing";
 import { LIMIT_MESSAGES } from "@/lib/plans";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,9 +12,16 @@ export const dynamic = "force-dynamic";
 /** POST — record chat messages for a user (default +2 = user + assistant). */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthUser(req);
+    if ("error" in auth) return auth.error;
     const body = await req.json().catch(() => ({}));
-    const userId = String(body.userId || "").trim();
-    const by = typeof body.by === "number" ? body.by : 2;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ ok: false, error: "A valid usage request is required." }, { status: 400 });
+    }
+    const mismatch = assertUserIdMatch(auth.userId, body.userId);
+    if (mismatch) return mismatch;
+    const userId = auth.userId;
+    const by = typeof body.by === "number" && Number.isInteger(body.by) && body.by >= 1 && body.by <= 2 ? body.by : 2;
     if (!userId) {
       return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
     }
@@ -50,7 +58,11 @@ export async function POST(req: NextRequest) {
 /** GET — usage snapshot for a user. */
 export async function GET(req: NextRequest) {
   try {
-    const userId = String(req.nextUrl.searchParams.get("userId") || "").trim();
+    const auth = await requireAuthUser(req);
+    if ("error" in auth) return auth.error;
+    const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+    if (mismatch) return mismatch;
+    const userId = auth.userId;
     if (!userId) {
       return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
     }

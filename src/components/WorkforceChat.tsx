@@ -131,7 +131,7 @@ function recordChatUsage(userId: string, by = 2) {
   if (!userId) return;
   void fetch("/api/usage/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ userId, by }),
   }).catch(() => {});
 }
