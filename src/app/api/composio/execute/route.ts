@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listUserAccounts } from "@/lib/composio/accounts";
+import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import {
   composioConfigured,
   composioUserId,
@@ -97,8 +97,10 @@ export async function POST(req: NextRequest) {
 
     const accounts = await listUserAccounts(userId);
     const active = accounts.filter((a) =>
-      /ACTIVE|CONNECTED|SUCCESS/i.test(String(a.status || ""))
+      isFullyConnected(a.status, a.isDisabled)
     );
+    const normalizeToolkit = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (!active.length) {
       return NextResponse.json(
         {
@@ -110,39 +112,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const hint = toolkitHint || toolkitHintFromSlug(toolSlug);
+    const normalizedHint = normalizeToolkit(hint);
+
     if (connectedAccountId) {
       const owned = active.find((a) => a.id === connectedAccountId);
       if (!owned) {
         return NextResponse.json(
-          {
-            ok: false,
-            error: "That connection is not available on your account.",
-          },
+          { ok: false, error: "That connection is not available on your account." },
           { status: 403 }
         );
       }
-    } else {
-      // Pick the right connected account for this tool (any of 2000+ apps)
-      const hint = toolkitHint || toolkitHintFromSlug(toolSlug);
-      if (hint) {
-        const match = active.find((a) => {
-          const at = String(a.toolkit || "").toLowerCase();
-          return at === hint || at.includes(hint) || hint.includes(at);
-        });
-        if (match) {
-          connectedAccountId = match.id;
-        } else {
-          return NextResponse.json(
-            {
-              ok: false,
-              error: `Connect ${hint} under Connections before this action can run.`,
-            },
-            { status: 403 }
-          );
-        }
-      } else if (active.length === 1) {
-        connectedAccountId = active[0].id;
+      if (normalizedHint && normalizeToolkit(owned.toolkit) !== normalizedHint) {
+        return NextResponse.json(
+          { ok: false, error: "The selected connection does not match this action's app." },
+          { status: 400 }
+        );
       }
+    } else if (normalizedHint) {
+      const matches = active.filter(
+        (a) => normalizeToolkit(a.toolkit) === normalizedHint
+      );
+      if (matches.length > 1) {
+        return NextResponse.json(
+          { ok: false, error: `Multiple ${hint} accounts are connected. Specify the connection you want to use.` },
+          { status: 409 }
+        );
+      }
+      if (matches.length === 1) {
+        connectedAccountId = matches[0].id;
+      } else {
+        return NextResponse.json(
+          { ok: false, error: `Connect ${hint} under Connections before this action can run.` },
+          { status: 403 }
+        );
+      }
+    } else if (active.length === 1) {
+      connectedAccountId = active[0].id;
+    } else {
+      return NextResponse.json(
+        { ok: false, error: "Specify which connected account this action should use." },
+        { status: 409 }
+      );
     }
 
     const result = await executeComposioTool({
