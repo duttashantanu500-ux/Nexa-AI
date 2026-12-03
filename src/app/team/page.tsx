@@ -172,7 +172,7 @@ export default function TeamPage() {
     try {
       const res = await fetch("/api/nexa/teams/tasks", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           userId: uid,
           teamId,
