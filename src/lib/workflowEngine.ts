@@ -413,19 +413,24 @@ async function executeViaComposioBridge(
     const { executeComposioTool } = await import("./composio/client");
     const { listUserAccounts, isFullyConnected } = await import("./composio/accounts");
     const accounts = await listUserAccounts(userId);
-    const tk = bridged.toolkit.toLowerCase();
-    const match = accounts.find((a) => {
-      if (!isFullyConnected(a.status, a.isDisabled)) return false;
-      const at = a.toolkit.toLowerCase();
-      return at === tk || at.includes(tk) || tk.includes(at);
-    });
-    if (!match) {
+    const normalizeToolkit = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const tk = normalizeToolkit(bridged.toolkit);
+    const matches = accounts.filter(
+      (account) =>
+        isFullyConnected(account.status, account.isDisabled) &&
+        normalizeToolkit(account.toolkit) === tk
+    );
+    if (matches.length !== 1) {
       return {
         ok: false,
-        message: `Connect ${bridged.toolkit} under Connections before this step can run.`,
-        error: { category: "not_configured" },
+        message: matches.length
+          ? `Multiple ${bridged.toolkit} accounts are connected. Select the intended account before running this workflow step.`
+          : `Connect ${bridged.toolkit} under Connections before this step can run.`,
+        error: { category: matches.length ? "validation" : "not_configured" },
       };
     }
+    const match = matches[0];
     const result = await executeComposioTool({
       toolSlug: bridged.toolSlug,
       userId,
