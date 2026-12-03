@@ -24,11 +24,16 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
   const secret = process.env.CRON_SECRET;
-  if (secret && auth !== `Bearer ${secret}`) {
-    const isVercelCron = req.headers.get("x-vercel-cron");
-    if (!isVercelCron) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  // Fail closed: the presence of x-vercel-cron is not an authentication
+  // mechanism because arbitrary HTTP clients can send that header.
+  if (!secret) {
+    return NextResponse.json(
+      { ok: false, error: "Scheduled execution is not configured." },
+      { status: 503 }
+    );
+  }
+  if (auth !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   if (!hasServerAgents()) {
