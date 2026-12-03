@@ -113,9 +113,17 @@ function DetailInner() {
       return;
     }
     try {
+      const accessToken = await resolveAccessToken();
+      if (!accessToken) {
+        router.replace("/login");
+        return;
+      }
       const res = await fetch(
         `/api/connections/status?userId=${encodeURIComponent(uid)}`,
-        { cache: "no-store" }
+        {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }
       );
       const data = await res.json().catch(() => ({}));
       const row = (data?.statuses || {})[id] || {};
