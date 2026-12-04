@@ -192,7 +192,7 @@ export function classifyWorkforceMessage(
         : "";
     return {
       intent: "chat",
-      message: `Hi${name}.${apps}${team} Ask me to check an app, list your team, hire someone, or open the Work Board.`,
+      message: `Hi${name}.${apps}${team} Ask me to check an app, list your team, hire someone, or open the recent work.`,
     };
   }
 
@@ -207,7 +207,7 @@ export function classifyWorkforceMessage(
         : " No AI employees yet.";
     return {
       intent: "capabilities",
-      message: `${apps}${team}\n\nI can:\n• Hire and open AI employees\n• Check connected apps (inbox, Slack, Notion, GitHub, …)\n• Show Work Board status\n• Only real actions — never fake results`,
+      message: `${apps}${team}\n\nI can:\n• Hire and open AI employees\n• Check connected apps (inbox, Slack, Notion, GitHub, …)\n• Show recent work status\n• Only real actions — never fake results`,
     };
   }
 
@@ -277,8 +277,8 @@ export function classifyWorkforceMessage(
     const recent = ctx.recentRunCount || 0;
     let line =
       recent > 0
-        ? `${recent} recent run${recent === 1 ? "" : "s"} on the Work Board.`
-        : "No recent work runs yet. Open an employee and start work — results land on the Work Board.";
+        ? `${recent} recent run${recent === 1 ? "" : "s"} on the recent work.`
+        : "No recent work runs yet. Open an employee and start work — results land on the recent work.";
     if (failed > 0) line += ` ${failed} need attention.`;
     return {
       intent: "work_status",
@@ -388,7 +388,7 @@ export function classifyWorkforceMessage(
       return {
         intent: "chat",
         message:
-          "Quick path: (1) Open Connections and link an app. (2) Hire an AI employee. (3) Open them and Start work. Results show on the Work Board.",
+          "Quick path: (1) Open Connections and link an app. (2) Hire an AI employee. (3) Open them and Start work. Results show on the recent work.",
         useModel: true,
       };
     }
@@ -410,7 +410,7 @@ export function classifyWorkforceMessage(
     return {
       intent: "work_status",
       message:
-        "Open an employee and press Start work. When a run finishes (or needs approval), it appears on the Work Board.",
+        "Open an employee and press Start work. When a run finishes (or needs approval), it appears on the recent work.",
       navigateTo: "/activity",
     };
   }
@@ -436,7 +436,7 @@ export function classifyWorkforceMessage(
   const tips: string[] = [];
   if (labels[0]) tips.push(`“check ${labels[0]}”`);
   if (ctx.agentNames[0]) tips.push(`“open ${ctx.agentNames[0]}”`);
-  tips.push("“list my team”", "“what’s connected”", "“work board”");
+  tips.push("“list my team”", "“what’s connected”", "“recent work”");
 
   return {
     intent: "chat",
