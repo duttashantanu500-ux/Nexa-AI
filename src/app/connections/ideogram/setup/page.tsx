@@ -37,8 +37,10 @@ export default function IdeogramSetupPage() {
     setUserId(uid);
     void (async () => {
       try {
+        const headers = await authHeaders();
         const res = await fetch(
-          `/api/connections/ideogram/status?userId=${encodeURIComponent(uid)}`
+          `/api/connections/ideogram/status?userId=${encodeURIComponent(uid)}`,
+          { headers, cache: "no-store" }
         );
         const data = await res.json();
         if (data.status === "connected") setAlreadyConnected(true);
