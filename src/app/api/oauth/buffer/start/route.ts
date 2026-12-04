@@ -69,7 +69,7 @@ export async function GET(req: NextRequest) {
     url.searchParams.set("code_challenge", challenge);
     url.searchParams.set("code_challenge_method", "S256");
 
-    return NextResponse.redirect(url.toString());
+    return NextResponse.json({ ok: true, url: url.toString() });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Could not start Buffer login.";
     return NextResponse.json(
