@@ -6,6 +6,8 @@
 
 export const NOTION_PARENT_KEY = "nexa_notion_default_parent";
 
+import { authHeaders } from "@/lib/authHeaders";
+
 export function getNotionParent(): string {
   try {
     return (localStorage.getItem(NOTION_PARENT_KEY) || "").trim();
@@ -81,9 +83,10 @@ export async function resolveNotionParentForHire(userId?: string): Promise<{
 
   if (!userId) return { parentId: "" };
   try {
+    const headers = await authHeaders();
     const res = await fetch(
       `/api/connections/live-options?userId=${encodeURIComponent(userId)}`,
-      { cache: "no-store" }
+      { cache: "no-store", headers }
     );
     const data = await res.json().catch(() => ({}));
     const pages = data?.options?.notionPages;
