@@ -135,6 +135,39 @@ function fakeAgentRunDb(initialRuns) {
   };
 }
 
+
+function fakeJobQueueDb(initialJobs) {
+  const jobs = initialJobs.map(job => ({ ...job }));
+  return {
+    state: { jobs },
+    from(table) {
+      let operation = "select";
+      let payload = null;
+      const filters = [];
+      let maxRows = Infinity;
+      const execute = () => {
+        const rows = table === "job_queue" ? jobs : [];
+        const selected = rows.filter(row => filters.every(({ key, value, mode }) => {
+          if (mode === "lt") return String(row[key] || "") < String(value);
+          return row[key] === value;
+        })).slice(0, maxRows);
+        if (operation === "update") selected.forEach(row => Object.assign(row, payload));
+        return { data: selected, error: null };
+      };
+      const query = {
+        select() { return query; },
+        update(value) { operation = "update"; payload = value; return query; },
+        eq(key, value) { filters.push({ key, value }); return query; },
+        lt(key, value) { filters.push({ key, value, mode: "lt" }); return query; },
+        limit(value) { maxRows = value; return query; },
+        async maybeSingle() { return { data: execute().data[0] || null, error: null }; },
+        then(resolve, reject) { return Promise.resolve(execute()).then(resolve, reject); },
+      };
+      return query;
+    },
+  };
+}
+
 async function loadTaskStore(step) {
   const db = fakeAdminDb(step);
   const source = await readFile(new URL("../src/lib/nexa/taskStore.ts", import.meta.url), "utf8");
@@ -261,4 +294,22 @@ test("interrupted scheduled runs are marked failed and never replayed", async ()
   assert.ok(db.state.runs[0].ended_at);
   assert.match(db.state.runs[0].summary, /check the connected app/i);
   assert.equal(await mod.recoverInterruptedAgentRuns(5), 0);
+});
+
+
+test("stale background research jobs retry safely and stop at the attempt limit", async () => {
+  const old = new Date(Date.now() - 10 * 60_000).toISOString();
+  const db = fakeJobQueueDb([
+    { id: "job-retry", status: "running", attempts: 1, max_attempts: 3, locked_at: old },
+    { id: "job-stop", status: "running", attempts: 3, max_attempts: 3, locked_at: old },
+  ]);
+  const source = await readFile(new URL("../src/lib/serverMissions.ts", import.meta.url), "utf8");
+  const mod = compileModule(source, id => {
+    if (id === "@supabase/supabase-js") return { createClient: () => db };
+    throw new Error("Unexpected import: " + id);
+  });
+  assert.equal(JSON.stringify(await mod.recoverStaleJobs(5)), JSON.stringify({ retried: 1, stopped: 1 }));
+  assert.equal(db.state.jobs[0].status, "retry");
+  assert.equal(db.state.jobs[1].status, "failed");
+  assert.equal(await mod.recoverStaleJobs(5).then(JSON.stringify), JSON.stringify({ retried: 0, stopped: 0 }));
 });
