@@ -25,7 +25,7 @@ const fredoka = Fredoka({
 });
 
 const SEO_DESCRIPTION =
-  "Nexa is the AI employee and AI team platform. Hire AI agents, connect Notion, Slack, HubSpot, and Buffer, then run real work with approvals, schedules, and a Work Board.";
+  "Nexa helps you build an AI team, connect your apps, and manage real work with clear approvals and schedules.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -162,7 +162,7 @@ const jsonLd = {
         "AI team management",
         "AI agent builder",
         "Notion, Slack, HubSpot, Buffer connections",
-        "Work Board and approvals",
+        "Recent work and approvals",
         "Scheduling and work history",
       ],
     },
