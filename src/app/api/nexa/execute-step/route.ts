@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Action arguments are too large." }, { status: 413 });
     }
     const taskId = typeof body.taskId === "string" && body.taskId.trim() ? body.taskId.trim() : null;
-    const stepIndex = body.stepIndex === undefined ? undefined : body.stepIndex;
+    const stepIndex = body.stepIndex === undefined ? undefined : typeof body.stepIndex === "number" ? body.stepIndex : Number.NaN;
     if ((taskId !== null && taskId.length > 200) || (toolkit && toolkit.length > 100) || toolSlug.length > 200 ||
         (stepIndex !== undefined && (!Number.isInteger(stepIndex) || (stepIndex as number) < 0)) ||
         (taskId !== null && stepIndex === undefined) || (taskId === null && stepIndex !== undefined)) {
