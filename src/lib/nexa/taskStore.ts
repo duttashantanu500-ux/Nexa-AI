@@ -353,3 +353,53 @@ export async function updateUserTaskStatus(params: {
     return !error && Boolean(data?.id);
   } catch { return false; }
 }
+
+/**
+ * Repair steps left in-flight after a worker crash.
+ * Read-only calls can be retried. A write may already have reached its provider,
+ * so it is stopped for human review and is never replayed automatically.
+ */
+export async function recoverInterruptedTaskSteps(staleMinutes = 5): Promise<{ retriedReads: number; stoppedWrites: number }> {
+  const sb = adminDb();
+  if (!sb) return { retriedReads: 0, stoppedWrites: 0 };
+  const cutoff = new Date(Date.now() - Math.max(1, staleMinutes) * 60_000).toISOString();
+  const { data: stale, error } = await sb.from("nexa_task_steps")
+    .select("task_id,user_id,step_index,read_only")
+    .eq("status", "running")
+    .lt("started_at", cutoff)
+    .limit(100);
+  if (error || !stale?.length) return { retriedReads: 0, stoppedWrites: 0 };
+
+  let retriedReads = 0;
+  let stoppedWrites = 0;
+  for (const step of stale) {
+    const readOnly = step.read_only === true;
+    const patch = readOnly
+      ? { status: "pending", started_at: null, error: null }
+      : {
+          status: "failed",
+          finished_at: new Date().toISOString(),
+          error: "This action stopped before confirmation. Check the connected app before trying again.",
+        };
+    const { data: claimed, error: updateError } = await sb.from("nexa_task_steps")
+      .update(patch)
+      .eq("task_id", step.task_id)
+      .eq("user_id", step.user_id)
+      .eq("step_index", step.step_index)
+      .eq("status", "running")
+      .select("task_id")
+      .maybeSingle();
+    if (updateError || !claimed) continue;
+    if (readOnly) {
+      retriedReads++;
+    } else {
+      stoppedWrites++;
+      await sb.from("nexa_tasks").update({
+        status: "partial",
+        error: "An action was interrupted. Review its result in the connected app before continuing.",
+        updated_at: new Date().toISOString(),
+      }).eq("id", step.task_id).eq("user_id", step.user_id).in("status", ["pending", "running"]);
+    }
+  }
+  return { retriedReads, stoppedWrites };
+}
