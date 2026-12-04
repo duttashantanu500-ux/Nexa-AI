@@ -27,19 +27,13 @@ export const maxDuration = 60;
  * Writes require a separate confirmation and an exact persisted plan-step match.
  */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   if (!composioConfigured()) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: "App connections aren’t available right now.",
-      },
-      { status: 503 }
-    );
+    return NextResponse.json({ ok: false, error: "App connections aren’t available right now." }, { status: 503 });
   }
 
   try {
-    const auth = await requireAuthUser(req);
-    if ("error" in auth) return auth.error;
     const parsed = await req.json().catch(() => null);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return NextResponse.json({ ok: false, error: "A valid execution request is required." }, { status: 400 });
