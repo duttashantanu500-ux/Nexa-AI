@@ -209,11 +209,10 @@ export function McpConnectionPanel({
       {!connected && (
         <section className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            Add your own connection
+            Add another app
           </h2>
           <p className="text-xs text-zinc-500">
-            Add a name and secure address. Nexa will find
-            that it responds and list the tools it offers.
+            Add a name and secure address. Nexa will check the address and show the actions it offers.
           </p>
           <label className="block space-y-1">
             <span className="text-xs text-zinc-500">Name</span>
@@ -225,7 +224,7 @@ export function McpConnectionPanel({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs text-zinc-500">Service address</span>
+            <span className="text-xs text-zinc-500">Website address</span>
             <input
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
@@ -275,7 +274,7 @@ export function McpConnectionPanel({
                 onClick={() => void test()}
                 className="rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700"
               >
-                {busy ? "Working…" : "Test connection"}
+                {busy ? "Working…" : "Check connection"}
               </button>
               <button
                 type="button"
@@ -283,7 +282,7 @@ export function McpConnectionPanel({
                 onClick={() => void test()}
                 className="rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700"
               >
-                Refresh tools
+                Refresh actions
               </button>
               <button
                 type="button"
@@ -297,10 +296,9 @@ export function McpConnectionPanel({
           </section>
 
           <section className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-            <h2 className="text-sm font-semibold">Tools</h2>
+            <h2 className="text-sm font-semibold">Actions</h2>
             <p className="text-xs text-zinc-500">
-              Choose which tools your AI employees may use. New tools stay off until you
-              allow them.
+              Choose which actions employees can use. New actions stay off until you allow them.
             </p>
             {discovered.length === 0 ? (
               <p className="text-sm text-zinc-500">
@@ -310,7 +308,7 @@ export function McpConnectionPanel({
               <ul className="max-h-80 space-y-2 overflow-y-auto">
                 {discovered.map((t) => (
                   <li
-                    key={t.name}
+                    key={t.name.replace(/[_\.\-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}
                     className="flex items-start gap-3 rounded-lg border border-zinc-100 px-3 py-2 dark:border-zinc-800"
                   >
                     <input
@@ -337,7 +335,7 @@ export function McpConnectionPanel({
                       </div>
                       {t.description && (
                         <p className="mt-0.5 text-xs text-zinc-500">
-                          {t.description}
+                          {/\b(?:api|server|schema|database|json|http|oauth|mcp|endpoint|token)\b/i.test(t.description) ? "Available action" : t.description}
                         </p>
                       )}
                     </div>
