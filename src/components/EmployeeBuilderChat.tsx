@@ -190,11 +190,11 @@ export function EmployeeBuilderChat({
       }),
     });
     const data = await res.json();
-    const content =
-      plainEmployeeReply(data.message) ||
-      (data.declined
+    const content = data.message
+      ? plainEmployeeReply(data.message)
+      : data.declined
         ? "I can help update this employee."
-        : "Could not update this employee.");
+        : "Could not update this employee.";
     setLines((prev) => [
       ...prev,
       { role: "assistant", content, thinking: data.thinking },
