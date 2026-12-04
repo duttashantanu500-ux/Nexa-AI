@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       teams: [],
-      note: "Storage unavailable",
+      note: "Teams are temporarily unavailable",
     });
   }
 
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
   const sb = adminDb();
   if (!sb) {
     return NextResponse.json(
-      { ok: false, error: "Storage unavailable." },
+      { ok: false, error: "Teams are temporarily unavailable." },
       { status: 503 }
     );
   }
