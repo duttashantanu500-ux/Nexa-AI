@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!up.ok) {
-      return NextResponse.json({ ok: false, error: up.error }, { status: 500 });
+      return NextResponse.json({ ok: false, error: "Could not save this task. Please try again." }, { status: 500 });
     }
 
     if (runNow) {
