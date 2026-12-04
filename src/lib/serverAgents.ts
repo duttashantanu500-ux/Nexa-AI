@@ -397,9 +397,51 @@ export async function finishAgentRun(
     .update({
       status,
       summary: summary || null,
-      finished_at: new Date().toISOString(),
+      ended_at: new Date().toISOString(),
     })
     .eq("id", runId);
+}
+
+
+/**
+ * Mark schedule runs abandoned by a crashed worker as failed.
+ * Never replay them: a provider may have completed the write before the crash.
+ */
+export async function recoverInterruptedAgentRuns(staleMinutes = 5): Promise<number> {
+  const sb = adminClient();
+  if (!sb) return 0;
+  const cutoff = new Date(Date.now() - Math.max(1, staleMinutes) * 60_000).toISOString();
+  const { data: stale, error } = await sb
+    .from("nexa_runs")
+    .select("id, trigger_source")
+    .eq("status", "running")
+    .lt("started_at", cutoff)
+    .limit(100);
+  if (error || !stale?.length) return 0;
+
+  let recovered = 0;
+  const endedAt = new Date().toISOString();
+  for (const run of stale) {
+    const { data: claimed, error: updateError } = await sb
+      .from("nexa_runs")
+      .update({
+        status: "failed",
+        summary: "This run was interrupted. Check the connected app before starting it again.",
+        ended_at: endedAt,
+      })
+      .eq("id", run.id)
+      .eq("status", "running")
+      .select("id")
+      .maybeSingle();
+    if (updateError || !claimed) continue;
+    recovered++;
+    const source = String(run.trigger_source || "");
+    if (source.startsWith("schedule:")) {
+      const scheduleId = source.slice("schedule:".length).trim();
+      if (scheduleId) await recordScheduleFailure(scheduleId, "failed");
+    }
+  }
+  return recovered;
 }
 
 export async function listRunsForAgent(
