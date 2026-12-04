@@ -500,14 +500,13 @@ export default function AgentDetailPage() {
             Where to create Notion pages
           </h2>
           <p className="mb-2 text-xs text-zinc-500">
-            Required when this employee creates Notion pages. Paste a page ID or
-            URL, or pick a page in the chat.
+            Choose where new Notion pages should be created. Paste a page link or pick one in chat.
           </p>
           <div className="flex gap-2">
             <input
               value={notionParentInput}
               onChange={(e) => setNotionParentInput(e.target.value)}
-              placeholder="Page ID or Notion URL"
+              placeholder="Notion page link"
               className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
             />
             <button
