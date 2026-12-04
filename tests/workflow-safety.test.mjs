@@ -10,6 +10,7 @@ function compileModule(source, requireImpl = () => { throw new Error("Unexpected
   const context = {
     module: mod, exports: mod.exports, require: requireImpl,
     Date, JSON, Object, Array, Number, String, Boolean, Promise, Set,
+    process: { env: { NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "service-role" } },
   };
   vm.runInNewContext(js, context);
   return mod.exports;
@@ -94,6 +95,39 @@ function fakeRecoveryDb(initialSteps) {
           const result = execute();
           return { data: result.data[0] || null, error: null };
         },
+        then(resolve, reject) { return Promise.resolve(execute()).then(resolve, reject); },
+      };
+      return query;
+    },
+  };
+}
+
+
+function fakeAgentRunDb(initialRuns) {
+  const runs = initialRuns.map(run => ({ ...run }));
+  return {
+    state: { runs },
+    from(table) {
+      let operation = "select";
+      let payload = null;
+      const filters = [];
+      let maxRows = Infinity;
+      const execute = () => {
+        const rows = table === "nexa_runs" ? runs : [];
+        const selected = rows.filter(row => filters.every(({ key, value, mode }) => {
+          if (mode === "lt") return String(row[key] || "") < String(value);
+          return row[key] === value;
+        })).slice(0, maxRows);
+        if (operation === "update") selected.forEach(row => Object.assign(row, payload));
+        return { data: selected, error: null };
+      };
+      const query = {
+        select() { return query; },
+        update(value) { operation = "update"; payload = value; return query; },
+        eq(key, value) { filters.push({ key, value }); return query; },
+        lt(key, value) { filters.push({ key, value, mode: "lt" }); return query; },
+        limit(value) { maxRows = value; return query; },
+        async maybeSingle() { return { data: execute().data[0] || null, error: null }; },
         then(resolve, reject) { return Promise.resolve(execute()).then(resolve, reject); },
       };
       return query;
@@ -205,4 +239,24 @@ test("interrupted write actions stop for review and are never replayed", async (
   assert.equal(db.state.steps[0].status, "failed");
   assert.match(db.state.steps[0].error, /check the connected app/i);
   assert.equal(db.state.task.status, "partial");
+});
+
+
+test("interrupted scheduled runs are marked failed and never replayed", async () => {
+  const db = fakeAgentRunDb([{
+    id: "run-1",
+    trigger_source: "manual",
+    status: "running",
+    started_at: new Date(Date.now() - 10 * 60_000).toISOString(),
+  }]);
+  const source = await readFile(new URL("../src/lib/serverAgents.ts", import.meta.url), "utf8");
+  const mod = compileModule(source, id => {
+    if (id === "@supabase/supabase-js") return { createClient: () => db };
+    throw new Error("Unexpected import: " + id);
+  });
+  assert.equal(await mod.recoverInterruptedAgentRuns(5), 1);
+  assert.equal(db.state.runs[0].status, "failed");
+  assert.ok(db.state.runs[0].ended_at);
+  assert.match(db.state.runs[0].summary, /check the connected app/i);
+  assert.equal(await mod.recoverInterruptedAgentRuns(5), 0);
 });
