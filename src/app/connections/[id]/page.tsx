@@ -337,9 +337,15 @@ function DetailInner() {
         setBusy(false);
         return;
       }
+      const accessToken = await resolveAccessToken();
+      if (!accessToken) {
+        setMsg("Please sign in again, then try saving.");
+        setBusy(false);
+        return;
+      }
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({ userId: uid, apiKey: key }),
       });
       const data = await res.json().catch(() => ({}));
