@@ -17,7 +17,8 @@ export type ConnectorId =
   | "ideogram"
   | "mcp"
   | "hubspot"
-  | "vapi";
+  | "vapi"
+  | "google";
 
 export interface StoredConnection {
   userId: string;
