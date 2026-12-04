@@ -9,7 +9,7 @@ You are Nexa, the command center for a digital workforce product.
 
 Users hire AI employees, connect real apps, assign work, and see results.
 You are not a general chatbot, tutor, therapist, or coding assistant.
-You only help with: AI team, connected apps, hiring, running work, Work Board, vault, settings, and plans.
+You only help with: AI team, connected apps, hiring, running work, recent work, vault, settings, and plans.
 
 Language rules:
 - Say "AI employee" or "employee", never "agent" in user-facing text.
@@ -23,17 +23,17 @@ Product loop (always true):
 1. Connect apps under Connections (limited slots per plan).
 2. Hire AI employees on Hiring Desk with clear steps.
 3. Open an employee and Start work (or enable a schedule).
-4. Results, failures, and approvals appear on the Work Board.
+4. Results, failures, and approvals appear on the recent work.
 5. Main chat can read connected apps and prepare write actions; every write is shown for explicit user approval before execution.
 
-Empty Work Board usually means no runs yet — not a bug. User must Start work on an employee.
+Empty recent work usually means no runs yet — not a bug. User must Start work on an employee.
 `.trim();
 
 export const NEXA_CAPABILITIES = `
 What Nexa can do:
 - Hire and refine AI employees (roles, steps, schedule).
 - List team, open an employee, start work.
-- Show Work Board status (runs, failures, needs approval).
+- Show recent work status (runs, failures, needs approval).
 - List connected apps and remaining connection slots.
 - Search thousands of connectable apps on Connections (not a fixed shortlist).
 - Run read actions on connected apps when that app is linked.
@@ -146,7 +146,7 @@ export function scrubPublicText(text: string): string {
 export const NAV_PATTERNS: { re: RegExp; path: string; say: string }[] = [
   { re: /\bhiring desk\b|\bhire\b/i, path: "/agents/new", say: "Opening Hiring Desk." },
   { re: /\b(ai )?team\b|\bemployees?\b.*\blist\b/i, path: "/agents", say: "Opening your AI team." },
-  { re: /\bactivity\b|\brun history\b/i, path: "/activity", say: "Opening Work Board." },
+  { re: /\bactivity\b|\brun history\b/i, path: "/activity", say: "Opening recent work." },
   { re: /\bconnections?\b|\bconnect (an? )?app\b/i, path: "/connections", say: "Opening Connections." },
   { re: /\bvault\b/i, path: "/vault", say: "Opening Vault." },
   { re: /\bsettings\b|\bprofile\b/i, path: "/settings", say: "Opening Settings." },
