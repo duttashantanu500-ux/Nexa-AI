@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Notion is not configured. Set NOTION_CLIENT_ID and NOTION_CLIENT_SECRET in Vercel.",
+            "Notion connection is temporarily unavailable. Please try again later.",
         },
         { status: 503 }
       );
