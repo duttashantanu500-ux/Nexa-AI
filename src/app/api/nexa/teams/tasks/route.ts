@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         tasks: [],
-        note: "Run schema_teams.sql to enable team tasks.",
+        note: "Team tasks are temporarily unavailable. Please try again later.",
       });
     }
     return NextResponse.json({ ok: true, tasks: data || [] });
@@ -117,15 +117,22 @@ export async function POST(req: NextRequest) {
         .select("employee_id")
         .eq("team_id", teamId)
         .eq("employee_id", employeeId)
+        .eq("user_id", userId)
         .maybeSingle();
       if (!member) {
         return NextResponse.json(
-          {
-            ok: false,
-            error: "That employee is not a member of this team.",
-          },
+          { ok: false, error: "That employee is not a member of this team." },
           { status: 400 }
         );
+      }
+      const { data: ownedEmployee } = await sb
+        .from("nexa_agents")
+        .select("id")
+        .eq("id", employeeId)
+        .eq("owner_user_id", userId)
+        .maybeSingle();
+      if (!ownedEmployee) {
+        return NextResponse.json({ ok: false, error: "That employee is unavailable." }, { status: 404 });
       }
     }
 
@@ -148,7 +155,7 @@ export async function POST(req: NextRequest) {
         {
           ok: false,
           error:
-            "Could not assign task. Run schema_teams.sql if tables are missing.",
+            "Could not assign task. Please try again.",
         },
         { status: 500 }
       );
