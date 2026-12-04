@@ -200,6 +200,11 @@ export default function OnboardingPage() {
       router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
       return;
     }
+    if (!r.checkoutUrl) {
+      setError("Could not open checkout. You can upgrade later from Plans.");
+      router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
+      return;
+    }
     window.location.href = r.checkoutUrl;
     router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
   };
