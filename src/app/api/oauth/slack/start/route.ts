@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const clientId = process.env.SLACK_CLIENT_ID?.trim();
     if (!clientId) {
       return NextResponse.json(
-        { error: "Slack is not set up on this site yet. Add SLACK_CLIENT_ID in Vercel env." },
+        { error: "Slack connection is temporarily unavailable. Please try again later." },
         { status: 503 }
       );
     }
@@ -62,10 +62,7 @@ export async function GET(req: NextRequest) {
     console.error("[oauth/slack/start]", e);
     return NextResponse.json(
       {
-        error:
-          e instanceof Error
-            ? e.message
-            : "Could not start Slack connection. Try again.",
+        error: "Could not start Slack connection. Please try again.",
       },
       { status: 500 }
     );
