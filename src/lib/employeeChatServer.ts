@@ -5,9 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -61,7 +59,7 @@ export async function saveEmployeeChat(params: {
   agentId?: string | null;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const sb = adminClient();
-  if (!sb) return { ok: false, error: "Server chat storage is not configured." };
+  if (!sb) return { ok: false, error: "Chat history is temporarily unavailable." };
   if (!params.userId || !params.scopeId) {
     return { ok: false, error: "Missing user or conversation." };
   }
@@ -85,7 +83,7 @@ export async function saveEmployeeChat(params: {
   });
   if (error) {
     console.error("saveEmployeeChat", error.message);
-    return { ok: false, error: error.message };
+    return { ok: false, error: "Could not save chat history." };
   }
   return { ok: true };
 }
