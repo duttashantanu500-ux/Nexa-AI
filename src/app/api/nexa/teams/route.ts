@@ -19,6 +19,13 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  if (members.length > 100) {
+    return NextResponse.json({ ok: false, error: "Choose up to 100 employees." }, { status: 400 });
+  }
+
+  const requestedEmployeeIds = Array.from(new Set(members
+    .map((m: any) => String(m?.employeeId || m?.employee_id || "").trim())
+    .filter(Boolean)));
   const sb = adminDb();
   if (!sb) {
     return NextResponse.json({
@@ -102,6 +109,18 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    if (requestedEmployeeIds.length) {
+      const { data: ownedEmployees, error: employeeError } = await sb
+        .from("nexa_agents")
+        .select("id")
+        .eq("owner_user_id", userId)
+        .in("id", requestedEmployeeIds);
+      const ownedIds = new Set((ownedEmployees || []).map((row: { id: string }) => String(row.id)));
+      if (employeeError || requestedEmployeeIds.some((id) => !ownedIds.has(id))) {
+        return NextResponse.json({ ok: false, error: "Refresh your employee list and try again." }, { status: 400 });
+      }
+    }
+
     const { data: team, error } = await sb
       .from("nexa_teams")
       .insert({
