@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         teams: [],
-        note: "Run schema_teams.sql in Supabase to enable teams.",
+        note: "Teams are temporarily unavailable. Please try again later.",
       });
     }
 
@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
         {
           ok: false,
           error:
-            "Could not create team. Run schema_teams.sql in Supabase if this is the first time.",
+            "Could not create team. Please try again.",
         },
         { status: 500 }
       );
