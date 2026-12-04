@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
         "User-Agent": "NexaBot/1.0",
         Accept: "text/html,application/xhtml+xml",
       },
-      redirect: "follow",
+      redirect: "error",
     });
     clearTimeout(timeout);
 
