@@ -150,7 +150,7 @@ export default function IdeogramSetupPage() {
             <li>Accept the access agreement if asked.</li>
             <li>
               Add a payment method if Ideogram asks. Image charges are billed by Ideogram separately
-              from your Ideogram subscription).
+              from your Ideogram subscription.
             </li>
             <li>
               Open the <strong>Keys</strong> tab and choose <strong>Create key</strong>.
@@ -180,24 +180,24 @@ export default function IdeogramSetupPage() {
           </h2>
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
             <li>
-              <strong>Never share</strong> your access key in chat, email, screenshots, or public repos.
+              <strong>Never share</strong> your access key in chat, email, screenshots, or public websites.
             </li>
             <li>
               Treat the key like a password. Anyone with it can use your Ideogram credits.
             </li>
             <li>
-              Nexa stores your key <strong>encrypted</strong> for your account only. It is not shown
+              Nexa stores your key securely for your account only. It is not shown
               again after you connect.
             </li>
             <li>
               You can disconnect anytime from Connections → Ideogram to remove the stored key.
             </li>
             <li>
-              If a key may have been exposed, revoke it in the Ideogram Ideogram settings and create a
+              If a key may have been exposed, revoke it in Ideogram settings and create a
               new one.
             </li>
             <li>
-              Image generation uses <strong>your</strong> Ideogram billing and rate limits.
+              Image generation uses <strong>your</strong> Ideogram billing and usage limits.
             </li>
           </ul>
         </section>
