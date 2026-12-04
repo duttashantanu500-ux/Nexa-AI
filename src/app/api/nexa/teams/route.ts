@@ -50,7 +50,8 @@ export async function GET(req: NextRequest) {
         const { data: members } = await sb
           .from("nexa_team_members")
           .select("employee_id, role_label, responsibilities")
-          .eq("team_id", t.id);
+          .eq("team_id", t.id)
+          .eq("user_id", userId);
         return { ...t, members: members || [] };
       })
     );
