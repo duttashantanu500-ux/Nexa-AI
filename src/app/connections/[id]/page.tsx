@@ -189,11 +189,18 @@ function DetailInner() {
       return;
     }
     try {
+      const accessToken = await resolveAccessToken();
+      if (!accessToken) {
+        setMsg("Please sign in again, then try connecting.");
+        setBusy(false);
+        return;
+      }
       const res = await fetch(`/api/oauth/${def.id}/start?userId=${encodeURIComponent(uid)}`, {
         cache: "no-store",
+        headers: { Authorization: `Bearer ${accessToken}` },
       });
       const data = await res.json().catch(() => ({}));
-      if (data.url) {
+      if (data.ok && data.url) {
         window.location.href = data.url;
         return;
       }
