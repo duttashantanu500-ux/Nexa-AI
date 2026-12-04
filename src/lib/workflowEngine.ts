@@ -11,7 +11,7 @@ import { takeToken } from "./rateLimit";
 import { redactStepResult } from "./redact";
 import { resolveBridgedTool } from "./composio/actionBridge";
 import { resolveToolArgs } from "./nexa/resolveArgs";
-import { isWriteActionSlug } from "./nexa/actionSafety";
+import { isWriteActionSlug, requiresApprovalForAction } from "./nexa/actionSafety";
 
 export interface WorkflowContext {
   list: string[];
@@ -188,7 +188,7 @@ export async function runWorkflow(params: {
     }
 
     if (
-      (step.requiresApproval || def?.requiresApproval || isWriteActionSlug(effectiveToolSlug)) &&
+      requiresApprovalForAction(effectiveToolSlug, Boolean(step.requiresApproval || def?.requiresApproval)) &&
       !simulate &&
       params.approvalGrantedForStepId !== step.id
     ) {
