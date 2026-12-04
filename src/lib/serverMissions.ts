@@ -110,7 +110,7 @@ export async function recoverStaleJobs(staleMinutes = 5): Promise<{ retried: num
   const cutoff = new Date(Date.now() - Math.max(1, staleMinutes) * 60_000).toISOString();
   const { data: stale, error } = await sb
     .from("job_queue")
-    .select("id, attempts, max_attempts")
+    .select("id, mission_id, user_id, attempts, max_attempts")
     .eq("status", "running")
     .lt("locked_at", cutoff)
     .limit(100);
@@ -140,8 +140,17 @@ export async function recoverStaleJobs(staleMinutes = 5): Promise<{ retried: num
       .select("id")
       .maybeSingle();
     if (updateError || !claimed) continue;
-    if (canRetry) retried++;
-    else stopped++;
+    if (canRetry) {
+      retried++;
+    } else {
+      stopped++;
+      await sb.from("missions").update({
+        status: "failed",
+        error: "This task stopped after repeated interruptions. Start it again.",
+        last_run_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", job.mission_id).eq("user_id", job.user_id);
+    }
   }
   return { retried, stopped };
 }
