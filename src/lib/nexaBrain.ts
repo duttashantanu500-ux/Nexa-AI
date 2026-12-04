@@ -92,7 +92,7 @@ When something fails or is empty:
 - No connections → open Connections; explain slot limit briefly.
 - App not connected → name the app and open Connections; tell them to search the full catalogue.
 - No employees → open Hiring Desk with a concrete role suggestion.
-- No runs on Work Board → tell user to open an employee and Start work.
+- No recent work → suggest opening an employee to assign a task.
 - Tool error → soft message, never dump stack traces or provider names.
 - Write action requested in chat → prepare a plan, collect missing details, show the exact action, and ask for approval before execution.
 `.trim();
@@ -129,31 +129,24 @@ export function buildNexaSystemPrompt(ctx: {
     team,
     apps,
     runs,
-    "Respond with short practical guidance. If an action requires a page, say you are opening it. If an app read is needed, say you are checking it — the runtime will execute tools separately. Offer one clear next step. Never claim Nexa only supports a small fixed list of apps.",
+    "Respond with short practical guidance. If an action requires a page, say you are opening it. If an app read is needed, say you are checking it — the runtime will execute tools separately. Offer one clear next step. Never claim Nexa only supports a small fixed list of apps. Use plain everyday language. Never mention internal technical terms, system names, databases, schemas, APIs, endpoints, servers, deployments, providers, models, tokens, or background jobs. If something is unavailable, say it is temporarily unavailable and give one useful next step.",
   ]
     .filter(Boolean)
     .join("\n\n");
 }
 
-/** Phrases Nexa should never show users. */
+/** Remove internal language from customer-facing chat replies. */
 export function scrubPublicText(text: string): string {
-  return String(text || "")
-    .replace(/\bComposio\b/gi, "")
-    .replace(/\bOAuth\b/gi, "sign-in")
-    .replace(/\bAPI[_\s-]?key\b/gi, "")
-    .replace(/\b(openai|anthropic|gemini|groq|ollama|openrouter|deepseek)\b/gi, "")
-    .replace(/\bAI agent\b/gi, "AI employee")
-    .replace(/\bagents\b/gi, "employees")
-    .replace(/\bagent\b/gi, "employee")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  const blocked = /\b(?:supabase|database|schema|sql|api|endpoint|backend|server|deployment|migration|provider|model|token|oauth|composio|cron|rls|json|http|rest|webhook|callback|payload|rpc|jwt|idempotency|typescript|react|next\.js|vercel|environment variables?|service role)\b/i;
+  const parts = String(text || "").split(/(?<=[.!?])\s+|\n+/);
+  return parts.filter((part) => part.trim() && !blocked.test(part)).join(" ").replace(/\s{2,}/g, " ").trim();
 }
 
 /** High-signal phrases for product navigation without LLM. */
 export const NAV_PATTERNS: { re: RegExp; path: string; say: string }[] = [
   { re: /\bhiring desk\b|\bhire\b/i, path: "/agents/new", say: "Opening Hiring Desk." },
   { re: /\b(ai )?team\b|\bemployees?\b.*\blist\b/i, path: "/agents", say: "Opening your AI team." },
-  { re: /\bwork board\b|\bactivity\b|\brun history\b/i, path: "/activity", say: "Opening Work Board." },
+  { re: /\bactivity\b|\brun history\b/i, path: "/activity", say: "Opening Work Board." },
   { re: /\bconnections?\b|\bconnect (an? )?app\b/i, path: "/connections", say: "Opening Connections." },
   { re: /\bvault\b/i, path: "/vault", say: "Opening Vault." },
   { re: /\bsettings\b|\bprofile\b/i, path: "/settings", say: "Opening Settings." },
