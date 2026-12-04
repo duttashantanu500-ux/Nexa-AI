@@ -29,3 +29,11 @@ export function isWriteActionSlug(value: unknown): boolean {
     (verb) => slug.startsWith(verb) && slug.length > verb.length
   );
 }
+
+/** All data-changing actions require explicit approval, even if a catalogue entry omits it. */
+export function requiresApprovalForAction(
+  toolSlug: unknown,
+  declaredRequiresApproval = false
+): boolean {
+  return Boolean(declaredRequiresApproval || isWriteActionSlug(toolSlug));
+}
