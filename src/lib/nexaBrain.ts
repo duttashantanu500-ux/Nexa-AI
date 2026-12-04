@@ -146,7 +146,7 @@ export function scrubPublicText(text: string): string {
 export const NAV_PATTERNS: { re: RegExp; path: string; say: string }[] = [
   { re: /\bhiring desk\b|\bhire\b/i, path: "/agents/new", say: "Opening Hiring Desk." },
   { re: /\b(ai )?team\b|\bemployees?\b.*\blist\b/i, path: "/agents", say: "Opening your AI team." },
-  { re: /\bactivity\b|\brun history\b/i, path: "/activity", say: "Opening recent work." },
+  { re: /\bactivity\b|\brun history\b/i, path: "/agents", say: "Opening your employees." },
   { re: /\bconnections?\b|\bconnect (an? )?app\b/i, path: "/connections", say: "Opening Connections." },
   { re: /\bvault\b/i, path: "/vault", say: "Opening Vault." },
   { re: /\bsettings\b|\bprofile\b/i, path: "/settings", say: "Opening Settings." },
