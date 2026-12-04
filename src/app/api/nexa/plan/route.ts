@@ -60,6 +60,9 @@ export async function POST(req: NextRequest) {
         source: "chat",
       });
       taskId = created.taskId;
+      if (!taskId) {
+        return NextResponse.json({ ok: false, error: "Could not save this task. Please try again." }, { status: 503 });
+      }
     }
 
     return NextResponse.json({
