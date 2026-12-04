@@ -62,5 +62,5 @@ export async function GET(req: NextRequest) {
   url.searchParams.set("prompt", "consent");
   url.searchParams.set("state", state);
 
-  return NextResponse.redirect(url.toString());
+  return NextResponse.json({ ok: true, url: url.toString() });
 }
