@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { composioConfigured, composioApiKey } from "@/lib/composio/client";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -151,6 +152,8 @@ async function loadViaRest(
 
 /** GET — full app catalogue for Connections. */
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   if (!composioConfigured()) {
     return NextResponse.json(
       {
