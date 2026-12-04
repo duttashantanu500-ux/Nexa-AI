@@ -441,7 +441,7 @@ export default function AgentDetailPage() {
             <p className="font-medium">Team task</p>
             <p className="mt-0.5">{teamTaskTitle}</p>
             <p className="mt-1 text-xs opacity-80">
-              Press Start work to run this employee's real steps. Results appear on the Work Board.
+              Press Start work to run this employee's real steps. Results appear on the Recent work.
             </p>
           </div>
         ) : null}
