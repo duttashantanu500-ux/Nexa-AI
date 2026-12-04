@@ -139,7 +139,7 @@ export function buildNexaSystemPrompt(ctx: {
 export function scrubPublicText(text: string): string {
   const blocked = /\b(?:supabase|database|schema|sql|api|endpoint|backend|server|deployment|migration|provider|model|token|oauth|composio|cron|rls|json|http|rest|webhook|callback|payload|rpc|jwt|idempotency|typescript|react|next\.js|vercel|environment variables?|service role)\b/i;
   const parts = String(text || "").split(/(?<=[.!?])\s+|\n+/);
-  return parts.filter((part) => part.trim() && !blocked.test(part)).join(" ").replace(/\s{2,}/g, " ").trim();
+  return parts.filter((part) => part.trim() && !blocked.test(part)).join(" ").replace(/\bAI agent\b/gi, "AI employee").replace(/\bagents\b/gi, "employees").replace(/\bagent\b/gi, "employee").replace(/\s{2,}/g, " ").trim();
 }
 
 /** High-signal phrases for product navigation without LLM. */
@@ -161,6 +161,6 @@ export function chatSuggestions(ctx: {
   const out: string[] = [];
   if (ctx.connectedLabels?.[0]) out.push(`Check ${ctx.connectedLabels[0]}`);
   if (ctx.agentNames?.[0]) out.push(`Open ${ctx.agentNames[0]}`);
-  out.push("What's connected", "List my team", "Hire a research employee", "Work board");
+  out.push("What's connected", "List my team", "Hire a research employee");
   return out.slice(0, 5);
 }
