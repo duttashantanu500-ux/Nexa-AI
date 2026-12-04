@@ -207,7 +207,7 @@ export default function TeamPage() {
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
         <PageHeader
           title="Teams"
-          subtitle="Group real AI employees, assign real tasks. Execution happens on the employee — never simulated."
+          subtitle="Group employees and assign tasks."
         />
 
         {note && (
