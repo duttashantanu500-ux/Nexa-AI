@@ -26,7 +26,7 @@ const PRO = [
   "Scheduling",
   "AI Employee Builder",
   "Work history",
-  "Advanced workflow options",
+  "More task options",
   "Priority execution",
 ];
 
