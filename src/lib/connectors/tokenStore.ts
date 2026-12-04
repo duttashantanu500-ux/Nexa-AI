@@ -142,7 +142,9 @@ function classifyStorageError(message: string, code?: string): StorageHealth {
 export async function checkStorageHealth(): Promise<StorageHealth> {
   const admin = supabaseAdmin();
   if (!admin) {
-    return { ok: true, mode: "memory" };
+    return process.env.NODE_ENV === "production"
+      ? { ok: false, reason: "no_supabase" }
+      : { ok: true, mode: "memory" };
   }
   try {
     const { error } = await admin.from("nexa_oauth_tokens").select("user_id").limit(1);
@@ -193,13 +195,15 @@ export async function saveConnection(
     );
     if (error) {
       console.error("[tokenStore] saveConnection failed", error.message);
-      memory.set(memKey(conn.userId, conn.connectorId), encrypted);
-      return { ok: false, error: error.message };
+      return { ok: false, error: "Could not save connection." };
     }
     memory.set(memKey(conn.userId, conn.connectorId), encrypted);
     return { ok: true };
   }
 
+  if (process.env.NODE_ENV === "production") {
+    return { ok: false, error: "Connection storage is temporarily unavailable." };
+  }
   memory.set(memKey(conn.userId, conn.connectorId), encrypted);
   return { ok: true };
 }
@@ -225,7 +229,7 @@ export async function loadConnection(
     }
   }
 
-  if (!encrypted) encrypted = memory.get(memKey(userId, connectorId));
+  if (!encrypted && process.env.NODE_ENV !== "production") encrypted = memory.get(memKey(userId, connectorId));
   if (!encrypted) return null;
 
   try {
@@ -311,8 +315,8 @@ export async function loadAllConnectionsForUser(
     }
   }
 
-  // Merge any in-memory-only entries (dev / fallback)
-  for (const [k, ciphertext] of memory.entries()) {
+  // Merge in-memory entries only during local development.
+  if (process.env.NODE_ENV !== "production") for (const [k, ciphertext] of memory.entries()) {
     if (!k.startsWith(`${userId}::`)) continue;
     const connectorId = k.slice(userId.length + 2);
     if (out.has(connectorId)) continue;
@@ -374,6 +378,8 @@ function stateSigningSecret(): string {
     process.env.HUBSPOT_CLIENT_SECRET ||
     process.env.SLACK_CLIENT_SECRET ||
     process.env.NOTION_CLIENT_SECRET ||
+    process.env.GITHUB_CLIENT_SECRET ||
+    process.env.GOOGLE_CLIENT_SECRET ||
     "nexa-dev-only-change-me"
   );
 }
@@ -405,7 +411,7 @@ export function verifyOAuthState(state: string | null): string | null {
     .slice(0, 16);
   if (sig !== expected) return null;
   const age = Date.now() - parseInt(ts, 36);
-  if (Number.isNaN(age) || age > 15 * 60 * 1000) return null;
+  if (Number.isNaN(age) || age < 0 || age > 15 * 60 * 1000) return null;
   try {
     return Buffer.from(uidB64, "base64url").toString("utf8");
   } catch {
