@@ -98,6 +98,10 @@ function NewAgentInner() {
           thinking: l.thinking,
         }))
       );
+      try {
+        const savedProposal = localStorage.getItem(`nexa_employee_builder_proposal:${scope}`);
+        if (savedProposal) setProposal(JSON.parse(savedProposal) as AgentProposal);
+      } catch { /* ignore old draft data */ }
       setShowDesk(false);
     }
     setChatReady(true);
@@ -135,6 +139,11 @@ function NewAgentInner() {
       thinking: l.thinking,
     }));
     saveBuilderChat(scopeRef.current, mapped);
+    try {
+      const key = `nexa_employee_builder_proposal:${scopeRef.current}`;
+      if (prop) localStorage.setItem(key, JSON.stringify(prop));
+      else localStorage.removeItem(key);
+    } catch { /* ignore local storage limits */ }
   };
 
   const sendMessage = async (text: string) => {
