@@ -188,7 +188,7 @@ export async function runWorkflow(params: {
     }
 
     if (
-      (step.requiresApproval || def?.requiresApproval) &&
+      (step.requiresApproval || def?.requiresApproval || isWriteActionSlug(effectiveToolSlug)) &&
       !simulate &&
       params.approvalGrantedForStepId !== step.id
     ) {
