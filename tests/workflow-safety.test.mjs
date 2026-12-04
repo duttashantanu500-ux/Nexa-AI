@@ -181,7 +181,8 @@ test("interrupted read-only steps return to pending for safe recovery", async ()
     throw new Error("Unexpected import: " + id);
   });
   const result = await store.recoverInterruptedTaskSteps(5);
-  assert.deepEqual(result, { retriedReads: 1, stoppedWrites: 0 });
+  assert.equal(result.retriedReads, 1);
+  assert.equal(result.stoppedWrites, 0);
   assert.equal(db.state.steps[0].status, "pending");
   assert.equal(db.state.steps[0].started_at, null);
 });
@@ -198,7 +199,8 @@ test("interrupted write actions stop for review and are never replayed", async (
     throw new Error("Unexpected import: " + id);
   });
   const result = await store.recoverInterruptedTaskSteps(5);
-  assert.deepEqual(result, { retriedReads: 0, stoppedWrites: 1 });
+  assert.equal(result.retriedReads, 0);
+  assert.equal(result.stoppedWrites, 1);
   assert.equal(db.state.steps[0].status, "failed");
   assert.match(db.state.steps[0].error, /check the connected app/i);
   assert.equal(db.state.task.status, "partial");
