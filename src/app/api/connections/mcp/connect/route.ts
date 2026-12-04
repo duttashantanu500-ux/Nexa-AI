@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
     }
 
     const discovered = await discoverMcpTools(safeUrl.url, authorization);
-    if (!discovered.ok) return NextResponse.json({ ok: false, message: discovered.error || "Could not connect." }, { status: 400 });
+    if (!discovered.ok) return NextResponse.json({ ok: false, message: "Could not connect. Check the address and access key, then try again." }, { status: 400 });
     const saved = await saveMcpConnection({ userId: auth.userId, endpoint: safeUrl.url, authHeader: authorization, workspaceName: label, discoveredTools: discovered.tools || [] });
     if (!saved.ok) return NextResponse.json({ ok: false, message: saved.message || "Could not save connection." }, { status: 503 });
     return NextResponse.json({ ok: true, message: "Connected.", tools: discovered.tools || [] });
