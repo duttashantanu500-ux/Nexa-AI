@@ -19,13 +19,6 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  if (members.length > 100) {
-    return NextResponse.json({ ok: false, error: "Choose up to 100 employees." }, { status: 400 });
-  }
-
-  const requestedEmployeeIds = Array.from(new Set(members
-    .map((m: any) => String(m?.employeeId || m?.employee_id || "").trim())
-    .filter(Boolean)));
   const sb = adminDb();
   if (!sb) {
     return NextResponse.json({
@@ -99,6 +92,13 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+  if (members.length > 100) {
+    return NextResponse.json({ ok: false, error: "Choose up to 100 employees." }, { status: 400 });
+  }
+
+  const requestedEmployeeIds = Array.from(new Set(members
+    .map((m: any) => String(m?.employeeId || m?.employee_id || "").trim())
+    .filter(Boolean)));
 
   const sb = adminDb();
   if (!sb) {
