@@ -559,7 +559,7 @@ export function WorkforceChat({
     return true;
   };
 
-  const requestPlan = async (text: string) => {
+  const requestPlan = async (text: string, employeeId?: string) => {
     const s = loadOperatorState();
     const userId = s.user?.id || "";
     const headers = await authHeaders({ "Content-Type": "application/json" });
@@ -570,7 +570,7 @@ export function WorkforceChat({
         message: text,
         userId,
         connectedSlugs: accounts.map((a) => a.toolkit),
-        agentId: conversationAgentId || undefined,
+        agentId: employeeId || conversationAgentId || undefined,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -761,7 +761,7 @@ export function WorkforceChat({
     ]);
   };
 
-  const handleResult = async (text: string) => {
+  const handleResult = async (text: string, employeeId?: string) => {
     const prior = lines;
     setLines((prev) => [...prev, { role: "user", content: text }]);
 
@@ -775,7 +775,7 @@ export function WorkforceChat({
     }
 
     if (looksMultiStep(text) || /\b(send|compose|email|post|publish|create|delete|update|invite|upload)\b/i.test(text)) {
-      await requestPlan(text);
+      await requestPlan(text, employeeId);
       return;
     }
 
@@ -890,8 +890,8 @@ export function WorkforceChat({
     setInput("");
     setBusy(true);
     try {
-      await ensureEmployeeForConversation(t);
-      await handleResult(t);
+      const employeeId = await ensureEmployeeForConversation(t);
+      await handleResult(t, employeeId);
       const uid = loadOperatorState().user?.id || "";
       recordChatUsage(uid, 2);
     } catch (error) {
