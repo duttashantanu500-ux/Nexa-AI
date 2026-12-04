@@ -77,7 +77,7 @@ export function McpConnectionPanel({
     if (!userId) return;
     const url = endpoint.trim();
     if (!url) {
-      setBanner("Enter the address of your server.");
+      setBanner("Enter the address of your tool service.");
       return;
     }
     setBusy(true);
@@ -115,7 +115,7 @@ export function McpConnectionPanel({
       await refresh();
     } catch {
       applyStatus("error");
-      setBanner("Could not reach this server. Please try again.");
+      setBanner("Couldn't connect. Check the address and try again.");
     }
     setBusy(false);
   };
@@ -161,11 +161,11 @@ export function McpConnectionPanel({
       const data = await res.json();
       setBanner(
         data.message ||
-          (data.ok ? "Connected successfully." : "Couldn't reach this server.")
+          (data.ok ? "Connected." : "Couldn't connect. Check the address and try again.")
       );
       await refresh();
     } catch {
-      setBanner("Couldn't reach this server.");
+      setBanner("Couldn't connect. Check the address and try again.");
     }
     setBusy(false);
   };
@@ -212,7 +212,7 @@ export function McpConnectionPanel({
             Add your own connection
           </h2>
           <p className="text-xs text-zinc-500">
-            Enter a name and the secure address of your server. Nexa will check
+            Add a name and secure address. Nexa will find
             that it responds and list the tools it offers.
           </p>
           <label className="block space-y-1">
@@ -225,7 +225,7 @@ export function McpConnectionPanel({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs text-zinc-500">Server address</span>
+            <span className="text-xs text-zinc-500">Service address</span>
             <input
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
@@ -242,7 +242,7 @@ export function McpConnectionPanel({
               type="password"
               value={authToken}
               onChange={(e) => setAuthToken(e.target.value)}
-              placeholder="Only if your server requires one"
+              placeholder="Access key, if needed"
               className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
               autoComplete="off"
             />
@@ -304,7 +304,7 @@ export function McpConnectionPanel({
             </p>
             {discovered.length === 0 ? (
               <p className="text-sm text-zinc-500">
-                No tools found on this server.
+                No actions found yet.
               </p>
             ) : (
               <ul className="max-h-80 space-y-2 overflow-y-auto">
