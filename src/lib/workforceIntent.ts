@@ -283,7 +283,7 @@ export function classifyWorkforceMessage(
     return {
       intent: "work_status",
       message: line,
-      navigateTo: "/activity",
+      navigateTo: "/agents",
     };
   }
 
@@ -411,7 +411,7 @@ export function classifyWorkforceMessage(
       intent: "work_status",
       message:
         "Open an employee and press Start work. When a run finishes (or needs approval), it appears on the recent work.",
-      navigateTo: "/activity",
+      navigateTo: "/agents",
     };
   }
 
