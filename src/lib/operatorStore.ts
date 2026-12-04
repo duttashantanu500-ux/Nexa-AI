@@ -240,7 +240,7 @@ export function duplicateAgent(id: string): Agent | null {
 export function deleteAgent(id: string) {
   const s = loadOperatorState();
   s.agents = s.agents.filter((a) => a.id !== id);
-  s.agentRuns = s.agentRuns.filter((r) => r.agentId !== id);
+  s.agentRuns = (s.agentRuns || []).filter((r) => r.agentId !== id);
   saveOperatorState(s);
 }
 
@@ -249,14 +249,14 @@ export function getAgent(id: string): Agent | null {
 }
 
 export function listAgentRuns(agentId: string): AgentRun[] {
-  return loadOperatorState()
-    .agentRuns.filter((r) => r.agentId === agentId)
+  return (loadOperatorState().agentRuns || [])
+    .filter((r) => r.agentId === agentId)
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
 }
 
 export function addAgentRun(run: AgentRun) {
   const s = loadOperatorState();
-  s.agentRuns = [run, ...s.agentRuns].slice(0, 200);
+  s.agentRuns = [run, ...(s.agentRuns || [])].slice(0, 200);
   const agent = s.agents.find((a) => a.id === run.agentId);
   if (agent) {
     agent.lastRunAt = run.startedAt;
@@ -269,10 +269,12 @@ export function addAgentRun(run: AgentRun) {
 
 export function updateAgentRun(id: string, patch: Partial<AgentRun>) {
   const s = loadOperatorState();
-  const idx = s.agentRuns.findIndex((r) => r.id === id);
+  const runs = s.agentRuns || [];
+  const idx = runs.findIndex((r) => r.id === id);
   if (idx < 0) return null;
-  s.agentRuns[idx] = { ...s.agentRuns[idx], ...patch };
-  const run = s.agentRuns[idx];
+  runs[idx] = { ...runs[idx], ...patch };
+  s.agentRuns = runs;
+  const run = runs[idx];
   const agent = s.agents.find((a) => a.id === run.agentId);
   if (agent) {
     agent.lastRunAt = run.startedAt;
