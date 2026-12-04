@@ -31,7 +31,7 @@ export function listDueAgents(now = Date.now()): DueAgent[] {
 export function advanceAgentSchedule(agentId: string) {
   const s = loadOperatorState();
   const agent = s.agents.find((a) => a.id === agentId);
-  if (!agent) return;
+  if (!agent?.schedule) return;
   const next = computeNextRun(agent.schedule);
   updateAgent(agentId, {
     schedule: {
@@ -47,7 +47,7 @@ export function advanceAgentSchedule(agentId: string) {
 export function markScheduleFailure(agentId: string) {
   const s = loadOperatorState();
   const agent = s.agents.find((a) => a.id === agentId);
-  if (!agent) return;
+  if (!agent?.schedule) return;
   updateAgent(agentId, {
     schedule: {
       ...agent.schedule,
