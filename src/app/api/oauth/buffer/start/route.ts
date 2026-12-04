@@ -71,7 +71,6 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ ok: true, url: url.toString() });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Could not start Buffer login.";
     return NextResponse.json(
       {
         error: "Could not start Buffer connection. Please try again.",
