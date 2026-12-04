@@ -192,7 +192,7 @@ export function classifyWorkforceMessage(
         : "";
     return {
       intent: "chat",
-      message: `Hi${name}.${apps}${team} Ask me to check an app, list your team, hire someone, or open the recent work.`,
+      message: `Hi${name}.${apps}${team} I can check apps, manage employees, or show recent work.`,
     };
   }
 
@@ -207,7 +207,7 @@ export function classifyWorkforceMessage(
         : " No AI employees yet.";
     return {
       intent: "capabilities",
-      message: `${apps}${team}\n\nI can:\n• Hire and open AI employees\n• Check connected apps (inbox, Slack, Notion, GitHub, …)\n• Show recent work status\n• Only real actions — never fake results`,
+      message: `${apps}${team}\n\nI can:\n• Create and manage employees\n• Check connected apps\n• Show recent work\n• Make changes after you approve them`,
     };
   }
 
@@ -215,7 +215,7 @@ export function classifyWorkforceMessage(
     if (!labels.length) {
       return {
         intent: "list_connected",
-        message: `Nothing connected (${used}/${limit} slots). Open Connections to link an app.`,
+        message: `No apps connected. Open Connections to link one.`,
         navigateTo: "/connections",
       };
     }
@@ -299,7 +299,7 @@ export function classifyWorkforceMessage(
     if (!ctx.agentNames.length) {
       return {
         intent: "list_team",
-        message: "No AI employees yet. Open Hiring Desk to hire one.",
+        message: "No employees yet. Create your first employee.",
         navigateTo: "/agents/new",
       };
     }
@@ -318,7 +318,7 @@ export function classifyWorkforceMessage(
   if (agentId && /\b(run|start|execute|do (the )?work)\b/i.test(t)) {
     return {
       intent: "run_employee",
-      message: "Opening that employee so you can start work.",
+      message: "Opening employee.",
       navigateTo: `/agents/${agentId}`,
       agentId,
     };
@@ -341,7 +341,7 @@ export function classifyWorkforceMessage(
     if (onlyId) {
       return {
         intent: "run_employee",
-        message: "Opening your employee to start work.",
+        message: "Opening employee.",
         navigateTo: `/agents/${onlyId}`,
         agentId: onlyId,
       };
@@ -378,7 +378,7 @@ export function classifyWorkforceMessage(
   if (/\b(joke|poem|weather|lyrics|recipe|homework|capital of)\b/i.test(t)) {
     return {
       intent: "chat",
-      message: "I’m here for your AI team, connected apps, and real work — not general chat.",
+      message: "I can help with your employees and connected apps. What would you like to do?",
       useModel: false,
     };
   }
@@ -395,14 +395,14 @@ export function classifyWorkforceMessage(
     if (!labels.length) {
       return {
         intent: "connections",
-        message: "Link an app first so employees can use real accounts. Opening Connections.",
+        message: "Connect an app first so your employees can use it. Opening Connections.",
         navigateTo: "/connections",
       };
     }
     if (!ctx.agentNames.length) {
       return {
         intent: "hire",
-        message: "You have apps connected. Next: hire an AI employee. Opening Hiring Desk.",
+        message: "Your apps are connected. Create an employee to get started.",
         navigateTo: "/agents/new",
         hireHint: t,
       };
@@ -418,7 +418,7 @@ export function classifyWorkforceMessage(
   if (/\b(schedule|daily|weekly|every day)\b/i.test(t) && /\b(employee|work|run|job)\b/i.test(t)) {
     return {
       intent: "hire",
-      message: "Schedules are set on the employee — open your team or Hiring Desk to set daily/weekly.",
+      message: "Open an employee to set a schedule.",
       navigateTo: ctx.agentNames.length ? "/agents" : "/agents/new",
       hireHint: t,
     };
