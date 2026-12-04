@@ -22,6 +22,7 @@ import { totalVaultBytes, formatSize } from "@/lib/vaultStore";
 import { PLAN_FREE, PLAN_PRO, MAX_COMPOSIO_CONNECTIONS } from "@/lib/plans";
 import { getStableUserId } from "@/lib/sessionUser";
 import { fetchServerAgents } from "@/lib/serverAgentClient";
+import { authHeaders } from "@/lib/authHeaders";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -196,9 +197,10 @@ export default function SettingsPage() {
     setSupportErr(false);
     const s = loadOperatorState();
     try {
+      const headers = await authHeaders({ "Content-Type": "application/json" });
       const res = await fetch("/api/support", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           subject: supportSubject,
           description: supportDesc,
