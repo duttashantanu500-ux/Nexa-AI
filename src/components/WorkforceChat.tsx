@@ -610,7 +610,7 @@ export function WorkforceChat({
         ...prev,
         {
           role: "assistant",
-          content: "I prepared the plan, but couldn't save its execution record. I won't run actions without a persisted task and approval record. Please retry; no app action was executed.",
+          content: "I couldn’t save this task, so nothing was run. Please try again.",
         },
       ]);
       return;
@@ -751,12 +751,12 @@ export function WorkforceChat({
     if (taskSaved) setActiveTaskId(null);
     const historyWarning = taskSaved
       ? ""
-      : ` Warning: task history may be incomplete${skippedPersistenceFailures ? ` (${skippedPersistenceFailures} skipped step update(s) failed)` : ""}. Refresh task history and verify the saved status before relying on it.`;
+      : ` Task history may be incomplete. Refresh to check.`;
     setLines((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: `Plan ${finalStatus} — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}. Later steps were stopped after a failure.${historyWarning}`,
+        content: `Plan ${finalStatus}: ${completed} done, ${partial} empty, ${failed} failed.${historyWarning}`,
       },
     ]);
   };
@@ -819,7 +819,7 @@ export function WorkforceChat({
             ...prev,
             {
               role: "assistant",
-              content: `${resolved.name} is connected. Try “check ${resolved.name}” for a read, or open the employee to run write steps.`,
+              content: `${resolved.name} is connected. Try “check ${resolved.name}” to view it, or open the employee to make changes.`,
             },
           ]);
         } else {
@@ -948,7 +948,7 @@ export function WorkforceChat({
       <div ref={chatScrollRef} className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto overscroll-contain px-4 py-3">
         {lines.length === 0 && (
           <div className="space-y-1 text-sm text-zinc-400 dark:text-zinc-500">
-            <p>Ask Nexa to check apps, plan work, or run employee steps.</p>
+            <p>Ask Nexa to check or use your connected apps.</p>
             <p className="text-xs">
               Examples: “check gmail”, “connect Shopify”, “approve” after a plan
             </p>
