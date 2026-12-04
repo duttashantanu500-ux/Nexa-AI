@@ -189,7 +189,7 @@ export async function generateNexaResponse(request: AIRequest): Promise<AIResult
       if (result?.content) {
         return {
           success: true,
-          content: scrubPublicText(result.content),
+          content: scrubPublicText(result.content) || "I can help with your business, team, and connected apps. What would you like to work on?",
           provider: result.provider,
           model: result.model,
           requestId: request.requestId,
