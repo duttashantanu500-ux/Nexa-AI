@@ -75,7 +75,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         error: "Could not start Buffer connection. Please try again.",
-        detail: msg,
       },
       { status: 500 }
     );
