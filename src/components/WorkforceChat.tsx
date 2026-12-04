@@ -2,16 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   classifyWorkforceMessage,
   type WorkforceContext,
 } from "@/lib/workforceIntent";
-import { loadOperatorState } from "@/lib/operatorStore";
+import { createAgent, loadOperatorState, saveOperatorState } from "@/lib/operatorStore";
+import { loadBuilderChatHydrated, saveBuilderChat, employeeConversationScopeId } from "@/lib/agentBuilder/chatStore";
 import { listComposioConnections } from "@/lib/composio/chatTools";
+import { authHeaders } from "@/lib/authHeaders";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 
 type Line = { role: "user" | "assistant"; content: string };
 
-type ConnAccount = { id: string; toolkit: string; status: string };
+type ConnAccount = { id: string; toolkit: string; status: string; isDisabled?: boolean };
 
 type PendingPlanStep = {
   toolkit: string;
@@ -20,6 +24,7 @@ type PendingPlanStep = {
   args?: Record<string, unknown>;
   stepIndex: number;
   requiresApproval?: boolean;
+  originalMessage: string;
 };
 
 function friendlyAppName(raw: string): string {
@@ -59,8 +64,9 @@ function friendlyAppName(raw: string): string {
   return s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function isActive(status: string): boolean {
-  return /ACTIVE|CONNECTED|SUCCESS|ENABLED/i.test(String(status || ""));
+function isActive(status: string, isDisabled?: boolean): boolean {
+  if (isDisabled) return false;
+  return /^(ACTIVE|CONNECTED|SUCCESS|ENABLED)$/i.test(String(status || "").trim());
 }
 
 function looksMultiStep(text: string): boolean {
@@ -72,63 +78,13 @@ function looksMultiStep(text: string): boolean {
   return false;
 }
 
-function guessTool(
-  toolkit: string,
-  text: string,
-  toolArgs?: Record<string, unknown>
-): { slug: string; args: Record<string, unknown> } | null {
-  const t = text.toLowerCase();
-  const tk = toolkit.toLowerCase().replace(/\s+/g, "");
-  const q = String(toolArgs?.query || "").trim();
 
-  if (tk === "gmail" || tk === "googlemail") {
-    if (/send|compose|write/.test(t)) return null;
-    return {
-      slug: "GMAIL_FETCH_EMAILS",
-      args: { max_results: /unread|latest|recent/.test(t) ? 5 : 10 },
-    };
-  }
-  if (tk === "slack") {
-    if (/send|post|message/.test(t) && !/list|channels?/.test(t)) return null;
-    return { slug: "SLACK_LIST_CHANNELS", args: {} };
-  }
-  if (tk === "notion") {
-    if (/create|new page|write/.test(t)) return null;
-    return { slug: "NOTION_SEARCH", args: q ? { query: q } : { query: "" } };
-  }
-  if (tk === "github") {
-    if (/issue/.test(t)) return { slug: "GITHUB_LIST_ISSUES_FOR_REPO", args: {} };
-    return { slug: "GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER", args: {} };
-  }
-  if (tk === "googlecalendar" || tk === "calendar") {
-    return { slug: "GOOGLECALENDAR_LIST_EVENTS", args: {} };
-  }
-  if (tk === "googledrive" || tk === "drive") {
-    return { slug: "GOOGLEDRIVE_LIST_FILES", args: {} };
-  }
-  if (tk === "googlesheets" || tk === "sheets") {
-    return { slug: "GOOGLESHEETS_LIST_SPREADSHEETS", args: {} };
-  }
-  if (tk === "googledocs" || tk === "docs") {
-    return { slug: "GOOGLEDOCS_SEARCH_DOCUMENTS", args: q ? { query: q } : {} };
-  }
-  if (tk === "outlook") {
-    if (/send/.test(t)) return null;
-    if (/calendar|event/.test(t)) return { slug: "OUTLOOK_LIST_EVENTS", args: {} };
-    return { slug: "OUTLOOK_LIST_MESSAGES", args: {} };
-  }
-  if (tk === "discord") return { slug: "DISCORD_LIST_CHANNELS", args: {} };
-  if (tk === "linear") return { slug: "LINEAR_LIST_ISSUES", args: {} };
-  if (tk === "asana") return { slug: "ASANA_GET_TASKS", args: {} };
-  if (tk === "trello") return { slug: "TRELLO_GET_BOARDS", args: {} };
-  if (tk === "jira") return { slug: "JIRA_GET_ALL_PROJECTS", args: {} };
-  if (tk === "airtable") return { slug: "AIRTABLE_LIST_BASES", args: {} };
-  if (tk === "linkedin") return { slug: "LINKEDIN_GET_PROFILE", args: {} };
-  if (tk === "twitter" || tk === "x") return { slug: "TWITTER_USER_LOOKUP_ME", args: {} };
-  if (tk === "youtube") return { slug: "YOUTUBE_LIST_CHANNEL_VIDEOS", args: {} };
-  if (tk === "hubspot") return { slug: "HUBSPOT_LIST_CONTACTS", args: {} };
-  if (tk === "buffer") return { slug: "BUFFER_GET_PENDING_UPDATES", args: {} };
-  return null;
+
+function plainReply(value: string): string {
+  const blocked = /\b(?:supabase|database|schema|sql|api|endpoint|backend|server|deployment|migration|provider|model|token|oauth|composio|cron|rls|json|http|rest|webhook|callback|payload|rpc|jwt|idempotency|typescript|react|next\.js|vercel|environment variables?|service role)\b/i;
+  const parts = String(value || "").split(/(?<=[.!?])\s+|\n+/);
+  const clean = parts.filter((part) => part.trim() && !blocked.test(part)).join(" ").trim();
+  return clean || "I can help with your team and connected apps. What would you like to do?";
 }
 
 function softError(msg: string): string {
@@ -154,9 +110,10 @@ async function resolveAppFromText(
   connectedSlugs: string[]
 ): Promise<{ slug: string; name: string; connected: boolean } | null> {
   try {
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/nexa/resolve-app", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ message: text, userId, connectedSlugs }),
     });
     const data = await res.json().catch(() => ({}));
@@ -183,11 +140,15 @@ async function resolveAppFromText(
 
 function recordChatUsage(userId: string, by = 2) {
   if (!userId) return;
-  void fetch("/api/usage/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, by }),
-  }).catch(() => {});
+  void authHeaders({ "Content-Type": "application/json" })
+    .then((headers) =>
+      fetch("/api/usage/chat", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ userId, by }),
+      })
+    )
+    .catch(() => {});
 }
 
 async function groundedReply(
@@ -198,7 +159,7 @@ async function groundedReply(
   try {
     const res = await fetch("/api/nexa/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         message: text,
         userName: ctx.userName,
@@ -232,6 +193,8 @@ async function executeVerifiedStep(params: {
   taskId?: string | null;
   stepIndex?: number;
   confirmed?: boolean;
+  message?: string;
+  connectedAccountId?: string;
 }): Promise<{
   ok: boolean;
   status?: string;
@@ -240,17 +203,41 @@ async function executeVerifiedStep(params: {
   error?: string;
 }> {
   try {
+    const headers = await authHeaders({ "Content-Type": "application/json" });
+    if (params.confirmed === true) {
+      if (!params.taskId || params.stepIndex === undefined) {
+        return { ok: false, error: "This action needs approval first." };
+      }
+      const approval = await fetch("/api/nexa/approve-step", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          userId: params.userId,
+          taskId: params.taskId,
+          stepIndex: params.stepIndex,
+          toolkit: params.toolkit,
+          toolSlug: params.toolSlug,
+          arguments: params.args || {},
+        }),
+      });
+      const approvalData = await approval.json().catch(() => ({}));
+      if (!approval.ok || !approvalData.ok) {
+        return { ok: false, status: "failed", error: softError(String(approvalData.error || "Could not persist approval.")) };
+      }
+    }
     const res = await fetch("/api/nexa/execute-step", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         userId: params.userId,
         toolkit: params.toolkit,
+        connectedAccountId: params.connectedAccountId,
         toolSlug: params.toolSlug,
         arguments: params.args || {},
         taskId: params.taskId || undefined,
         stepIndex: params.stepIndex,
         confirmed: params.confirmed === true,
+        message: params.message || "",
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -278,29 +265,103 @@ export function WorkforceChat({
   agentIdsByName = {},
   recentRunCount = 0,
   failedRunCount = 0,
+  agentId,
+  employeeName,
+  onEmployeeCreated,
 }: {
   agentNames?: string[];
   agentIdsByName?: Record<string, string>;
   recentRunCount?: number;
   failedRunCount?: number;
+  agentId?: string;
+  employeeName?: string;
+  onEmployeeCreated?: (id: string) => void;
 }) {
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>([]);
+  const [conversationAgentId, setConversationAgentId] = useState<string | null>(agentId || null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [accounts, setAccounts] = useState<ConnAccount[]>([]);
+  const [selectedAccounts, setSelectedAccounts] = useState<Record<string, string>>({});
+  const toolkitKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
   const [used, setUsed] = useState(0);
   const [limit, setLimit] = useState(5);
   const [pendingSteps, setPendingSteps] = useState<PendingPlanStep[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!agentId) return;
+    let active = true;
+    setConversationAgentId(agentId);
+    setLines([]);
+    void loadBuilderChatHydrated(employeeConversationScopeId(agentId)).then((messages) => {
+      if (active) setLines(messages);
+    });
+    return () => { active = false; };
+  }, [agentId]);
+
+  useEffect(() => {
+    if (!conversationAgentId || !lines.length) return;
+    saveBuilderChat(employeeConversationScopeId(conversationAgentId), lines, conversationAgentId);
+  }, [conversationAgentId, lines]);
+
+  const ensureEmployeeForConversation = async (firstMessage: string): Promise<string> => {
+    if (conversationAgentId) return conversationAgentId;
+    const userId = loadOperatorState().user?.id || "";
+    if (!userId) throw new Error("Sign in before starting an employee conversation.");
+    const topic = firstMessage.split(/[.!?\n]/)[0].trim().split(/\s+/).slice(0, 5).join(" ").slice(0, 48) || "New conversation";
+    const name = `AI Employee — ${topic}`.slice(0, 80);
+    const response = await fetch("/api/agents", {
+      method: "POST",
+      headers: await authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        name,
+        description: firstMessage.slice(0, 1000),
+        purpose: firstMessage.slice(0, 1000),
+        status: "draft",
+        steps: [],
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok || typeof data.id !== "string" || !data.id) {
+      throw new Error("Could not create your employee. Please try again.");
+    }
+    const remoteId = data.id;
+    const created = createAgent({
+      userId,
+      name,
+      description: firstMessage.slice(0, 1000),
+      purpose: firstMessage.slice(0, 1000),
+      status: "draft",
+      steps: [],
+    });
+    const id = remoteId;
+    if (remoteId && remoteId !== created.id) {
+      const latest = loadOperatorState();
+      latest.agents = latest.agents.map((a) => a.id === created.id ? { ...a, id: remoteId } : a);
+      saveOperatorState(latest);
+    }
+    setConversationAgentId(id);
+    onEmployeeCreated?.(id);
+    return id;
+  };
+
+  const startNewConversation = () => {
+    setConversationAgentId(null);
+    setLines([]);
+    setPendingSteps([]);
+    setActiveTaskId(null);
+    setInput("");
+  };
 
   const refreshConnections = useCallback(async () => {
     const s = loadOperatorState();
     const userId = s.user?.id || "";
     if (!userId) return;
     const listed = await listComposioConnections(userId);
-    const active = listed.accounts.filter((a) => isActive(a.status));
+    const active = listed.accounts.filter((a) => isActive(a.status, a.isDisabled));
     setAccounts(active);
     setUsed(listed.used);
     setLimit(
@@ -340,14 +401,14 @@ export function WorkforceChat({
   ]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = chatScrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [lines, busy]);
 
   const runAppOperation = async (
     text: string,
     toolkit: string,
-    toolArgs?: Record<string, unknown>,
-    forcedSlug?: string
+    _toolArgs?: Record<string, unknown>
   ) => {
     const s = loadOperatorState();
     const userId = s.user?.id || "";
@@ -360,7 +421,7 @@ export function WorkforceChat({
     }
 
     const listed = await listComposioConnections(userId);
-    const active = listed.accounts.filter((a) => isActive(a.status));
+    const active = listed.accounts.filter((a) => isActive(a.status, a.isDisabled));
     setAccounts(active);
     setUsed(listed.used);
 
@@ -377,12 +438,34 @@ export function WorkforceChat({
     }
 
     const label = friendlyAppName(toolkit);
-    const match = active.find(
-      (a) =>
-        a.toolkit.toLowerCase() === toolkit.toLowerCase() ||
-        a.toolkit.toLowerCase().includes(toolkit.toLowerCase()) ||
-        toolkit.toLowerCase().includes(a.toolkit.toLowerCase())
+    const normalizeToolkit = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const matches = active.filter(
+      (a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit)
     );
+    const selectedId = selectedAccounts[toolkitKey(toolkit)];
+    const match = selectedId
+      ? matches.find((a) => a.id === selectedId)
+      : matches.length === 1 ? matches[0] : undefined;
+    if (matches.length > 1 && !selectedId) {
+      setLines((prev) => [...prev, {
+        role: "assistant",
+        content: `Multiple ${label} accounts are connected. Choose the account in the selector above, then retry.`,
+      }]);
+      return false;
+    }
+    if (selectedId && !match) {
+      setSelectedAccounts((prev) => {
+        const next = { ...prev };
+        delete next[toolkitKey(toolkit)];
+        return next;
+      });
+      setLines((prev) => [...prev, {
+        role: "assistant",
+        content: `That ${label} selection is no longer available. Refresh Connections and choose again.`,
+      }]);
+      return false;
+    }
 
     if (!match) {
       const have = active.map((a) => friendlyAppName(a.toolkit)).join(", ");
@@ -396,10 +479,6 @@ export function WorkforceChat({
       return false;
     }
 
-    const tool = forcedSlug
-      ? { slug: forcedSlug, args: toolArgs || {} }
-      : guessTool(toolkit, text, toolArgs);
-
     let exec: {
       ok: boolean;
       status?: string;
@@ -408,21 +487,16 @@ export function WorkforceChat({
       error?: string;
     };
 
-    if (tool) {
-      exec = await executeVerifiedStep({
-        userId,
-        toolkit: match.toolkit,
-        toolSlug: tool.slug,
-        args: tool.args,
-      });
-    } else {
+    {
       try {
+        const headers = await authHeaders({ "Content-Type": "application/json" });
         const res = await fetch("/api/nexa/read-app", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             userId,
             toolkit: match.toolkit,
+            connectedAccountId: match.id,
             message: text,
           }),
         });
@@ -485,16 +559,18 @@ export function WorkforceChat({
     return true;
   };
 
-  const requestPlan = async (text: string) => {
+  const requestPlan = async (text: string, employeeId?: string) => {
     const s = loadOperatorState();
     const userId = s.user?.id || "";
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/nexa/plan", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         message: text,
         userId,
         connectedSlugs: accounts.map((a) => a.toolkit),
+        agentId: employeeId || conversationAgentId || undefined,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -522,17 +598,30 @@ export function WorkforceChat({
           title: String(st.title || st.toolSlug || "step"),
           args: st.args && typeof st.args === "object" ? st.args : {},
           stepIndex: idx,
-          requiresApproval: Boolean(st.requiresApproval) || !st.readOnly,
+          requiresApproval: Boolean(st.requiresApproval) || !st.readOnly || isWriteActionSlug(st.toolSlug),
+          originalMessage: text,
         });
       }
     });
-    setPendingSteps(runnable);
+    if (runnable.length && !taskId) {
+      setPendingSteps([]);
+      setActiveTaskId(null);
+      setLines((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "I couldn’t save this task, so nothing was run. Please try again.",
+        },
+      ]);
+      return;
+    }
 
+    setPendingSteps(runnable);
     setLines((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: String(data.message || "Plan ready."),
+        content: plainReply(String(data.message || "Plan ready.")),
       },
     ]);
   };
@@ -561,21 +650,37 @@ export function WorkforceChat({
 
     const steps = [...pendingSteps];
     const taskId = activeTaskId;
+    const missingAccountChoice = steps.find((step) => {
+      const key = toolkitKey(step.toolkit);
+      const matches = accounts.filter((account) => toolkitKey(account.toolkit) === key);
+      return matches.length > 1 && !selectedAccounts[key];
+    });
+    if (missingAccountChoice) {
+      setLines((prev) => [...prev, {
+        role: "assistant",
+        content: `Choose the ${friendlyAppName(missingAccountChoice.toolkit)} account in the selector above before running this plan. Your plan is still waiting.`,
+      }]);
+      return;
+    }
     setPendingSteps([]);
 
     let completed = 0;
     let partial = 0;
     let failed = 0;
+    let skippedPersistenceFailures = 0;
 
-    for (const step of steps) {
+    for (let stepPosition = 0; stepPosition < steps.length; stepPosition++) {
+      const step = steps[stepPosition];
       const exec = await executeVerifiedStep({
         userId,
         toolkit: step.toolkit,
+        connectedAccountId: selectedAccounts[toolkitKey(step.toolkit)] || accounts.find((account) => toolkitKey(account.toolkit) === toolkitKey(step.toolkit))?.id,
         toolSlug: step.toolSlug,
         args: step.args,
         taskId,
         stepIndex: step.stepIndex,
-        confirmed: true,
+        confirmed: step.requiresApproval,
+        message: step.originalMessage,
       });
 
       const label = friendlyAppName(step.toolkit);
@@ -588,7 +693,26 @@ export function WorkforceChat({
             content: `${label} — failed: ${softError(exec.error || exec.summary || "")}`,
           },
         ]);
-        continue;
+        // Fail closed: later steps may depend on this result.
+        for (const skipped of steps.slice(stepPosition + 1)) {
+          if (!taskId) continue;
+          try {
+            const skipResponse = await fetch("/api/nexa/update-step", {
+              method: "POST",
+              headers: await authHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify({
+                userId, taskId, stepIndex: skipped.stepIndex,
+                status: "skipped",
+                error: "Skipped because an earlier plan step failed.",
+              }),
+            });
+            const skipData = await skipResponse.json().catch(() => ({}));
+            if (!skipResponse.ok || skipData.ok !== true) skippedPersistenceFailures++;
+          } catch {
+            skippedPersistenceFailures++;
+          }
+        }
+        break;
       }
       if (exec.status === "partial") partial++;
       else completed++;
@@ -602,17 +726,42 @@ export function WorkforceChat({
       ]);
     }
 
-    setActiveTaskId(null);
+    const finalStatus = failed > 0
+      ? (completed + partial > 0 ? "partial" : "failed")
+      : partial > 0
+        ? "partial"
+        : "completed";
+    let taskSaved = !taskId && skippedPersistenceFailures === 0;
+    if (taskId) {
+      try {
+        const finalizeResponse = await fetch("/api/nexa/update-task", {
+          method: "POST",
+          headers: await authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            userId, taskId, status: finalStatus,
+            resultSummary: `Verified: ${completed}; empty: ${partial}; failed: ${failed}.`,
+          }),
+        });
+        const finalizeData = await finalizeResponse.json().catch(() => ({}));
+        taskSaved = finalizeResponse.ok && finalizeData.ok === true && skippedPersistenceFailures === 0;
+      } catch {
+        taskSaved = false;
+      }
+    }
+    if (taskSaved) setActiveTaskId(null);
+    const historyWarning = taskSaved
+      ? ""
+      : ` Task history may be incomplete. Refresh to check.`;
     setLines((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: `Plan finished — verified: ${completed}, empty: ${partial}, failed: ${failed} of ${steps.length}.`,
+        content: `Plan ${finalStatus}: ${completed} done, ${partial} empty, ${failed} failed.${historyWarning}`,
       },
     ]);
   };
 
-  const handleResult = async (text: string) => {
+  const handleResult = async (text: string, employeeId?: string) => {
     const prior = lines;
     setLines((prev) => [...prev, { role: "user", content: text }]);
 
@@ -625,8 +774,8 @@ export function WorkforceChat({
       return;
     }
 
-    if (looksMultiStep(text)) {
-      await requestPlan(text);
+    if (looksMultiStep(text) || /\b(send|compose|email|post|publish|create|delete|update|invite|upload)\b/i.test(text)) {
+      await requestPlan(text, employeeId);
       return;
     }
 
@@ -670,7 +819,7 @@ export function WorkforceChat({
             ...prev,
             {
               role: "assistant",
-              content: `${resolved.name} is connected. Try “check ${resolved.name}” for a read, or open the employee to run write steps.`,
+              content: `${resolved.name} is connected. Try “check ${resolved.name}” to view it, or open the employee to make changes.`,
             },
           ]);
         } else {
@@ -692,7 +841,7 @@ export function WorkforceChat({
       const listed = await listComposioConnections(
         loadOperatorState().user?.id || ""
       );
-      const active = listed.accounts.filter((a) => isActive(a.status));
+      const active = listed.accounts.filter((a) => isActive(a.status, a.isDisabled));
       const labels = active.map((a) => friendlyAppName(a.toolkit));
       const lim =
         listed.limit == null ? "∞" : String(listed.limit || 5);
@@ -727,7 +876,7 @@ export function WorkforceChat({
 
     setLines((prev) => [
       ...prev,
-      { role: "assistant", content: result.message },
+      { role: "assistant", content: plainReply(result.message) },
     ]);
 
     if (result.navigateTo) {
@@ -741,28 +890,64 @@ export function WorkforceChat({
     setInput("");
     setBusy(true);
     try {
-      await handleResult(t);
+      const employeeId = await ensureEmployeeForConversation(t);
+      await handleResult(t, employeeId);
       const uid = loadOperatorState().user?.id || "";
       recordChatUsage(uid, 2);
+    } catch (error) {
+      setLines((prev) => [...prev, {
+        role: "assistant",
+        content: softError(error instanceof Error ? error.message : "Could not start this chat. Please try again."),
+      }]);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
-        <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-          Nexa
-        </h2>
-        <p className="mt-0.5 text-[11px] text-zinc-500">
-          Real work on connected apps · plan · approve · execute
-        </p>
+    <section className="min-w-0 max-w-full overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+            {employeeName && conversationAgentId === agentId ? employeeName : (conversationAgentId ? "Employee conversation" : "New employee chat")}
+          </h2>
+          <p className="mt-0.5 text-[11px] text-zinc-500">
+          </p>
+        </div>
+        <button type="button" onClick={startNewConversation} disabled={busy} className="shrink-0 rounded-lg border border-indigo-300 px-3 py-2 text-xs font-medium text-indigo-700 transition active:scale-95 disabled:opacity-50 dark:border-indigo-700 dark:text-indigo-300">
+          New chat
+        </button>
+        {agentId && conversationAgentId && conversationAgentId !== agentId && (
+          <Link href={`/agents/${conversationAgentId}`} className="shrink-0 rounded-lg border border-emerald-300 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-700 dark:text-emerald-300">
+            Open employee
+          </Link>
+        )}
       </div>
-      <div className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto px-4 py-3">
+      {accounts.some((a) => accounts.filter((b) => toolkitKey(b.toolkit) === toolkitKey(a.toolkit)).length > 1) && (
+        <div className="space-y-2 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+          <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">Choose which connected account Nexa should use</p>
+          {Array.from(new Set(accounts.filter((a) => accounts.filter((b) => toolkitKey(b.toolkit) === toolkitKey(a.toolkit)).length > 1).map((a) => toolkitKey(a.toolkit)))).map((key) => {
+            const group = accounts.filter((a) => toolkitKey(a.toolkit) === key);
+            return (
+              <label key={key} className="flex flex-col gap-1 text-xs text-zinc-500">
+                {friendlyAppName(group[0].toolkit)}
+                <select
+                  value={selectedAccounts[key] || ""}
+                  onChange={(e) => setSelectedAccounts((prev) => ({ ...prev, [key]: e.target.value }))}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                  <option value="">Select account…</option>
+                  {group.map((a, i) => <option key={a.id} value={a.id}>{friendlyAppName(a.toolkit)} · Account {i + 1} ({a.status})</option>)}
+                </select>
+              </label>
+            );
+          })}
+        </div>
+      )}
+      <div ref={chatScrollRef} className="flex max-h-80 min-h-[12rem] flex-col gap-2 overflow-y-auto overscroll-contain px-4 py-3">
         {lines.length === 0 && (
           <div className="space-y-1 text-sm text-zinc-400 dark:text-zinc-500">
-            <p>Ask Nexa to check apps, plan work, or run employee steps.</p>
+            <p>Ask Nexa to check or use your connected apps.</p>
             <p className="text-xs">
               Examples: “check gmail”, “connect Shopify”, “approve” after a plan
             </p>
@@ -783,7 +968,6 @@ export function WorkforceChat({
           </div>
         ))}
         {busy && <p className="text-xs text-zinc-500">Working…</p>}
-        <div ref={bottomRef} />
       </div>
       <div className="flex gap-2 border-t border-zinc-100 p-3 dark:border-zinc-800">
         <input
@@ -796,7 +980,7 @@ export function WorkforceChat({
             }
           }}
           placeholder="Message Nexa…"
-          className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+          className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-950"
           disabled={busy}
         />
         <button

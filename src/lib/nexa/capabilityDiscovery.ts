@@ -168,8 +168,8 @@ export async function discoverToolsForToolkit(
     })
     .filter(Boolean) as DiscoveredTool[];
 
-  if (query) return rankByQuery(tools, query, 12);
-  return tools.slice(0, 12);
+  if (query) return rankByQuery(tools, query, 40);
+  return tools.slice(0, 40);
 }
 
 /** Pull likely product tokens from user text for catalogue search. */

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuthUser, isSafeOutboundUrl } from "@/lib/apiAuth";
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const { url } = await req.json();
     if (!url || typeof url !== "string") {
@@ -17,6 +20,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid URL" }, { status: 400 });
     }
 
+    const safeUrl = isSafeOutboundUrl(parsed.toString());
+    if (!safeUrl.ok) return NextResponse.json({ error: safeUrl.message }, { status: 400 });
+    parsed = new URL(safeUrl.url);
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
 
@@ -26,7 +33,7 @@ export async function POST(req: NextRequest) {
         "User-Agent": "NexaBot/1.0",
         Accept: "text/html,application/xhtml+xml",
       },
-      redirect: "follow",
+      redirect: "error",
     });
     clearTimeout(timeout);
 

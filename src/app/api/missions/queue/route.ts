@@ -5,24 +5,32 @@ import {
   upsertServerMission,
 } from "@/lib/serverMissions";
 import { computeNextRun, ScheduleCadence } from "@/lib/schedules";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthUser(req);
+    if ("error" in auth) return auth.error;
     if (!hasServerMissions()) {
       return NextResponse.json(
         {
           ok: false,
           error:
-            "Server missions not configured. Add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, then run supabase/missions_schema.sql",
+            "Background tasks are temporarily unavailable. Please try again later.",
         },
         { status: 503 }
       );
     }
 
-    const body = await req.json();
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: "A valid mission request is required." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
+    const mismatch = assertUserIdMatch(auth.userId, typeof body.userId === "string" ? body.userId : null);
+    if (mismatch) return mismatch;
     const {
       id,
-      userId,
       title,
       goal,
       plan,
@@ -30,8 +38,10 @@ export async function POST(req: NextRequest) {
       scheduleCadence,
       runNow = true,
     } = body;
+    const userId = auth.userId;
 
-    if (!id || !userId || !goal) {
+    if (typeof id !== "string" || !id.trim() || id.length > 200 ||
+        typeof goal !== "string" || !goal.trim() || goal.length > 12000) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
 
@@ -39,13 +49,13 @@ export async function POST(req: NextRequest) {
     const next_run_at = cadence ? computeNextRun(cadence) : null;
 
     const up = await upsertServerMission({
-      id,
+      id: id.trim(),
       user_id: userId,
-      title: title || goal.slice(0, 48),
+      title: typeof title === "string" ? title.slice(0, 200) : goal.slice(0, 48),
       goal,
       status: runNow ? "ready" : "ready",
       progress: 0,
-      plan: plan || [],
+      plan: Array.isArray(plan) ? plan.slice(0, 100) : [],
       activity: [
         {
           id: `a_${Date.now()}`,
@@ -56,18 +66,18 @@ export async function POST(req: NextRequest) {
           type: "info",
         },
       ],
-      research_query: researchQuery,
+      research_query: typeof researchQuery === "string" ? researchQuery.slice(0, 2000) : undefined,
       schedule_cadence: cadence || undefined,
       next_run_at,
       checkpoint: {},
     });
 
     if (!up.ok) {
-      return NextResponse.json({ ok: false, error: up.error }, { status: 500 });
+      return NextResponse.json({ ok: false, error: "Could not save this task. Please try again." }, { status: 500 });
     }
 
     if (runNow) {
-      const job = await enqueueJob({ missionId: id, userId });
+      const job = await enqueueJob({ missionId: id.trim(), userId });
       if (!job.ok) {
         return NextResponse.json(
           { ok: false, error: job.error },

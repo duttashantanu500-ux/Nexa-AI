@@ -9,46 +9,15 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { discoverToolsForToolkit } from "@/lib/nexa/capabilityDiscovery";
+import { buildSchemaAwareArgs, getToolInputSchema, getMissingRequiredSchemaFields, pickReadTool } from "@/lib/nexa/executionPlan";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-/** Prefer safe read tools; hard-reject write-looking slugs. */
-function scoreReadTool(slug: string, name: string, text: string): number {
-  const blob = `${slug} ${name}`.toLowerCase();
-  let score = 0;
-  if (/send|create|post|delete|update|write|publish|invite|revoke|upload/i.test(blob))
-    return -100;
-  if (/list|fetch|get|search|read|find|query|retrieve|show/i.test(blob)) score += 10;
-  if (/profile|assistant|cse|admin|settings|watch|batch|label/i.test(blob))
-    score -= 15;
-  const t = text.toLowerCase();
-  for (const term of t.split(/\s+/)) {
-    if (term.length > 2 && blob.includes(term)) score += 2;
-  }
-  return score;
-}
-
-const KNOWN: Record<string, string> = {
-  gmail: "GMAIL_FETCH_EMAILS",
-  slack: "SLACK_LIST_CHANNELS",
-  notion: "NOTION_SEARCH",
-  github: "GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER",
-  outlook: "OUTLOOK_LIST_MESSAGES",
-  googlecalendar: "GOOGLECALENDAR_LIST_EVENTS",
-  googledrive: "GOOGLEDRIVE_LIST_FILES",
-  googlesheets: "GOOGLESHEETS_LIST_SPREADSHEETS",
-  airtable: "AIRTABLE_LIST_BASES",
-  linear: "LINEAR_LIST_ISSUES",
-  asana: "ASANA_GET_TASKS",
-  trello: "TRELLO_GET_BOARDS",
-  jira: "JIRA_GET_ALL_PROJECTS",
-  hubspot: "HUBSPOT_LIST_CONTACTS",
-  shopify: "SHOPIFY_GET_PRODUCTS",
-};
 
 /**
  * POST /api/nexa/read-app
@@ -63,10 +32,28 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(String(body.userId || ""));
-    const toolkit = String(body.toolkit || "").toLowerCase().trim();
+    const auth = await requireAuthUser(req);
+    if ("error" in auth) return auth.error;
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: "A valid app-read request is required." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
+    const mismatch = assertUserIdMatch(auth.userId, typeof body.userId === "string" ? body.userId : null);
+    if (mismatch) return mismatch;
+    const userId = composioUserId(auth.userId);
+    const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim() : "";
     const message = String(body.message || body.text || "list").trim();
+    const requestedAccountId =
+      typeof body.connectedAccountId === "string" && body.connectedAccountId.trim()
+        ? body.connectedAccountId.trim()
+        : undefined;
+    if (requestedAccountId && requestedAccountId.length > 200) {
+      return NextResponse.json({ ok: false, error: "Invalid connection selection." }, { status: 400 });
+    }
+    if (toolkit.length > 100 || message.length > 12000) {
+      return NextResponse.json({ ok: false, error: "The app-read request is too large." }, { status: 413 });
+    }
 
     if (!userId) {
       return NextResponse.json(
@@ -85,12 +72,27 @@ export async function POST(req: NextRequest) {
     const active = accounts.filter((a) =>
       isFullyConnected(a.status, a.isDisabled)
     );
-    const match = active.find(
-      (a) =>
-        a.toolkit === toolkit ||
-        a.toolkit.includes(toolkit) ||
-        toolkit.includes(a.toolkit)
+    const normalizeToolkit = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const toolkitMatches = active.filter(
+      (a) => normalizeToolkit(a.toolkit) === normalizeToolkit(toolkit)
     );
+    const match = requestedAccountId
+      ? toolkitMatches.find((a) => a.id === requestedAccountId)
+      : toolkitMatches.length === 1
+        ? toolkitMatches[0]
+        : undefined;
+    if (requestedAccountId && !match) {
+      return NextResponse.json(
+        { ok: false, error: "The selected connection is unavailable or does not match this app." },
+        { status: 403 }
+      );
+    }
+    if (!requestedAccountId && toolkitMatches.length > 1) {
+      return NextResponse.json(
+        { ok: false, error: `Multiple ${toolkit} accounts are connected. Select the account you want Nexa to read from.` },
+        { status: 409 }
+      );
+    }
     if (!match) {
       return NextResponse.json(
         {
@@ -101,24 +103,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let toolSlug = KNOWN[match.toolkit] || KNOWN[toolkit] || "";
-
-    if (!toolSlug) {
-      const tools = await discoverToolsForToolkit(match.toolkit, message);
-      const ranked = [...tools].sort(
-        (a, b) =>
-          scoreReadTool(b.slug, b.name, message) -
-          scoreReadTool(a.slug, a.name, message)
-      );
-      const best = ranked[0];
-      if (best && scoreReadTool(best.slug, best.name, message) > -5) {
-        toolSlug = best.slug;
-      } else if (ranked.length) {
-        const safe = ranked.find(
-          (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
-        );
-        if (safe) toolSlug = safe.slug;
-      }
+    const tools = await discoverToolsForToolkit(match.toolkit, message);
+    const selected = pickReadTool(match.toolkit, tools, message);
+    const toolSlug = selected?.slug || "";
+    const args = selected
+      ? buildSchemaAwareArgs(selected, message, { max_results: 10, limit: 10 })
+      : {};
+    const schema = selected ? getToolInputSchema(selected) : {};
+    const missing = getMissingRequiredSchemaFields(schema, args);
+    if (missing.length) {
+      return NextResponse.json({
+        ok: false,
+        needsClarification: true,
+        error: `To read from ${match.toolkit}, Nexa needs: ${missing.join(", ")}.`,
+      }, { status: 400 });
     }
 
     if (!toolSlug) {
@@ -128,7 +126,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (/SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE/i.test(toolSlug)) {
+    if (isWriteActionSlug(toolSlug)) {
       return NextResponse.json(
         {
           ok: false,
@@ -142,9 +140,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const args: Record<string, unknown> = {};
-    if (toolSlug === "GMAIL_FETCH_EMAILS") args.max_results = 10;
-    if (toolSlug === "NOTION_SEARCH") args.query = "";
 
     const result = await executeComposioTool({
       toolSlug,

@@ -4,7 +4,7 @@
  */
 
 import type { NormalizedProviderError } from "@/types";
-import { listUserAccounts } from "@/lib/composio/accounts";
+import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import {
   composioConfigured,
   composioUserId,
@@ -107,20 +107,35 @@ export async function executeServerAction(params: {
 
   try {
     const accounts = await listUserAccounts(userId);
+    const normalizeToolkit = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const providerKey = normalizeToolkit(provider);
     const active = accounts.filter(
       (a) =>
-        !a.isDisabled &&
-        /ACTIVE|CONNECTED|SUCCESS/i.test(a.status) &&
-        (a.toolkit.toLowerCase() === provider.toLowerCase() ||
-          a.toolkit.toLowerCase().includes(provider.toLowerCase()))
+        isFullyConnected(a.status, a.isDisabled) &&
+        normalizeToolkit(a.toolkit) === providerKey
     );
 
-    if (!active.length) {
+    if (params.connectedAccountId) {
+      const selected = active.find((a) => a.id === params.connectedAccountId);
+      if (!selected) {
+        return {
+          ok: false,
+          message: "The selected connection is unavailable or does not match this action.",
+          error: { category: "auth" },
+        };
+      }
+    } else if (active.length > 1) {
+      return {
+        ok: false,
+        message: `Multiple ${provider} accounts are connected. Select the intended account before running this action.`,
+        error: { category: "validation" },
+      };
+    } else if (!active.length) {
       return notConnected(provider);
     }
 
-    const connectedAccountId =
-      params.connectedAccountId || active[0]?.id || undefined;
+    const connectedAccountId = params.connectedAccountId || active[0].id;
     const toolSlug = params.composioToolSlug || toComposioSlug(actionId);
 
     const args: Record<string, unknown> = { ...input };
@@ -141,11 +156,15 @@ export async function executeServerAction(params: {
     });
 
     if (!result.ok) {
+      const providerError = String(result.error || "");
+      const authish = /auth|token|connect|permission|unauthorized|401|403/i.test(providerError);
       return {
         ok: false,
-        message: result.error || "Tool execution failed",
+        message: authish
+          ? "The connected app needs attention. Please reconnect it and try again."
+          : "The connected app action failed unexpectedly. Please retry.",
         data: result.data,
-        error: { category: "server_error" },
+        error: { category: authish ? "auth" : "server_error" },
       };
     }
 
@@ -155,13 +174,13 @@ export async function executeServerAction(params: {
       data: result.data,
     };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Provider call failed";
-    const authish = /auth|token|connect|permission|unauthorized|401|403/i.test(
-      msg
-    );
+    const msg = e instanceof Error ? e.message : "";
+    const authish = /auth|token|connect|permission|unauthorized|401|403/i.test(msg);
     return {
       ok: false,
-      message: msg,
+      message: authish
+        ? "The connected app needs attention. Please reconnect it and try again."
+        : "The connected app action failed unexpectedly. Please retry.",
       error: { category: authish ? "auth" : "server_error" },
     };
   }

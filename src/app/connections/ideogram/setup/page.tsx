@@ -10,7 +10,7 @@ import { getStableUserId } from "@/lib/sessionUser";
 import { authHeaders } from "@/lib/authHeaders";
 
 /**
- * Dedicated Ideogram API key setup page.
+ * Dedicated Ideogram access key setup page.
  * Guides users through creating a key and stores it encrypted server-side.
  */
 export default function IdeogramSetupPage() {
@@ -37,8 +37,10 @@ export default function IdeogramSetupPage() {
     setUserId(uid);
     void (async () => {
       try {
+        const headers = await authHeaders();
         const res = await fetch(
-          `/api/connections/ideogram/status?userId=${encodeURIComponent(uid)}`
+          `/api/connections/ideogram/status?userId=${encodeURIComponent(uid)}`,
+          { headers, cache: "no-store" }
         );
         const data = await res.json();
         if (data.status === "connected") setAlreadyConnected(true);
@@ -53,7 +55,7 @@ export default function IdeogramSetupPage() {
     const key = apiKey.trim();
     if (!key) {
       setOk(false);
-      setMessage("Paste your Ideogram API key to continue.");
+      setMessage("Paste your Ideogram access key to continue.");
       return;
     }
     setBusy(true);
@@ -103,7 +105,7 @@ export default function IdeogramSetupPage() {
                 Connect Ideogram
               </h1>
               <p className="mt-1 text-sm text-zinc-500">
-                Add your Ideogram API key so your AI employees can generate images using your account.
+                Add your access key so your employees can create images with your account.
               </p>
             </div>
           </div>
@@ -118,7 +120,7 @@ export default function IdeogramSetupPage() {
         {/* How to get your key */}
         <section className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            How to get your API key
+            Get your access key
           </h2>
           <ol className="list-decimal space-y-2 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
             <li>
@@ -141,17 +143,17 @@ export default function IdeogramSetupPage() {
                 rel="noopener noreferrer"
                 className="text-indigo-600 hover:underline"
               >
-                API Dashboard
+                Ideogram settings
               </a>{" "}
-              (or Account menu → API keys).
+              (or Account menu → Keys).
             </li>
-            <li>Accept the Developer API Agreement if prompted.</li>
+            <li>Accept the access agreement if asked.</li>
             <li>
-              Add a payment method if Ideogram requires it for API access (API billing is separate
-              from your Ideogram subscription).
+              Add a payment method if Ideogram asks. Image charges are billed by Ideogram separately
+              from your Ideogram subscription.
             </li>
             <li>
-              Open the <strong>API Keys</strong> tab and choose <strong>Create key</strong>.
+              Open the <strong>Keys</strong> tab and choose <strong>Create key</strong>.
             </li>
             <li>
               Copy the full key immediately — Ideogram only shows it once.
@@ -166,7 +168,7 @@ export default function IdeogramSetupPage() {
               rel="noopener noreferrer"
               className="text-indigo-600 hover:underline"
             >
-              Ideogram API setup
+              Ideogram setup guide
             </a>
           </p>
         </section>
@@ -178,24 +180,24 @@ export default function IdeogramSetupPage() {
           </h2>
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
             <li>
-              <strong>Never share</strong> your API key in chat, email, screenshots, or public repos.
+              <strong>Never share</strong> your access key in chat, email, screenshots, or public websites.
             </li>
             <li>
               Treat the key like a password. Anyone with it can use your Ideogram credits.
             </li>
             <li>
-              Nexa stores your key <strong>encrypted</strong> for your account only. It is not shown
+              Nexa stores your key securely for your account only. It is not shown
               again after you connect.
             </li>
             <li>
               You can disconnect anytime from Connections → Ideogram to remove the stored key.
             </li>
             <li>
-              If a key may have been exposed, revoke it in the Ideogram API Dashboard and create a
+              If a key may have been exposed, revoke it in Ideogram settings and create a
               new one.
             </li>
             <li>
-              Image generation uses <strong>your</strong> Ideogram billing and rate limits.
+              Image generation uses <strong>your</strong> Ideogram billing and usage limits.
             </li>
           </ul>
         </section>
@@ -203,10 +205,10 @@ export default function IdeogramSetupPage() {
         {/* Secure key entry */}
         <section className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            Enter your API key
+            Enter your access key
           </h2>
           <label className="block space-y-1.5">
-            <span className="text-xs text-zinc-500">Ideogram API key</span>
+            <span className="text-xs text-zinc-500">Ideogram access key</span>
             <div className="flex gap-2">
               <input
                 type={showKey ? "text" : "password"}

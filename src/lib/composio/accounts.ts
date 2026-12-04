@@ -65,7 +65,9 @@ export function isFullyConnected(
 
 function mapAccount(a: any): ComposioAccountView {
   const status = String(a.status || "UNKNOWN");
-  const isDisabled = Boolean(a.isDisabled ?? a.is_disabled);
+  const isDisabled = Boolean(
+    a.isDisabled ?? a.is_disabled ?? a.auth_config?.is_disabled ?? a.auth_config?.isDisabled
+  );
   return {
     id: String(a.id || a.nanoid || ""),
     toolkit: String(
@@ -89,29 +91,95 @@ export async function listUserAccounts(
   const userId = composioUserId(nexaUserId);
   if (!userId) return [];
 
-  const res = await composioFetch(
-    `/connected_accounts?user_ids=${encodeURIComponent(userId)}&limit=50`
-  );
-  const items =
-    res.data?.items ||
-    res.data?.data ||
-    res.data?.connected_accounts ||
-    (Array.isArray(res.data) ? res.data : []);
-  if (!Array.isArray(items)) return [];
-  return items.map(mapAccount);
+  // Composio's connected-account list is cursor-paginated. Fetch every page
+  // so both slot enforcement and execution account selection see the same set.
+  const pageSize = 50;
+  const maxPages = 100;
+  const seenCursors = new Set<string>();
+  const allItems: any[] = [];
+  let cursor: string | null = null;
+
+  for (let page = 0; page < maxPages; page++) {
+    const params = new URLSearchParams({
+      user_ids: userId,
+      limit: String(pageSize),
+    });
+    if (cursor) params.set("cursor", cursor);
+
+    const res = await composioFetch(`/connected_accounts?${params.toString()}`);
+    if (!res.ok) {
+      throw new Error("Could not verify connected accounts with the provider.");
+    }
+
+    const items =
+      res.data?.items ??
+      res.data?.data ??
+      res.data?.connected_accounts ??
+      (Array.isArray(res.data) ? res.data : null);
+    if (!Array.isArray(items)) {
+      throw new Error("The connected-account response was incomplete.");
+    }
+    allItems.push(...items);
+
+    const rawNextCursor = res.data?.next_cursor ?? res.data?.nextCursor;
+    if (
+      rawNextCursor !== undefined &&
+      rawNextCursor !== null &&
+      typeof rawNextCursor !== "string"
+    ) {
+      throw new Error("The connected-account pagination metadata was invalid.");
+    }
+    const nextCursor =
+      typeof rawNextCursor === "string" && rawNextCursor.trim()
+        ? rawNextCursor.trim()
+        : null;
+
+    const totalPages = Number(res.data?.total_pages ?? res.data?.totalPages);
+    const currentPage = Number(res.data?.current_page ?? res.data?.currentPage);
+    const providerReportsMorePages =
+      Number.isFinite(totalPages) &&
+      Number.isFinite(currentPage) &&
+      totalPages > 0 &&
+      currentPage > 0 &&
+      totalPages > currentPage;
+
+    // Never silently accept a truncated page when the provider says more
+    // pages exist but omitted the cursor required to retrieve them.
+    if (!nextCursor) {
+      if (providerReportsMorePages) {
+        throw new Error("The connected-account listing ended before all pages were read.");
+      }
+      return allItems.map(mapAccount);
+    }
+
+    // A repeated cursor or an unexpectedly long listing must fail closed.
+    // Returning a partial list here could undercount a user's plan usage.
+    if (seenCursors.has(nextCursor)) {
+      throw new Error("The connected-account pagination cursor repeated.");
+    }
+    seenCursors.add(nextCursor);
+    cursor = nextCursor;
+  }
+
+  throw new Error("Connected-account listing exceeded the safe pagination limit.");
 }
 
 export async function countActiveConnections(
   nexaUserId: string
 ): Promise<number> {
   const accounts = await listUserAccounts(nexaUserId);
-  // One slot per toolkit when multiple ACTIVE rows exist for same app
-  const toolkits = new Set(
-    accounts
-      .filter((a) => isFullyConnected(a.status, a.isDisabled))
-      .map((a) => a.toolkit)
+  // One slot per connected account, not per toolkit. Multiple accounts
+  // for the same app (for example, two Gmail accounts) consume two slots.
+  // De-duplicate repeated provider rows by connected-account ID.
+  const connected = accounts.filter((a) =>
+    isFullyConnected(a.status, a.isDisabled)
   );
-  return toolkits.size;
+  const uniqueAccounts = new Set(
+    connected.map((account, index) =>
+      account.id ? `id:${account.id}` : `row:${index}`
+    )
+  );
+  return uniqueAccounts.size;
 }
 
 /**
@@ -128,7 +196,12 @@ export async function assertCanAddConnection(
   try {
     used = await countActiveConnections(nexaUserId);
   } catch {
-    used = 0;
+    return {
+      ok: false,
+      used: 0,
+      limit: Number.isFinite(maxAllowed) ? maxAllowed : Number.POSITIVE_INFINITY,
+      message: "Could not verify your connected accounts. Please retry before connecting another app.",
+    };
   }
   const limit = Number.isFinite(maxAllowed) ? maxAllowed : Number.POSITIVE_INFINITY;
   if (Number.isFinite(limit) && used >= limit) {

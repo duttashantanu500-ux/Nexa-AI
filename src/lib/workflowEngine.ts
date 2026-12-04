@@ -11,6 +11,7 @@ import { takeToken } from "./rateLimit";
 import { redactStepResult } from "./redact";
 import { resolveBridgedTool } from "./composio/actionBridge";
 import { resolveToolArgs } from "./nexa/resolveArgs";
+import { isWriteActionSlug, requiresApprovalForAction } from "./nexa/actionSafety";
 
 export interface WorkflowContext {
   list: string[];
@@ -140,10 +141,21 @@ export async function runWorkflow(params: {
     const started = new Date().toISOString();
     const inputSent = { ...(step.config || {}) };
     const onError = step.onError || "stop";
-    const maxAttempts =
-      onError === "retry" ? Math.max(1, step.retryPolicy?.maxAttempts ?? 2) : 1;
-
     const bridged = resolveBridgedTool(step.actionId);
+    // Retrying a write after a timeout or ambiguous provider response can
+    // duplicate externally visible side effects. Retry only read-only actions.
+    // The generic bridge permits a configured toolSlug override. Classify
+    // the effective slug, not just the actionId, or a read-looking actionId
+    // could override itself to a write tool and be retried unsafely.
+    const effectiveToolSlug =
+      step.config?.toolSlug || step.config?.tool_slug || bridged?.toolSlug || step.actionId;
+    const mayRetry =
+      !def?.requiresApproval &&
+      !isWriteActionSlug(effectiveToolSlug);
+    const maxAttempts =
+      onError === "retry" && mayRetry
+        ? Math.max(1, Math.min(5, step.retryPolicy?.maxAttempts ?? 2))
+        : 1;
     if (!def && !bridged) {
       results.push(
         failResult(
@@ -176,7 +188,7 @@ export async function runWorkflow(params: {
     }
 
     if (
-      (step.requiresApproval || def?.requiresApproval) &&
+      requiresApprovalForAction(effectiveToolSlug, Boolean(step.requiresApproval || def?.requiresApproval)) &&
       !simulate &&
       params.approvalGrantedForStepId !== step.id
     ) {
@@ -250,7 +262,7 @@ export async function runWorkflow(params: {
         lastNorm = detail.error;
         if (attempts < maxAttempts) await sleep(500);
       } catch (e) {
-        lastError = e instanceof Error ? e.message : "Step failed.";
+        lastError = "The workflow step failed unexpectedly. Please retry or reconnect the app.";
         if (attempts < maxAttempts) await sleep(500);
       }
     }
@@ -386,7 +398,7 @@ async function executeViaComposioBridge(
     if (typeof window !== "undefined") {
       const res = await fetch("/api/composio/execute", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await browserAuthHeaders(),
         body: JSON.stringify({
           userId,
           toolSlug: bridged.toolSlug,
@@ -413,19 +425,24 @@ async function executeViaComposioBridge(
     const { executeComposioTool } = await import("./composio/client");
     const { listUserAccounts, isFullyConnected } = await import("./composio/accounts");
     const accounts = await listUserAccounts(userId);
-    const tk = bridged.toolkit.toLowerCase();
-    const match = accounts.find((a) => {
-      if (!isFullyConnected(a.status, a.isDisabled)) return false;
-      const at = a.toolkit.toLowerCase();
-      return at === tk || at.includes(tk) || tk.includes(at);
-    });
-    if (!match) {
+    const normalizeToolkit = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const tk = normalizeToolkit(bridged.toolkit);
+    const matches = accounts.filter(
+      (account) =>
+        isFullyConnected(account.status, account.isDisabled) &&
+        normalizeToolkit(account.toolkit) === tk
+    );
+    if (matches.length !== 1) {
       return {
         ok: false,
-        message: `Connect ${bridged.toolkit} under Connections before this step can run.`,
-        error: { category: "not_configured" },
+        message: matches.length
+          ? `Multiple ${bridged.toolkit} accounts are connected. Select the intended account before running this workflow step.`
+          : `Connect ${bridged.toolkit} under Connections before this step can run.`,
+        error: { category: matches.length ? "validation" : "not_configured" },
       };
     }
+    const match = matches[0];
     const result = await executeComposioTool({
       toolSlug: bridged.toolSlug,
       userId,
@@ -440,10 +457,10 @@ async function executeViaComposioBridge(
       };
     }
     return { ok: true, message: "Done", data: result.data };
-  } catch (e) {
+  } catch {
     return {
       ok: false,
-      message: e instanceof Error ? e.message : "Could not run this step.",
+      message: "The connected app action failed unexpectedly. Please retry or reconnect the app.",
       error: { category: "server_error" },
     };
   }

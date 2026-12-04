@@ -60,6 +60,8 @@ export async function POST(req: NextRequest) {
     >;
     const defaultParent = String((body as { defaultParent?: string }).defaultParent || "").trim();
 
+    if (["notion.create_page", "notion.append_blocks"].includes(actionId)) return NextResponse.json({ ok: false, message: "Please approve this action first." }, { status: 403 });
+
     if (!actionId) {
       return NextResponse.json({ ok: false, message: "Please sign in first." }, { status: 400 });
     }

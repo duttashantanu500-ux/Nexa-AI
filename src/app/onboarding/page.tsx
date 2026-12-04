@@ -190,13 +190,22 @@ export default function OnboardingPage() {
     }
     const r = await startProCheckout();
     setUpgrading(false);
-    if (r.ok && r.checkoutUrl) {
-      window.location.href = r.checkoutUrl;
+    if (!r.ok) {
+      setError(r.message);
+      router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
       return;
     }
-    setError(
-      r.message || "Could not start checkout. You can upgrade later from Plans."
-    );
+    if (!r.checkoutUrl) {
+      setError("Could not open checkout. You can upgrade later from Plans.");
+      router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
+      return;
+    }
+    if (!r.checkoutUrl) {
+      setError("Could not open checkout. You can upgrade later from Plans.");
+      router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
+      return;
+    }
+    window.location.href = r.checkoutUrl;
     router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
   };
 

@@ -25,12 +25,17 @@ export function UpgradeLimitModal({ open, message, onClose, detail }: Props) {
     setBusy(true);
     setErr("");
     const r = await startProCheckout();
-    if (r.ok && r.checkoutUrl) {
-      window.location.href = r.checkoutUrl;
+    if (!r.ok) {
+      setErr(r.message);
+      setBusy(false);
       return;
     }
-    setErr(r.message || "Could not open checkout.");
-    setBusy(false);
+    if (!r.checkoutUrl) {
+      setErr("Could not open checkout. Please try again.");
+      setBusy(false);
+      return;
+    }
+    window.location.href = r.checkoutUrl;
   };
 
   return (

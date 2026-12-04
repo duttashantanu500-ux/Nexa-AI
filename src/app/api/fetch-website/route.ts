@@ -1,73 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
-
+import { requireAuthUser, isSafeOutboundUrl } from "@/lib/apiAuth";
+export const runtime = "nodejs";
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
-    const { url } = await req.json();
-
-    if (!url || typeof url !== "string") {
+    const body = await req.json().catch(() => ({}));
+    if (typeof body.url !== "string" || !body.url.trim()) {
       return NextResponse.json({ error: "URL is required" }, { status: 400 });
     }
-
-    // Basic validation
     let parsed: URL;
-    try {
-      parsed = new URL(url);
-      if (!["http:", "https:"].includes(parsed.protocol)) {
-        return NextResponse.json({ error: "Only HTTP/HTTPS URLs are allowed" }, { status: 400 });
-      }
-    } catch {
-      return NextResponse.json({ error: "Invalid URL" }, { status: 400 });
-    }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "NexaBot/1.0 (Business Analysis)",
-        Accept: "text/html,application/xhtml+xml",
-      },
-      redirect: "follow",
+    try { parsed = new URL(body.url); }
+    catch { return NextResponse.json({ error: "Enter a valid website address." }, { status: 400 }); }
+    const safe = isSafeOutboundUrl(parsed.toString());
+    if (!safe.ok) return NextResponse.json({ error: safe.message }, { status: 400 });
+    const response = await fetch(safe.url, {
+      signal: AbortSignal.timeout(8000),
+      headers: { "User-Agent": "NexaBot/1.0", Accept: "text/html,application/xhtml+xml" },
+      redirect: "error",
     });
-
-    clearTimeout(timeout);
-
-    if (!res.ok) {
-      return NextResponse.json(
-        { error: `Failed to fetch: ${res.status}` },
-        { status: 400 }
-      );
-    }
-
-    const html = await res.text();
-
-    // Very lightweight extraction (remove scripts/styles/nav noise)
-    let text = html
+    if (!response.ok) return NextResponse.json({ error: "Could not read that website." }, { status: 400 });
+    const html = (await response.text()).slice(0, 1_000_000);
+    const content = html
       .replace(/<script[\s\S]*?<\/script>/gi, " ")
       .replace(/<style[\s\S]*?<\/style>/gi, " ")
       .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
       .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
       .replace(/<header[\s\S]*?<\/header>/gi, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    // Limit size
-    if (text.length > 14000) {
-      text = text.slice(0, 14000) + "…";
-    }
-
-    return NextResponse.json({
-      url,
-      content: text,
-      length: text.length,
-    });
-  } catch (err: any) {
-    console.error("Website fetch error:", err);
-    return NextResponse.json(
-      { error: err?.message || "Failed to fetch website" },
-      { status: 500 }
-    );
+      .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 14000);
+    return NextResponse.json({ url: safe.url, content, length: content.length });
+  } catch {
+    return NextResponse.json({ error: "Could not read that website. Check the address and try again." }, { status: 400 });
   }
 }

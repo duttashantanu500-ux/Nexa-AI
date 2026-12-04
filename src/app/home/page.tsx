@@ -181,14 +181,7 @@ export default function HomePage() {
             <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Connect</div>
             <p className="mt-1 text-xs text-zinc-500">Link Gmail, Slack, Notion, and more</p>
           </Link>
-          <Link
-            href="/activity"
-            className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
-          >
-            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Work Board</div>
-            <p className="mt-1 text-xs text-zinc-500">See runs, results, and issues</p>
-          </Link>
-        </section>
+  </section>
 
         <section className="space-y-3">
           <div className="flex items-center justify-between">

@@ -42,7 +42,7 @@ function DetailInner() {
   const [msg, setMsg] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [limitOpen, setLimitOpen] = useState(false);
-  const [limitMsg, setLimitMsg] = useState(LIMIT_MESSAGES.connections);
+  const [limitMsg, setLimitMsg] = useState<string>(LIMIT_MESSAGES.connections);
   const [comfyUrl, setComfyUrl] = useState("");
   const [workspaceName, setWorkspaceName] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
@@ -113,9 +113,17 @@ function DetailInner() {
       return;
     }
     try {
+      const accessToken = await resolveAccessToken();
+      if (!accessToken) {
+        router.replace("/login");
+        return;
+      }
       const res = await fetch(
         `/api/connections/status?userId=${encodeURIComponent(uid)}`,
-        { cache: "no-store" }
+        {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }
       );
       const data = await res.json().catch(() => ({}));
       const row = (data?.statuses || {})[id] || {};
@@ -181,11 +189,18 @@ function DetailInner() {
       return;
     }
     try {
+      const accessToken = await resolveAccessToken();
+      if (!accessToken) {
+        setMsg("Please sign in again, then try connecting.");
+        setBusy(false);
+        return;
+      }
       const res = await fetch(`/api/oauth/${def.id}/start?userId=${encodeURIComponent(uid)}`, {
         cache: "no-store",
+        headers: { Authorization: `Bearer ${accessToken}` },
       });
       const data = await res.json().catch(() => ({}));
-      if (data.url) {
+      if (data.ok && data.url) {
         window.location.href = data.url;
         return;
       }
@@ -322,9 +337,15 @@ function DetailInner() {
         setBusy(false);
         return;
       }
+      const accessToken = await resolveAccessToken();
+      if (!accessToken) {
+        setMsg("Please sign in again, then try saving.");
+        setBusy(false);
+        return;
+      }
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({ userId: uid, apiKey: key }),
       });
       const data = await res.json().catch(() => ({}));

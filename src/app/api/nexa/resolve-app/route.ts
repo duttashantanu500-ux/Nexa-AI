@@ -5,6 +5,7 @@ import {
 } from "@/lib/nexa/capabilityDiscovery";
 import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +18,11 @@ export const maxDuration = 30;
  */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthUser(req);
+    if ("error" in auth) return auth.error;
     const body = await req.json().catch(() => ({}));
+    const mismatch = assertUserIdMatch(auth.userId, body.userId);
+    if (mismatch) return mismatch;
     const text = String(body.message || body.text || body.q || "").trim();
     if (!text) {
       return NextResponse.json(
@@ -26,7 +31,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const userId = composioUserId(String(body.userId || ""));
+    const userId = composioUserId(auth.userId);
     let connectedSlugs: string[] = Array.isArray(body.connectedSlugs)
       ? body.connectedSlugs.map(String)
       : [];

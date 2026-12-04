@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listUserAccounts } from "@/lib/composio/accounts";
+import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import {
   composioConfigured,
   composioUserId,
   executeComposioTool,
 } from "@/lib/composio/client";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,19 +65,33 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(String(body.userId || ""));
+    const authUser = await requireAuthUser(req);
+    if ("error" in authUser) return authUser.error;
+    const parsed = await req.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ ok: false, error: "A valid execution request is required." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
+    const mismatch = assertUserIdMatch(authUser.userId, body.userId);
+    if (mismatch) return mismatch;
+    const userId = composioUserId(authUser.userId);
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    const args =
-      body.arguments && typeof body.arguments === "object"
-        ? body.arguments
-        : {};
-    let connectedAccountId = body.connectedAccountId
-      ? String(body.connectedAccountId)
+    if (body.arguments !== undefined && (!body.arguments || typeof body.arguments !== "object" || Array.isArray(body.arguments))) {
+      return NextResponse.json({ ok: false, error: "Action arguments must be an object." }, { status: 400 });
+    }
+    const args = body.arguments ? body.arguments as Record<string, unknown> : {};
+    if (JSON.stringify(args).length > 65536) {
+      return NextResponse.json({ ok: false, error: "Action arguments are too large." }, { status: 413 });
+    }
+    let connectedAccountId = typeof body.connectedAccountId === "string" && body.connectedAccountId.trim()
+      ? body.connectedAccountId.trim()
       : undefined;
     const toolkitHint = String(body.toolkit || body.app || "")
       .toLowerCase()
       .trim();
+    if (toolSlug.length > 200 || toolkitHint.length > 100 || (connectedAccountId && connectedAccountId.length > 200)) {
+      return NextResponse.json({ ok: false, error: "The execution request is too large." }, { status: 413 });
+    }
 
     if (!userId) {
       return NextResponse.json(
@@ -90,10 +106,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // This legacy endpoint has no persisted approval token. Never let it
+    // execute data-changing actions; those must use Nexa's approved plan flow.
+    if (isWriteActionSlug(toolSlug)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Please approve this action in Nexa first.",
+          status: 403,
+        },
+        { status: 403 }
+      );
+    }
+
     const accounts = await listUserAccounts(userId);
     const active = accounts.filter((a) =>
-      /ACTIVE|CONNECTED|SUCCESS/i.test(String(a.status || ""))
+      isFullyConnected(a.status, a.isDisabled)
     );
+    const normalizeToolkit = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (!active.length) {
       return NextResponse.json(
         {
@@ -105,39 +136,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const hint = toolkitHint || toolkitHintFromSlug(toolSlug);
+    const normalizedHint = normalizeToolkit(hint);
+
     if (connectedAccountId) {
       const owned = active.find((a) => a.id === connectedAccountId);
       if (!owned) {
         return NextResponse.json(
-          {
-            ok: false,
-            error: "That connection is not available on your account.",
-          },
+          { ok: false, error: "That connection is not available on your account." },
           { status: 403 }
         );
       }
-    } else {
-      // Pick the right connected account for this tool (any of 2000+ apps)
-      const hint = toolkitHint || toolkitHintFromSlug(toolSlug);
-      if (hint) {
-        const match = active.find((a) => {
-          const at = String(a.toolkit || "").toLowerCase();
-          return at === hint || at.includes(hint) || hint.includes(at);
-        });
-        if (match) {
-          connectedAccountId = match.id;
-        } else {
-          return NextResponse.json(
-            {
-              ok: false,
-              error: `Connect ${hint} under Connections before this action can run.`,
-            },
-            { status: 403 }
-          );
-        }
-      } else if (active.length === 1) {
-        connectedAccountId = active[0].id;
+      if (normalizedHint && normalizeToolkit(owned.toolkit) !== normalizedHint) {
+        return NextResponse.json(
+          { ok: false, error: "The selected connection does not match this action's app." },
+          { status: 400 }
+        );
       }
+    } else if (normalizedHint) {
+      const matches = active.filter(
+        (a) => normalizeToolkit(a.toolkit) === normalizedHint
+      );
+      if (matches.length > 1) {
+        return NextResponse.json(
+          { ok: false, error: `Multiple ${hint} accounts are connected. Specify the connection you want to use.` },
+          { status: 409 }
+        );
+      }
+      if (matches.length === 1) {
+        connectedAccountId = matches[0].id;
+      } else {
+        return NextResponse.json(
+          { ok: false, error: `Connect ${hint} under Connections before this action can run.` },
+          { status: 403 }
+        );
+      }
+    } else if (active.length === 1) {
+      connectedAccountId = active[0].id;
+    } else {
+      return NextResponse.json(
+        { ok: false, error: "Specify which connected account this action should use." },
+        { status: 409 }
+      );
     }
 
     const result = await executeComposioTool({
@@ -148,8 +188,12 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.ok) {
+      const providerError = String(result.error || "");
+      const authish = /auth|token|connect|permission|unauthorized|401|403/i.test(providerError);
       return NextResponse.json(
-        { ok: false, error: result.error || "Tool execution failed" },
+        { ok: false, error: authish
+          ? "The connected app needs attention. Please reconnect it and try again."
+          : "The connected app action failed unexpectedly. Please retry." },
         { status: 500 }
       );
     }

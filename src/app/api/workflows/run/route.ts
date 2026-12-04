@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runWorkflow } from "@/lib/workflowEngine";
 import type { WorkflowStep } from "@/types";
+import { requireAuthUser } from "@/lib/apiAuth";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json();
     const steps = (body.steps || []) as WorkflowStep[];
@@ -14,9 +18,22 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    const hasWriteAction = steps.some((step) => {
+      const config = step.config || {};
+      const slug = String(config.toolSlug || config.tool_slug || step.actionId || "");
+      return isWriteActionSlug(slug);
+    });
+    if (hasWriteAction) {
+      return NextResponse.json(
+        { ok: false, status: "waiting_for_approval", error: "Approve actions before they change anything." },
+        { status: 403 }
+      );
+    }
+
     const result = await runWorkflow({
       steps,
       simulate: Boolean(body.simulate),
+      connections: { userId: auth.userId },
     });
     return NextResponse.json(result);
   } catch (err: any) {

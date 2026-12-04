@@ -116,7 +116,8 @@ export async function fetchBillingStatus(
     // Force connection limit to product policy even if older API returns Infinity
     const limits = {
       ...(data.limits || plan.limits),
-      maxConnections: MAX_COMPOSIO_CONNECTIONS,
+      maxConnections:
+        data.limits?.maxConnections ?? plan.limits.maxConnections,
     };
     const state: ClientBillingState = {
       planId,
@@ -200,9 +201,11 @@ function writeStatusCacheCount(used: number) {
 async function fetchConnectedCountForUser(userId: string): Promise<number> {
   if (!userId) return 0;
   try {
+    const token = await resolveAccessToken();
+    if (!token) return readStatusCacheCount();
     const res = await fetch(
       `/api/composio/connections?userId=${encodeURIComponent(userId)}`,
-      { cache: "no-store" }
+      { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }
     );
     const data = await res.json().catch(() => ({}));
     if (typeof data.used === "number") {
@@ -318,10 +321,7 @@ export function canConnectService(
   activeConnectionCount: number,
   billing: ClientBillingState
 ): { ok: true } | { ok: false; message: string } {
-  const max = Math.min(
-    billing.limits.maxConnections,
-    MAX_COMPOSIO_CONNECTIONS
-  );
+  const max = billing.limits.maxConnections;
   if (activeConnectionCount >= max) {
     return { ok: false, message: LIMIT_MESSAGES.connections };
   }

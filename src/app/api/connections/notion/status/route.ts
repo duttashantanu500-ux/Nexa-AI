@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { notionOAuthConfigured } from "@/lib/connectors/notionAuth";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 import { getConnection } from "@/lib/connectors/tokenStore";
 
 function json(body: Record<string, unknown>, status = 200) {
@@ -11,6 +12,10 @@ function json(body: Record<string, unknown>, status = 200) {
 
 /** Token-only status — no remote health check. Matches batch status for speed + usage sync. */
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
+  const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+  if (mismatch) return mismatch;
   if (!notionOAuthConfigured()) {
     return json({
       configured: false,
@@ -21,7 +26,7 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const userId = req.nextUrl.searchParams.get("userId")?.trim() || "";
+  const userId = auth.userId;
   if (!userId) {
     return json({
       configured: true,

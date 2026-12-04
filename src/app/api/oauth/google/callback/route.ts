@@ -1,100 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
+import { saveConnection, verifyOAuthState } from "@/lib/connectors/tokenStore";
+import { oauthAppOrigin } from "@/lib/oauthOrigin";
 
-/**
- * Google OAuth callback. Exchanges code for tokens server-side.
- * Tokens are NOT returned to the browser as secrets in the URL.
- * For MVP without encrypted vault: store only non-secret connection flag is insufficient —
- * we require SUPABASE + encrypted storage later. For now mark success only if token exchange works,
- * and store a short-lived session cookie with access token hash indicator (not the raw refresh in client JS).
- */
 export async function GET(req: NextRequest) {
+  const origin = oauthAppOrigin(req);
+  const state = req.nextUrl.searchParams.get("state");
   const code = req.nextUrl.searchParams.get("code");
   const error = req.nextUrl.searchParams.get("error");
-  const stateRaw = req.nextUrl.searchParams.get("state");
-  const appUrl =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : req.nextUrl.origin);
-
-  if (error) {
-    return NextResponse.redirect(
-      `${appUrl}/connections?oauth=error&message=${encodeURIComponent(error)}`
-    );
-  }
-
-  if (!code) {
-    return NextResponse.redirect(
-      `${appUrl}/connections?oauth=error&message=missing_code`
-    );
-  }
+  const stateValue = verifyOAuthState(state);
+  if (!stateValue) return NextResponse.redirect(`${origin}/connections?oauth=error&message=session`);
+  const [userId, providerRaw] = stateValue.split("|");
+  const provider = ["gmail", "gdrive", "gcal"].includes(providerRaw) ? providerRaw : "";
+  if (!userId || !provider) return NextResponse.redirect(`${origin}/connections?oauth=error&message=session`);
+  if (error) return NextResponse.redirect(`${origin}/connections?oauth=error&provider=${provider}`);
+  if (!code) return NextResponse.redirect(`${origin}/connections?oauth=error&provider=${provider}`);
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!clientId || !clientSecret) {
-    return NextResponse.redirect(
-      `${appUrl}/connections?oauth=error&message=missing_credentials`
-    );
-  }
-
-  const redirectUri = `${appUrl}/api/oauth/google/callback`;
-
+  if (!clientId || !clientSecret) return NextResponse.redirect(`${origin}/connections?oauth=error&provider=${provider}`);
   try {
+    const redirectUri = `${origin}/api/oauth/google/callback`;
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code,
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: redirectUri,
-        grant_type: "authorization_code",
-      }),
+      body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }),
+      signal: AbortSignal.timeout(15000),
     });
-
-    const tokens = await tokenRes.json();
-    if (!tokenRes.ok || !tokens.access_token) {
-      return NextResponse.redirect(
-        `${appUrl}/connections?oauth=error&message=${encodeURIComponent(
-          tokens.error || "token_exchange_failed"
-        )}`
-      );
-    }
-
-    let provider = "gmail";
-    try {
-      if (stateRaw) {
-        const st = JSON.parse(Buffer.from(stateRaw, "base64url").toString());
-        provider = st.provider || "gmail";
-      }
-    } catch {
-      /* */
-    }
-
-    // Real OAuth succeeded. We do NOT put refresh_token in localStorage.
-    // Set httpOnly cookie with access token for server routes (short-lived MVP).
-    // Production should use encrypted DB vault.
-    const res = NextResponse.redirect(
-      `${appUrl}/connections?oauth=success&provider=${provider}`
-    );
-
-    const maxAge = tokens.expires_in || 3600;
-    res.cookies.set(`nexa_google_${provider}`, tokens.access_token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: Math.min(maxAge, 3600),
+    const tokens = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !tokens.access_token) return NextResponse.redirect(`${origin}/connections?oauth=error&provider=${provider}`);
+    const saved = await saveConnection({
+      userId, connectorId: "google", accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token || undefined,
+      workspaceName: provider === "gmail" ? "Google Mail" : provider === "gdrive" ? "Google Drive" : "Google Calendar",
+      scopes: typeof tokens.scope === "string" ? tokens.scope.split(/\\s+/).filter(Boolean) : undefined,
+      connectedAt: new Date().toISOString(), lastVerifiedAt: new Date().toISOString(),
     });
-
-    if (tokens.refresh_token && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      // Placeholder: vault write would go here
-    }
-
-    return res;
-  } catch (err: any) {
-    return NextResponse.redirect(
-      `${appUrl}/connections?oauth=error&message=${encodeURIComponent(
-        err?.message || "oauth_failed"
-      )}`
-    );
+    if (!saved.ok) return NextResponse.redirect(`${origin}/connections?oauth=error&provider=${provider}&message=save`);
+    return NextResponse.redirect(`${origin}/connections?oauth=success&provider=${provider}`);
+  } catch {
+    return NextResponse.redirect(`${origin}/connections?oauth=error&provider=${provider}`);
   }
 }

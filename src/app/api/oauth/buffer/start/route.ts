@@ -5,8 +5,11 @@ import {
   signBufferOAuthState,
 } from "@/lib/connectors/bufferAuth";
 import { oauthAppOrigin } from "@/lib/oauthOrigin";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     if (!bufferOAuthConfigured()) {
       return NextResponse.json(
@@ -15,7 +18,9 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const userId = req.nextUrl.searchParams.get("userId")?.trim();
+    const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+    if (mismatch) return mismatch;
+    const userId = auth.userId;
     if (!userId) {
       return NextResponse.json(
         { error: "Please sign in and try Connect again." },
@@ -64,13 +69,11 @@ export async function GET(req: NextRequest) {
     url.searchParams.set("code_challenge", challenge);
     url.searchParams.set("code_challenge_method", "S256");
 
-    return NextResponse.redirect(url.toString());
+    return NextResponse.json({ ok: true, url: url.toString() });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Could not start Buffer login.";
     return NextResponse.json(
       {
         error: "Could not start Buffer connection. Please try again.",
-        detail: msg,
       },
       { status: 500 }
     );

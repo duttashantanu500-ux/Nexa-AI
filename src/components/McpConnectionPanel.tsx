@@ -77,7 +77,7 @@ export function McpConnectionPanel({
     if (!userId) return;
     const url = endpoint.trim();
     if (!url) {
-      setBanner("Enter the address of your server.");
+      setBanner("Enter the address of your tool service.");
       return;
     }
     setBusy(true);
@@ -115,7 +115,7 @@ export function McpConnectionPanel({
       await refresh();
     } catch {
       applyStatus("error");
-      setBanner("Could not reach this server. Please try again.");
+      setBanner("Couldn't connect. Check the address and try again.");
     }
     setBusy(false);
   };
@@ -161,11 +161,11 @@ export function McpConnectionPanel({
       const data = await res.json();
       setBanner(
         data.message ||
-          (data.ok ? "Connected successfully." : "Couldn't reach this server.")
+          (data.ok ? "Connected." : "Couldn't connect. Check the address and try again.")
       );
       await refresh();
     } catch {
-      setBanner("Couldn't reach this server.");
+      setBanner("Couldn't connect. Check the address and try again.");
     }
     setBusy(false);
   };
@@ -209,11 +209,10 @@ export function McpConnectionPanel({
       {!connected && (
         <section className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            Add your own connection
+            Add another app
           </h2>
           <p className="text-xs text-zinc-500">
-            Enter a name and the secure address of your server. Nexa will check
-            that it responds and list the tools it offers.
+            Add a name and secure address. Nexa will check the address and show the actions it offers.
           </p>
           <label className="block space-y-1">
             <span className="text-xs text-zinc-500">Name</span>
@@ -225,7 +224,7 @@ export function McpConnectionPanel({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs text-zinc-500">Server address</span>
+            <span className="text-xs text-zinc-500">Website address</span>
             <input
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
@@ -242,7 +241,7 @@ export function McpConnectionPanel({
               type="password"
               value={authToken}
               onChange={(e) => setAuthToken(e.target.value)}
-              placeholder="Only if your server requires one"
+              placeholder="Access key, if needed"
               className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
               autoComplete="off"
             />
@@ -275,17 +274,15 @@ export function McpConnectionPanel({
                 onClick={() => void test()}
                 className="rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700"
               >
-                {busy ? "Working…" : "Test connection"}
+                {busy ? "Working…" : "Check connection"}
               </button>
               <button
                 type="button"
                 disabled={busy}
-                onClick={() =>
-                  void refresh().then(() => setBanner("Tool list updated."))
-                }
+                onClick={() => void test()}
                 className="rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700"
               >
-                Refresh tools
+                Refresh actions
               </button>
               <button
                 type="button"
@@ -299,20 +296,19 @@ export function McpConnectionPanel({
           </section>
 
           <section className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-            <h2 className="text-sm font-semibold">Tools</h2>
+            <h2 className="text-sm font-semibold">Actions</h2>
             <p className="text-xs text-zinc-500">
-              Choose which tools your AI employees may use. New tools stay off until you
-              allow them.
+              Choose which actions employees can use. New actions stay off until you allow them.
             </p>
             {discovered.length === 0 ? (
               <p className="text-sm text-zinc-500">
-                No tools found on this server.
+                No actions found yet.
               </p>
             ) : (
               <ul className="max-h-80 space-y-2 overflow-y-auto">
                 {discovered.map((t) => (
                   <li
-                    key={t.name}
+                    key={t.name.replace(/[_\.\-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}
                     className="flex items-start gap-3 rounded-lg border border-zinc-100 px-3 py-2 dark:border-zinc-800"
                   >
                     <input
@@ -339,7 +335,7 @@ export function McpConnectionPanel({
                       </div>
                       {t.description && (
                         <p className="mt-0.5 text-xs text-zinc-500">
-                          {t.description}
+                          {/\b(?:api|server|schema|database|json|http|oauth|mcp|endpoint|token)\b/i.test(t.description) ? "Available action" : t.description}
                         </p>
                       )}
                     </div>

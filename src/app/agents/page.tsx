@@ -159,7 +159,7 @@ export default function AgentsPage() {
         <PageHeader
           page="agents"
           title="Your digital team"
-          subtitle="Hire AI employees once. Assign work, review results, and reuse them — like a real workforce."
+          subtitle="Create employees and manage their work."
           actions={
             <Link
               href="/agents/new"
@@ -171,6 +171,7 @@ export default function AgentsPage() {
         />
 
         <WorkforceChat
+          onEmployeeCreated={() => { void refresh(); }}
           agentNames={agents.map((a) => a.name).filter(Boolean)}
           agentIdsByName={Object.fromEntries(
             agents.filter((a) => a.name && a.id).map((a) => [a.name as string, a.id])

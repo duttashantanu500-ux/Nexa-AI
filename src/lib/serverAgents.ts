@@ -1,15 +1,13 @@
 /**
  * Server-side agent helpers (Supabase).
- * Requires schema_agents.sql + SUPABASE_SERVICE_ROLE_KEY.
+ * Uses the server-only database role.
  */
 
 import { createClient } from "@supabase/supabase-js";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -18,9 +16,7 @@ function adminClient() {
 
 export function hasServerAgents(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      (process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
   );
 }
 
@@ -216,7 +212,7 @@ export async function upsertServerAgent(params: {
   schedule?: any;
 }): Promise<{ ok: true; id: string; version: number } | { ok: false; error: string }> {
   const sb = adminClient();
-  if (!sb) return { ok: false, error: "Server storage is not configured." };
+  if (!sb) return { ok: false, error: "Employee service is temporarily unavailable." };
   if (!params.userId || !params.name?.trim()) return { ok: false, error: "Name is required." };
 
   const status = params.status || "active";
@@ -401,9 +397,51 @@ export async function finishAgentRun(
     .update({
       status,
       summary: summary || null,
-      finished_at: new Date().toISOString(),
+      ended_at: new Date().toISOString(),
     })
     .eq("id", runId);
+}
+
+
+/**
+ * Mark schedule runs abandoned by a crashed worker as failed.
+ * Never replay them: a provider may have completed the write before the crash.
+ */
+export async function recoverInterruptedAgentRuns(staleMinutes = 5): Promise<number> {
+  const sb = adminClient();
+  if (!sb) return 0;
+  const cutoff = new Date(Date.now() - Math.max(1, staleMinutes) * 60_000).toISOString();
+  const { data: stale, error } = await sb
+    .from("nexa_runs")
+    .select("id, trigger_source")
+    .eq("status", "running")
+    .lt("started_at", cutoff)
+    .limit(100);
+  if (error || !stale?.length) return 0;
+
+  let recovered = 0;
+  const endedAt = new Date().toISOString();
+  for (const run of stale) {
+    const { data: claimed, error: updateError } = await sb
+      .from("nexa_runs")
+      .update({
+        status: "failed",
+        summary: "This run was interrupted. Check the connected app before starting it again.",
+        ended_at: endedAt,
+      })
+      .eq("id", run.id)
+      .eq("status", "running")
+      .select("id")
+      .maybeSingle();
+    if (updateError || !claimed) continue;
+    recovered++;
+    const source = String(run.trigger_source || "");
+    if (source.startsWith("schedule:")) {
+      const scheduleId = source.slice("schedule:".length).trim();
+      if (scheduleId) await recordScheduleFailure(scheduleId, "failed");
+    }
+  }
+  return recovered;
 }
 
 export async function listRunsForAgent(

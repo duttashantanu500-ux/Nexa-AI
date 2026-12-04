@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveIdeogramToken } from "@/lib/connectors/ideogramAuth";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export async function GET(req: NextRequest) {
-  const userId = req.nextUrl.searchParams.get("userId")?.trim() || "";
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
+  const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+  if (mismatch) return mismatch;
+  const userId = auth.userId;
   if (!userId) {
     return NextResponse.json(
       {

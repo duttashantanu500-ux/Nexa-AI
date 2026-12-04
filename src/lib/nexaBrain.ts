@@ -9,7 +9,7 @@ You are Nexa, the command center for a digital workforce product.
 
 Users hire AI employees, connect real apps, assign work, and see results.
 You are not a general chatbot, tutor, therapist, or coding assistant.
-You only help with: AI team, connected apps, hiring, running work, Work Board, vault, settings, and plans.
+You only help with: AI team, connected apps, hiring, running work, recent work, vault, settings, and plans.
 
 Language rules:
 - Say "AI employee" or "employee", never "agent" in user-facing text.
@@ -23,20 +23,21 @@ Product loop (always true):
 1. Connect apps under Connections (limited slots per plan).
 2. Hire AI employees on Hiring Desk with clear steps.
 3. Open an employee and Start work (or enable a schedule).
-4. Results, failures, and approvals appear on the Work Board.
-5. Chat can read connected apps (list/check/show) and route to the right page.
+4. Results, failures, and approvals appear on the recent work.
+5. Main chat can read connected apps and prepare write actions; every write is shown for explicit user approval before execution.
 
-Empty Work Board usually means no runs yet — not a bug. User must Start work on an employee.
+Empty recent work usually means no runs yet — not a bug. User must Start work on an employee.
 `.trim();
 
 export const NEXA_CAPABILITIES = `
 What Nexa can do:
 - Hire and refine AI employees (roles, steps, schedule).
 - List team, open an employee, start work.
-- Show Work Board status (runs, failures, needs approval).
+- Show recent work status (runs, failures, needs approval).
 - List connected apps and remaining connection slots.
 - Search thousands of connectable apps on Connections (not a fixed shortlist).
 - Run read actions on connected apps when that app is linked.
+- Prepare write actions such as sending email or posting a message, collect required details, show the exact action, and execute only after the user explicitly approves.
 - Open Connections, Vault, Settings, Plans when asked.
 - Explain why a step needs an app connected or a channel/page picked.
 
@@ -91,9 +92,9 @@ When something fails or is empty:
 - No connections → open Connections; explain slot limit briefly.
 - App not connected → name the app and open Connections; tell them to search the full catalogue.
 - No employees → open Hiring Desk with a concrete role suggestion.
-- No runs on Work Board → tell user to open an employee and Start work.
+- No recent work → suggest opening an employee to assign a task.
 - Tool error → soft message, never dump stack traces or provider names.
-- Write action requested in chat → say employee run / approval is the safe path.
+- Write action requested in chat → prepare a plan, collect missing details, show the exact action, and ask for approval before execution.
 `.trim();
 
 export function buildNexaSystemPrompt(ctx: {
@@ -128,31 +129,24 @@ export function buildNexaSystemPrompt(ctx: {
     team,
     apps,
     runs,
-    "Respond with short practical guidance. If an action requires a page, say you are opening it. If an app read is needed, say you are checking it — the runtime will execute tools separately. Offer one clear next step. Never claim Nexa only supports a small fixed list of apps.",
+    "Respond with short practical guidance. If an action requires a page, say you are opening it. If an app read is needed, say you are checking it — the runtime will execute tools separately. Offer one clear next step. Never claim Nexa only supports a small fixed list of apps. Use plain everyday language. Never mention internal technical terms, system names, databases, schemas, APIs, endpoints, servers, deployments, providers, models, tokens, or background jobs. If something is unavailable, say it is temporarily unavailable and give one useful next step.",
   ]
     .filter(Boolean)
     .join("\n\n");
 }
 
-/** Phrases Nexa should never show users. */
+/** Remove internal language from customer-facing chat replies. */
 export function scrubPublicText(text: string): string {
-  return String(text || "")
-    .replace(/\bComposio\b/gi, "")
-    .replace(/\bOAuth\b/gi, "sign-in")
-    .replace(/\bAPI[_\s-]?key\b/gi, "")
-    .replace(/\b(openai|anthropic|gemini|groq|ollama|openrouter|deepseek)\b/gi, "")
-    .replace(/\bAI agent\b/gi, "AI employee")
-    .replace(/\bagents\b/gi, "employees")
-    .replace(/\bagent\b/gi, "employee")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  const blocked = /\b(?:supabase|database|schema|sql|api|endpoint|backend|server|deployment|migration|provider|model|token|oauth|composio|cron|rls|json|http|rest|webhook|callback|payload|rpc|jwt|idempotency|typescript|react|next\.js|vercel|environment variables?|service role)\b/i;
+  const parts = String(text || "").split(/(?<=[.!?])\s+|\n+/);
+  return parts.filter((part) => part.trim() && !blocked.test(part)).join(" ").replace(/\bAI agent\b/gi, "AI employee").replace(/\bagents\b/gi, "employees").replace(/\bagent\b/gi, "employee").replace(/\s{2,}/g, " ").trim();
 }
 
 /** High-signal phrases for product navigation without LLM. */
 export const NAV_PATTERNS: { re: RegExp; path: string; say: string }[] = [
   { re: /\bhiring desk\b|\bhire\b/i, path: "/agents/new", say: "Opening Hiring Desk." },
   { re: /\b(ai )?team\b|\bemployees?\b.*\blist\b/i, path: "/agents", say: "Opening your AI team." },
-  { re: /\bwork board\b|\bactivity\b|\brun history\b/i, path: "/activity", say: "Opening Work Board." },
+  { re: /\bactivity\b|\brun history\b/i, path: "/agents", say: "Opening your employees." },
   { re: /\bconnections?\b|\bconnect (an? )?app\b/i, path: "/connections", say: "Opening Connections." },
   { re: /\bvault\b/i, path: "/vault", say: "Opening Vault." },
   { re: /\bsettings\b|\bprofile\b/i, path: "/settings", say: "Opening Settings." },
@@ -167,6 +161,6 @@ export function chatSuggestions(ctx: {
   const out: string[] = [];
   if (ctx.connectedLabels?.[0]) out.push(`Check ${ctx.connectedLabels[0]}`);
   if (ctx.agentNames?.[0]) out.push(`Open ${ctx.agentNames[0]}`);
-  out.push("What's connected", "List my team", "Hire a research employee", "Work board");
+  out.push("What's connected", "List my team", "Hire a research employee");
   return out.slice(0, 5);
 }

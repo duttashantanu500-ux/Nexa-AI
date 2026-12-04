@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { signOAuthState } from "@/lib/connectors/tokenStore";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 function appOrigin(): string {
   if (process.env.NEXT_PUBLIC_APP_URL) {
@@ -12,19 +13,23 @@ function appOrigin(): string {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const clientId = process.env.NOTION_CLIENT_ID?.trim();
     if (!clientId) {
       return NextResponse.json(
         {
           error:
-            "Notion is not configured. Set NOTION_CLIENT_ID and NOTION_CLIENT_SECRET in Vercel.",
+            "Notion connection is temporarily unavailable. Please try again later.",
         },
         { status: 503 }
       );
     }
 
-    const userId = req.nextUrl.searchParams.get("userId")?.trim();
+    const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+    if (mismatch) return mismatch;
+    const userId = auth.userId;
     if (!userId) {
       return NextResponse.json(
         {
@@ -56,7 +61,7 @@ export async function GET(req: NextRequest) {
       redirect
     )}&state=${encodeURIComponent(state)}`;
 
-    return NextResponse.redirect(url);
+    return NextResponse.json({ ok: true, url });
   } catch (e) {
     console.error("[oauth/notion/start]", e);
     return NextResponse.json(

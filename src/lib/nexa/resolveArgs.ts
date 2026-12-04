@@ -13,6 +13,7 @@ export type ArgContext = {
   userId: string;
   toolkit: string;
   toolSlug: string;
+  accountId?: string;
   message?: string;
   args?: Record<string, unknown>;
 };
@@ -48,9 +49,9 @@ export function extractMessageBody(text: string): string {
 
   const patterns = [
     // send hello to #general / post update in channel
-    /\b(?:send|post)\s+(.+?)\s+(?:to|on|in)\s+(?:#|[a-zA-Z0-9@])/i,
-    /\b(?:saying|message|text|body|content)\s*[:：]\s*["']?(.+?)["']?\s*$/i,
-    /\b(?:say|post|send)\s+["'](.+?)["']/i,
+    /\b(?:send|post|reply|forward)\s+(.+?)\s+(?:to|on|in)\s+(?:#|[a-zA-Z0-9@])/i,
+    /\b(?:saying|message|text|body|content|reply(?:ing)? with|forward note)\s*[:：]?\s*["']?(.+?)["']?\s*$/i,
+    /\b(?:say|post|send|reply|forward)\s+["'](.+?)["']/i,
     /:\s*["'](.+?)["']\s*$/i,
   ];
   for (const re of patterns) {
@@ -120,56 +121,17 @@ async function resolveSlackChannel(
     arguments: {},
     connectedAccountId: accountId,
   });
-  if (!result.ok) return hint ? `#${hint}` : "";
+  if (!result.ok) return "";
   const channels = digChannels(result.data);
-  if (!channels.length) return hint ? `#${hint}` : "";
-  if (hint) {
-    const h = hint.toLowerCase();
-    const hit =
-      channels.find((c) => c.name.toLowerCase() === h) ||
-      channels.find((c) => c.name.toLowerCase().includes(h));
-    if (hit) return hit.id || hit.name;
-  }
-  const preferred =
-    channels.find((c) => /^(general|random|chat)$/i.test(c.name)) ||
-    channels[0];
-  return preferred?.id || preferred?.name || "";
+  if (!channels.length) return "";
+  // Never guess a destination channel. Only use a uniquely named match
+  // explicitly mentioned by the user.
+  if (!hint) return "";
+  const h = hint.toLowerCase();
+  const matches = channels.filter((channel) => channel.name.toLowerCase() === h);
+  return matches.length === 1 ? matches[0].id : "";
 }
 
-async function resolveNotionParent(
-  userId: string,
-  accountId: string
-): Promise<string> {
-  const result = await executeComposioTool({
-    toolSlug: "NOTION_SEARCH",
-    userId,
-    arguments: { query: "" },
-    connectedAccountId: accountId,
-  });
-  if (!result.ok) return "";
-  const dig = (node: any): string => {
-    if (!node) return "";
-    if (Array.isArray(node)) {
-      for (const x of node) {
-        const id = dig(x);
-        if (id) return id;
-      }
-      return "";
-    }
-    if (typeof node !== "object") return "";
-    const id = str(node.id || node.page_id || node.pageId);
-    const obj = str(node.object || node.type);
-    if (id && (!obj || /page/i.test(obj))) return id;
-    for (const v of Object.values(node)) {
-      if (v && typeof v === "object") {
-        const found = dig(v);
-        if (found) return found;
-      }
-    }
-    return "";
-  };
-  return dig(result.data);
-}
 
 /**
  * Enrich args for a tool call. Safe to call before every execute.
@@ -187,41 +149,33 @@ export async function resolveToolArgs(
   const toolkit = (ctx.toolkit || "").toLowerCase();
 
   const accounts = await listUserAccounts(ctx.userId);
-  const match = accounts.find(
+  const matches = accounts.filter(
     (a) =>
       isFullyConnected(a.status, a.isDisabled) &&
-      (a.toolkit === toolkit ||
-        a.toolkit.includes(toolkit) ||
-        toolkit.includes(a.toolkit))
+      a.toolkit.toLowerCase().replace(/[^a-z0-9]/g, "") ===
+        toolkit.replace(/[^a-z0-9]/g, "") &&
+      (!ctx.accountId || a.id === ctx.accountId)
   );
+  // Enrichment may query account-specific resources (for example Slack
+  // channels). Never choose an arbitrary account when more than one matches.
+  const match = matches.length === 1 ? matches[0] : undefined;
 
   // Prefer resolving channel when only a name was prefilled (e.g. plan args)
   if (/SLACK/i.test(slug) && match) {
     const existing = str(args.channel || args.channel_id || args.channelId);
     const looksLikeName =
       existing && !existing.startsWith("C") && !existing.startsWith("#");
-    if (!existing || looksLikeName) {
-      const hint = extractChannelHint(message) || existing.replace(/^#/, "");
+    const hint = extractChannelHint(message) || existing.replace(/^#/, "");
+    if ((!existing || looksLikeName) && hint) {
       try {
-        const channel = await resolveSlackChannel(
-          ctx.userId,
-          match.id,
-          hint
-        );
+        const channel = await resolveSlackChannel(ctx.userId, match.id, hint);
         if (channel) {
           args.channel = channel;
           args.channel_id = channel;
-          notes.push(
-            hint
-              ? `Resolved channel matching “${hint}”`
-              : "Picked a default Slack channel"
-          );
+          notes.push(`Resolved exact Slack channel “${hint}”`);
         }
       } catch {
-        if (hint) {
-          args.channel = `#${hint}`;
-          notes.push(`Using #${hint} as channel name`);
-        }
+        // Leave the original argument untouched; never guess a destination.
       }
     }
   }
@@ -264,28 +218,15 @@ export async function resolveToolArgs(
     }
   }
 
-  // --- Notion parent ---
-  if (/NOTION/i.test(slug) && /CREATE|PAGE/i.test(slug) && match) {
-    if (!str(args.parent_id) && !str(args.parentId) && !str(args.parent)) {
-      try {
-        const parent = await resolveNotionParent(ctx.userId, match.id);
-        if (parent) {
-          args.parent_id = parent;
-          args.parentId = parent;
-          notes.push("Picked a Notion parent page from your workspace");
-        }
-      } catch {
-        /* */
-      }
-    }
-    if (!str(args.title)) {
-      args.title =
-        extractSubject(message) ||
-        extractMessageBody(message).slice(0, 60) ||
-        message.slice(0, 60) ||
-        "Note from Nexa";
-      notes.push("Filled page title");
-    }
+  // Notion creation must supply an explicit parent. Selecting the first
+  // workspace search result can create content in an unintended location.
+  if (/NOTION/i.test(slug) && /CREATE|PAGE/i.test(slug) && !str(args.title)) {
+    args.title =
+      extractSubject(message) ||
+      extractMessageBody(message).slice(0, 60) ||
+      message.slice(0, 60) ||
+      "Note from Nexa";
+    notes.push("Filled page title");
   }
 
   if (/GMAIL_FETCH/i.test(slug) && args.max_results == null) {
@@ -295,22 +236,3 @@ export async function resolveToolArgs(
   return { args, notes };
 }
 
-/**
- * User already stated a write in the same message → treat as confirmation.
- * e.g. "send hello to #general on slack"
- */
-export function messageImpliesWriteConfirmation(text: string): boolean {
-  const t = (text || "").trim();
-  if (!t) return false;
-  if (!/\b(send|post|create|publish|compose|write|invite|delete|remove|update)\b/i.test(t))
-    return false;
-  if (
-    extractEmails(t).length ||
-    extractChannelHint(t) ||
-    extractMessageBody(t).length > 0 ||
-    /\b(to|into|on|in|subject)\b/i.test(t)
-  ) {
-    return true;
-  }
-  return false;
-}

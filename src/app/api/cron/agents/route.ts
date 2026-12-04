@@ -9,8 +9,10 @@ import {
   loadAgentSteps,
   recordScheduleFailure,
   recordScheduleSuccess,
+  recoverInterruptedAgentRuns,
 } from "@/lib/serverAgents";
 import { runWorkflow } from "@/lib/workflowEngine";
+import { recoverInterruptedTaskSteps } from "@/lib/nexa/taskStore";
 
 export const maxDuration = 60;
 export const runtime = "nodejs";
@@ -24,19 +26,27 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
   const secret = process.env.CRON_SECRET;
-  if (secret && auth !== `Bearer ${secret}`) {
-    const isVercelCron = req.headers.get("x-vercel-cron");
-    if (!isVercelCron) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  // Fail closed: the presence of x-vercel-cron is not an authentication
+  // mechanism because arbitrary HTTP clients can send that header.
+  if (!secret) {
+    return NextResponse.json(
+      { ok: false, error: "Scheduled execution is not configured." },
+      { status: 503 }
+    );
   }
+  if (auth !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const recoveredTaskSteps = await recoverInterruptedTaskSteps(5);
+  const recoveredAgentRuns = await recoverInterruptedAgentRuns(5);
 
   if (!hasServerAgents()) {
     return NextResponse.json({
       ok: true,
       processed: 0,
       message:
-        "Supabase not configured. Server schedules need schema_agents.sql + SUPABASE_SERVICE_ROLE_KEY.",
+        "Scheduled tasks are temporarily unavailable.",
       at: new Date().toISOString(),
     });
   }
@@ -174,6 +184,8 @@ export async function GET(req: NextRequest) {
     executed,
     failed,
     waitingApproval,
+    recoveredTaskSteps,
+    recoveredAgentRuns,
     notes,
     at: new Date().toISOString(),
   });

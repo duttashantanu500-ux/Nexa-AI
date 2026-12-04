@@ -13,8 +13,8 @@ export type ConnectorCategory =
   | "Communication"
   | "Marketing"
   | "Design & Media"
-  | "Developer Tools"
-  | "AI & Automation";
+  | "Custom apps"
+  | "More apps";
 
 export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
   "Productivity",
@@ -22,8 +22,8 @@ export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
   "Communication",
   "Marketing",
   "Design & Media",
-  "Developer Tools",
-  "AI & Automation",
+  "Custom apps",
+  "More apps",
 ];
 
 export type ActionField = {
@@ -302,7 +302,7 @@ export const CONNECTOR_REGISTRY: ConnectorDefinition[] = [
     name: "Custom tools",
     provider: "mcp",
     icon: "M",
-    category: "Developer Tools",
+    category: "Custom apps",
     description: "Custom tools",
     shortDescription: "Custom tools",
     detailDescription:
@@ -317,12 +317,12 @@ export const CONNECTOR_REGISTRY: ConnectorDefinition[] = [
       {
         id: "mcp.call_tool",
         connectorId: "mcp",
-        name: "Run custom tool",
-        description: "Run an approved custom tool.",
+        name: "Run custom action",
+        description: "Run an approved action.",
         readOnly: false,
         requiresApproval: true,
         riskTier: "medium",
-        fields: [{ key: "tool", label: "Tool name", type: "text", required: true }],
+        fields: [{ key: "tool", label: "Action name", type: "text", required: true }],
         ...impl(),
       },
     ],
@@ -383,7 +383,7 @@ export const WORKFLOW_STARTERS: {
   {
     id: "social-post",
     name: "Social post",
-    description: "Schedule a social post.",
+    description: "Plan a social post.",
     actionIds: ["buffer.create_post"],
   },
 ];

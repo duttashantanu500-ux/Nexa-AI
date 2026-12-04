@@ -15,6 +15,7 @@ export interface UserProfile {
   userType?: UserType;
   createdAt: string;
   onboardingCompleted: boolean;
+  plan?: string;
 }
 
 export interface BusinessContext {
@@ -160,6 +161,7 @@ import type {
   WorkflowStep,
   WorkflowStepResult,
   WorkflowAgentStatus,
+  AgentRunStatusExtended,
   ConnectionRecord,
   WorkflowContextSnapshot,
 } from "./workflow";
@@ -187,6 +189,7 @@ export interface AgentSchedule {
   nextRunAt?: string | null;
   lastRunAt?: string | null;
   consecutiveFailures?: number;
+  lastRunStatus?: AgentRunStatus | null;
 }
 
 export type AgentRunStatus =
@@ -199,7 +202,8 @@ export type AgentRunStatus =
   | "succeeded_with_errors"
   | "partial"
   | "failed"
-  | "cancelled";
+  | "cancelled"
+  | "preview";
 
 export interface Agent {
   id: string;

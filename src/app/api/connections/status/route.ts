@@ -3,6 +3,7 @@ import { notionOAuthConfigured } from "@/lib/connectors/notionAuth";
 import { slackOAuthConfigured } from "@/lib/connectors/slackAuth";
 import { bufferOAuthConfigured } from "@/lib/connectors/bufferAuth";
 import { loadAllConnectionsForUser } from "@/lib/connectors/tokenStore";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +29,11 @@ type StatusBody = {
  * HubSpot and Vapi removed — use Composio marketplace for third-party apps.
  */
 export async function GET(req: NextRequest) {
-  const userId = req.nextUrl.searchParams.get("userId")?.trim() || "";
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
+  const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+  if (mismatch) return mismatch;
+  const userId = auth.userId;
 
   const all = userId ? await loadAllConnectionsForUser(userId) : new Map();
 
@@ -82,6 +87,8 @@ export async function GET(req: NextRequest) {
     buffer: one("Buffer", "buffer", bufferOAuthConfigured()),
     ideogram: one("Ideogram", "ideogram", true),
     mcp: one("Custom tools", "mcp", true),
+    github: one("GitHub", "github", true),
+    google: one("Google", "google", true),
   };
 
   return json({

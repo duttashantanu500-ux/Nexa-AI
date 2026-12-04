@@ -20,7 +20,9 @@ import {
   updateAgentRun,
 } from "@/lib/operatorStore";
 import { fetchServerAgents } from "@/lib/serverAgentClient";
+import { authHeaders } from "@/lib/authHeaders";
 import { runWorkflow } from "@/lib/workflowEngine";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 import {
   mapWorkflowResultToRunStatus,
   runStatusLabel,
@@ -30,10 +32,10 @@ import {
   canRunAgent,
   fetchBillingStatus,
   recordAgentRun,
-  startProCheckout,
 } from "@/lib/clientBilling";
 import { Agent, AgentRun, WorkflowStep } from "@/types";
 import { EmployeeBuilderChat } from "@/components/EmployeeBuilderChat";
+import { WorkforceChat } from "@/components/WorkforceChat";
 import { UpgradeLimitModal } from "@/components/UpgradeLimitModal";
 import {
   injectNotionParentIntoSteps,
@@ -127,7 +129,6 @@ export default function AgentDetailPage() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [limitMessage, setLimitMessage] = useState("");
-  const [upgrading, setUpgrading] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [notionParentInput, setNotionParentInput] = useState("");
   const [notionParentSaved, setNotionParentSaved] = useState(false);
@@ -245,6 +246,17 @@ export default function AgentDetailPage() {
       return;
     }
 
+    const hasWriteAction = steps.some((step) => {
+      const config = step.config || {};
+      const slug = String(config.toolSlug || config.tool_slug || step.actionId || "");
+      return isWriteActionSlug(slug);
+    });
+    if (hasWriteAction) {
+      setError("This employee needs your approval before changing an app. Ask it to do the task in the chat below.");
+      setRunning(false);
+      return;
+    }
+
     try {
       updateAgent(agent.id, { steps: runnable.steps as any });
       setAgent({ ...agent, steps: runnable.steps });
@@ -315,7 +327,7 @@ export default function AgentDetailPage() {
       const msg = e?.message || String(e);
       updateAgentRun(runId, {
         status: "failed",
-        finishedAt: new Date().toISOString(),
+        endedAt: new Date().toISOString(),
         summary: "Work failed",
         error: msg,
       });
@@ -342,7 +354,7 @@ export default function AgentDetailPage() {
                 : "failed";
         await fetch("/api/nexa/teams/tasks", {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: await authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             userId: uid,
             taskId: teamTaskId,
@@ -388,7 +400,7 @@ export default function AgentDetailPage() {
     );
   }
 
-  const realRuns = runs.filter((r) => r.status !== "preview");
+  const realRuns = runs;
 
   return (
     <AppShell>
@@ -396,8 +408,8 @@ export default function AgentDetailPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
             <RobotAvatar
-              seed={resolveAgentAvatar(agent)}
-              size={56}
+              id={resolveAgentAvatar(agent.id)}
+              size="md"
               className="shrink-0"
             />
             <div>
@@ -439,7 +451,7 @@ export default function AgentDetailPage() {
             <p className="font-medium">Team task</p>
             <p className="mt-0.5">{teamTaskTitle}</p>
             <p className="mt-1 text-xs opacity-80">
-              Press Start work to run this employee's real steps. Results appear on the Work Board.
+              Press Start work to run this employee's real steps. Results appear on the Recent work.
             </p>
           </div>
         ) : null}
@@ -447,26 +459,6 @@ export default function AgentDetailPage() {
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
             {error}
-          </div>
-        )}
-        {limitMessage && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-            {limitMessage}{" "}
-            <button
-              type="button"
-              className="underline"
-              disabled={upgrading}
-              onClick={async () => {
-                setUpgrading(true);
-                try {
-                  await startProCheckout();
-                } finally {
-                  setUpgrading(false);
-                }
-              }}
-            >
-              Upgrade to Pro
-            </button>
           </div>
         )}
         {needsSignIn && (
@@ -484,7 +476,7 @@ export default function AgentDetailPage() {
           </h2>
           {(agent.steps || []).length === 0 ? (
             <p className="mt-2 text-sm text-zinc-500">
-              No steps yet. Use the chat below to configure this employee.
+              No work assigned yet. Tell this employee what to do in the chat below.
             </p>
           ) : (
             <ol className="mt-3 space-y-2">
@@ -505,17 +497,16 @@ export default function AgentDetailPage() {
 
         <section className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="mb-2 text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-            Notion parent page
+            Where to create Notion pages
           </h2>
           <p className="mb-2 text-xs text-zinc-500">
-            Required when this employee creates Notion pages. Paste a page ID or
-            URL, or pick a page in the chat.
+            Choose where new Notion pages should be created. Paste a page link or pick one in chat.
           </p>
           <div className="flex gap-2">
             <input
               value={notionParentInput}
               onChange={(e) => setNotionParentInput(e.target.value)}
-              placeholder="Page ID or Notion URL"
+              placeholder="Notion page link"
               className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
             />
             <button
@@ -531,6 +522,14 @@ export default function AgentDetailPage() {
           )}
         </section>
 
+        <WorkforceChat
+          agentId={agent.id}
+          employeeName={agent.name}
+          agentNames={[agent.name]}
+          agentIdsByName={{ [agent.name]: agent.id }}
+          recentRunCount={realRuns.length}
+          failedRunCount={realRuns.filter((run) => run.status === "failed").length}
+        />
         <EmployeeBuilderChat agentId={agent.id} onRequestWork={execute} />
 
         <section>
@@ -574,15 +573,6 @@ export default function AgentDetailPage() {
         open={Boolean(limitMessage)}
         message={limitMessage}
         onClose={() => setLimitMessage("")}
-        onUpgrade={async () => {
-          setUpgrading(true);
-          try {
-            await startProCheckout();
-          } finally {
-            setUpgrading(false);
-          }
-        }}
-        upgrading={upgrading}
       />
     </AppShell>
   );

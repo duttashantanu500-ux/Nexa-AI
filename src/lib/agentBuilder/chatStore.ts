@@ -66,14 +66,14 @@ export function loadBuilderChat(scopeId: string): BuilderLine[] {
   }
 }
 
-export function saveBuilderChat(scopeId: string, lines: BuilderLine[]): void {
+export function saveBuilderChat(scopeId: string, lines: BuilderLine[], agentId?: string): void {
   if (typeof window === "undefined" || !scopeId) return;
   try {
     localStorage.setItem(key(scopeId), JSON.stringify(lines.slice(-200)));
   } catch {
     /* quota */
   }
-  void syncBuilderChatToServer(scopeId, lines);
+  void syncBuilderChatToServer(scopeId, lines, agentId);
 }
 
 export async function fetchBuilderChatFromServer(
@@ -178,4 +178,10 @@ export function draftScopeId(userId: string): string {
 
 export function employeeScopeId(agentId: string): string {
   return `employee:${agentId}`;
+}
+
+
+/** Separate durable transcript for chatting with an employee (not its configuration chat). */
+export function employeeConversationScopeId(agentId: string): string {
+  return `employee-conversation:${agentId}`;
 }

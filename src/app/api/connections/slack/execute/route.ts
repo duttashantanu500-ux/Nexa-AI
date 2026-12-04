@@ -15,6 +15,8 @@ export async function POST(req: NextRequest) {
       string
     >;
 
+    if (actionId === "slack.post_message") return NextResponse.json({ ok: false, message: "Please approve this action first." }, { status: 403 });
+
     if (!actionId) {
       return NextResponse.json({ ok: false, message: "Please sign in first." }, { status: 400 });
     }

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { loadOperatorState } from "@/lib/operatorStore";
+import { authHeaders } from "@/lib/authHeaders";
 import { fetchServerAgents } from "@/lib/serverAgentClient";
 import type { Agent } from "@/types";
 
@@ -61,12 +62,13 @@ export default function TeamPage() {
     setError("");
 
     try {
+      const headers = await authHeaders();
       const [teamRes, agentRes, tasksRes] = await Promise.all([
-        fetch(`/api/nexa/teams?userId=${encodeURIComponent(uid)}`).then((r) =>
+        fetch(`/api/nexa/teams?userId=${encodeURIComponent(uid)}`, { headers }).then((r) =>
           r.json().catch(() => ({}))
         ),
         fetchServerAgents(),
-        fetch(`/api/nexa/teams/tasks?userId=${encodeURIComponent(uid)}`).then(
+        fetch(`/api/nexa/teams/tasks?userId=${encodeURIComponent(uid)}`, { headers }).then(
           (r) => r.json().catch(() => ({}))
         ),
       ]);
@@ -133,7 +135,7 @@ export default function TeamPage() {
 
       const res = await fetch("/api/nexa/teams", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           userId: uid,
           name: name.trim(),
@@ -145,7 +147,7 @@ export default function TeamPage() {
       if (!data.ok) {
         setError(
           data.error ||
-            "Could not create team. Run schema_teams.sql in Supabase if this is the first time."
+            "Could not create team. Please try again."
         );
         return;
       }
@@ -170,7 +172,7 @@ export default function TeamPage() {
     try {
       const res = await fetch("/api/nexa/teams/tasks", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           userId: uid,
           teamId,
@@ -205,7 +207,7 @@ export default function TeamPage() {
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
         <PageHeader
           title="Teams"
-          subtitle="Group real AI employees, assign real tasks. Execution happens on the employee — never simulated."
+          subtitle="Group employees and assign tasks."
         />
 
         {note && (

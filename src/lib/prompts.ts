@@ -148,7 +148,7 @@ export function buildSystemPrompt(params: {
 ${WORKSPACE_INSTRUCTIONS[workspace]}
 ${contextBlock}
 
-Respond only as Nexa in the ${workspace} workspace. Keep punctuation light.`;
+Respond only as Nexa in the ${workspace} workspace. Keep punctuation light. Use short, direct answers. Do not expose internal implementation details or technical jargon: never mention databases, schemas, SQL, APIs, endpoints, servers, deployments, migrations, providers, models, tokens, or background jobs. If something is unavailable, say simply that it is temporarily unavailable and give one useful next step.`;
 }
 
 const STOP = new Set([

@@ -53,14 +53,19 @@ alter table public.nexa_teams enable row level security;
 alter table public.nexa_team_members enable row level security;
 alter table public.nexa_team_tasks enable row level security;
 
-drop policy if exists "nexa_teams_own" on public.nexa_teams;
-create policy "nexa_teams_own" on public.nexa_teams
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists nexa_teams_own on public.nexa_teams;
+drop policy if exists nexa_teams_owner_all on public.nexa_teams;
+create policy nexa_teams_owner_all on public.nexa_teams
+  for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
-drop policy if exists "nexa_team_members_own" on public.nexa_team_members;
-create policy "nexa_team_members_own" on public.nexa_team_members
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists nexa_team_members_own on public.nexa_team_members;
+drop policy if exists nexa_team_members_owner_all on public.nexa_team_members;
+create policy nexa_team_members_owner_all on public.nexa_team_members
+  for all to authenticated using ((select auth.uid()) = user_id and exists (select 1 from public.nexa_teams t where t.id = team_id and t.user_id = (select auth.uid())))
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.nexa_teams t where t.id = team_id and t.user_id = (select auth.uid())));
 
-drop policy if exists "nexa_team_tasks_own" on public.nexa_team_tasks;
-create policy "nexa_team_tasks_own" on public.nexa_team_tasks
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists nexa_team_tasks_own on public.nexa_team_tasks;
+drop policy if exists nexa_team_tasks_owner_all on public.nexa_team_tasks;
+create policy nexa_team_tasks_owner_all on public.nexa_team_tasks
+  for all to authenticated using ((select auth.uid()) = user_id and exists (select 1 from public.nexa_teams t where t.id = team_id and t.user_id = (select auth.uid())))
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.nexa_teams t where t.id = team_id and t.user_id = (select auth.uid())));

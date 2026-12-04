@@ -84,8 +84,11 @@ CREATE TABLE IF NOT EXISTS public.nexa_runs (
   is_test BOOLEAN NOT NULL DEFAULT false,
   started_at TIMESTAMPTZ,
   ended_at TIMESTAMPTZ,
+  summary TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.nexa_runs ADD COLUMN IF NOT EXISTS summary TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_nexa_runs_agent
   ON public.nexa_runs (agent_id, created_at DESC);

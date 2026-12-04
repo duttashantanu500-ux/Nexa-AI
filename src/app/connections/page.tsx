@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { loadOperatorState } from "@/lib/operatorStore";
 import { getStableUserId } from "@/lib/sessionUser";
 import { MAX_COMPOSIO_CONNECTIONS } from "@/lib/plans";
+import { authHeaders } from "@/lib/authHeaders";
 
 type Toolkit = {
   slug: string;
@@ -79,8 +80,8 @@ function friendlyError(msg: string): string {
   ) {
     return "App connections aren’t available right now. Please try again later.";
   }
-  if (/limit|slot|3 of 3|already have/i.test(m)) {
-    return "You’ve used all 3 connection slots. Disconnect an app to free one.";
+  if (/limit|slot|already have/i.test(m)) {
+    return "You’ve reached your connection limit. Disconnect an app to free a slot or upgrade your plan.";
   }
   if (/sign in required|not signed in|session expired|no session/i.test(m)) {
     return "Sign in again, then try connecting the app.";
@@ -103,6 +104,8 @@ export default function ConnectionsPage() {
   const [totalApps, setTotalApps] = useState(0);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [used, setUsed] = useState(0);
+  const [connectionLimit, setConnectionLimit] = useState<number>(MAX_COMPOSIO_CONNECTIONS);
+  const [unlimitedConnections, setUnlimitedConnections] = useState(false);
   const [loadingCat, setLoadingCat] = useState(true);
   const [loadingAcc, setLoadingAcc] = useState(true);
   const [error, setError] = useState("");
@@ -114,14 +117,17 @@ export default function ConnectionsPage() {
   const refreshAccounts = useCallback(async (uid: string) => {
     setLoadingAcc(true);
     try {
+      const headers = await authHeaders();
       const res = await fetch(
         `/api/composio/connections?userId=${encodeURIComponent(uid)}`,
-        { cache: "no-store" }
+        { headers, cache: "no-store" }
       );
       const data = await res.json().catch(() => ({}));
       setConfigured(data.configured !== false);
       setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
       setUsed(typeof data.used === "number" ? data.used : 0);
+      setUnlimitedConnections(Boolean(data.unlimited));
+      setConnectionLimit(data.unlimited ? Number.POSITIVE_INFINITY : Number(data.limit ?? MAX_COMPOSIO_CONNECTIONS));
       if (data.error && data.configured === false) {
         setError(friendlyError(String(data.error)));
       }
@@ -134,9 +140,10 @@ export default function ConnectionsPage() {
   const loadCatalogue = useCallback(async (query: string) => {
     setLoadingCat(true);
     try {
+      const headers = await authHeaders();
       const res = await fetch(
         `/api/composio/toolkits?limit=2000&q=${encodeURIComponent(query)}`,
-        { cache: "no-store" }
+        { cache: "no-store", headers }
       );
       const data = await res.json().catch(() => ({}));
       if (!data.ok) {
@@ -182,7 +189,9 @@ export default function ConnectionsPage() {
     const params = new URLSearchParams(window.location.search);
     const err = params.get("error");
     const connected = params.get("connected");
+    const notice = params.get("notice");
     if (err) setError(friendlyError(err));
+    if (notice) setBanner(notice);
     if (connected) {
       setBanner(
         `${friendlyAppName(connected)} connected. You can assign it to an AI employee anytime.`
@@ -206,7 +215,7 @@ export default function ConnectionsPage() {
     return () => clearTimeout(t);
   }, [q, loadCatalogue]);
 
-  const remaining = Math.max(0, MAX_COMPOSIO_CONNECTIONS - used);
+  const remaining = unlimitedConnections ? Number.POSITIVE_INFINITY : Math.max(0, connectionLimit - used);
 
   const visibleAccounts = useMemo(() => {
     return accounts.filter(
@@ -217,16 +226,31 @@ export default function ConnectionsPage() {
 
   const connect = async (slug: string) => {
     if (!userId || connecting) return;
-    if (used >= MAX_COMPOSIO_CONNECTIONS) {
+    if (!unlimitedConnections && used >= connectionLimit) {
       setBanner(
-        "You’ve used all 3 connection slots. Disconnect an app to free one."
+        "You’ve reached your connection limit. Disconnect an app to free a slot or upgrade your plan."
       );
       return;
     }
     setConnecting(slug);
     setBanner("");
     setError("");
-    window.location.href = `/connect/${encodeURIComponent(slug)}?userId=${encodeURIComponent(userId)}`;
+    try {
+      const headers = await authHeaders({ "Content-Type": "application/json" });
+      const res = await fetch("/api/composio/connect", {
+        method: "POST", headers, body: JSON.stringify({ userId, toolkit: slug }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!data.ok || !data.redirectUrl) {
+        setError(friendlyError(data.error || "Could not start connection."));
+        setConnecting(null);
+        return;
+      }
+      window.location.assign(String(data.redirectUrl));
+    } catch {
+      setError("Could not start connection. Please try again.");
+      setConnecting(null);
+    }
   };
 
   const disconnect = async (id: string) => {
@@ -234,9 +258,10 @@ export default function ConnectionsPage() {
     setDisconnecting(id);
     setError("");
     try {
+      const headers = await authHeaders({ "Content-Type": "application/json" });
       const res = await fetch("/api/composio/disconnect", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ userId, connectedAccountId: id }),
       });
       const data = await res.json().catch(() => ({}));
@@ -268,7 +293,7 @@ export default function ConnectionsPage() {
         <PageHeader
           page="connections"
           title="Connections"
-          subtitle="Link the apps your AI employees may use. You can connect up to 3 accounts."
+          subtitle="Link the apps your AI employees may use."
         />
 
         <div className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
@@ -277,7 +302,7 @@ export default function ConnectionsPage() {
               Connection slots
             </span>
             <span className="text-zinc-600 dark:text-zinc-300">
-              {used} / {MAX_COMPOSIO_CONNECTIONS} used · {remaining} remaining
+              {used} / {unlimitedConnections ? "Unlimited" : connectionLimit} used{unlimitedConnections ? "" : ` · ${remaining} remaining`}
             </span>
           </div>
           <p className="mt-1 text-xs text-zinc-500">
@@ -415,7 +440,7 @@ export default function ConnectionsPage() {
                             type="button"
                             disabled={
                               connecting === t.slug ||
-                              used >= MAX_COMPOSIO_CONNECTIONS ||
+                              (!unlimitedConnections && used >= connectionLimit) ||
                               !configured
                             }
                             onClick={() => void connect(t.slug)}
@@ -423,7 +448,7 @@ export default function ConnectionsPage() {
                           >
                             {connecting === t.slug
                               ? "Opening…"
-                              : used >= MAX_COMPOSIO_CONNECTIONS
+                              : (!unlimitedConnections && used >= connectionLimit)
                                 ? "Limit reached"
                                 : "Connect"}
                           </button>
