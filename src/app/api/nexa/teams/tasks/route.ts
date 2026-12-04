@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
   const sb = adminDb();
   if (!sb) {
     return NextResponse.json(
-      { ok: false, error: "Storage unavailable." },
+      { ok: false, error: "Teams are temporarily unavailable." },
       { status: 503 }
     );
   }
@@ -213,7 +213,7 @@ export async function PATCH(req: NextRequest) {
   const sb = adminDb();
   if (!sb) {
     return NextResponse.json(
-      { ok: false, error: "Storage unavailable." },
+      { ok: false, error: "Teams are temporarily unavailable." },
       { status: 503 }
     );
   }
