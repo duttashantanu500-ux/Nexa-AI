@@ -10,6 +10,7 @@ import {
   listDueScheduledMissions,
   enqueueJob,
   upsertServerMission,
+  recoverStaleJobs,
 } from "@/lib/serverMissions";
 
 export const maxDuration = 60;
@@ -118,6 +119,7 @@ export async function GET(req: NextRequest) {
 
   let processed = 0;
   const errors: string[] = [];
+  const recovered = await recoverStaleJobs(5);
 
   // 1) Enqueue due scheduled missions
   const due = await listDueScheduledMissions(10);
@@ -159,6 +161,7 @@ export async function GET(req: NextRequest) {
     ok: true,
     processed,
     scheduledEnqueued: due.length,
+    recovered,
     errors,
     at: new Date().toISOString(),
   });
