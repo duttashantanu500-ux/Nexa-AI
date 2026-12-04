@@ -79,14 +79,7 @@ export async function GET(req: NextRequest) {
 
         status.geminiProbe = {
           ok: true,
-          model,
           hitCount: chunks.length,
-          detail:
-            chunks.length > 0
-              ? `Grounding returned ${chunks.length} chunks`
-              : text
-                ? `Model responded (${text.slice(0, 80)}…) but no groundingChunks`
-                : "Empty candidate",
         };
         break;
       } catch (e: any) {
@@ -97,7 +90,6 @@ export async function GET(req: NextRequest) {
     if (!status.geminiProbe) {
       status.geminiProbe = {
         ok: false,
-        detail: lastErr || "All Gemini models failed",
       };
     }
   }
