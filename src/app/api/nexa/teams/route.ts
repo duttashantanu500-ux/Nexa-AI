@@ -97,9 +97,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Choose up to 100 employees." }, { status: 400 });
   }
 
-  const requestedEmployeeIds = Array.from(new Set(members
+  const requestedEmployeeIds: string[] = Array.from(new Set<string>(members
     .map((m: any) => String(m?.employeeId || m?.employee_id || "").trim())
-    .filter(Boolean)));
+    .filter((id: string) => Boolean(id))));
 
   const sb = adminDb();
   if (!sb) {
