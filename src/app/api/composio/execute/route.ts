@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Write actions must be executed from a saved Nexa plan after explicit approval.",
+          error: "Please approve this action in Nexa first.",
           status: 403,
         },
         { status: 403 }
