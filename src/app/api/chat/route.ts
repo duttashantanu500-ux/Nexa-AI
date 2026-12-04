@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateNexaResponse } from "@/lib/ai";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json();
 
