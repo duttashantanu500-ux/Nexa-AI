@@ -400,7 +400,7 @@ export default function AgentDetailPage() {
     );
   }
 
-  const realRuns = runs.filter((r) => r.status !== "preview");
+  const realRuns = runs;
 
   return (
     <AppShell>
