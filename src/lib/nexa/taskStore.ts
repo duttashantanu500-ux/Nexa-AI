@@ -398,6 +398,7 @@ export async function recoverInterruptedTaskSteps(staleMinutes = 5): Promise<{ r
         status: "partial",
         error: "An action was interrupted. Review its result in the connected app before continuing.",
         updated_at: new Date().toISOString(),
+        finished_at: new Date().toISOString(),
       }).eq("id", step.task_id).eq("user_id", step.user_id).in("status", ["pending", "running"]);
     }
   }
