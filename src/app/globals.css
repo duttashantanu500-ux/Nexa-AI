@@ -3,7 +3,10 @@
 /* Class-based dark mode (not media-only). Required for Light theme to work. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
+ :root {
+  --font-geist-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-lego: "Trebuchet MS", system-ui, sans-serif;
   color-scheme: light;
   --background: #f8fafc;
   --foreground: #0f172a;
