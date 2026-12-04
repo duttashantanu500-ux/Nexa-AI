@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
       redirect
     )}&state=${encodeURIComponent(state)}`;
 
-    return NextResponse.redirect(url);
+    return NextResponse.json({ ok: true, url });
   } catch (e) {
     console.error("[oauth/notion/start]", e);
     return NextResponse.json(
