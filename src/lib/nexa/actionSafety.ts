@@ -37,3 +37,19 @@ export function requiresApprovalForAction(
 ): boolean {
   return Boolean(declaredRequiresApproval || isWriteActionSlug(toolSlug));
 }
+
+
+/** Normalize AI-generated plan flags so a write can never be stored as read-only. */
+export function normalizePlannedAction<T extends {
+  toolSlug?: unknown;
+  requiresApproval?: boolean;
+  readOnly?: boolean;
+}>(step: T): T & { requiresApproval: boolean; readOnly: boolean } {
+  const write = isWriteActionSlug(step.toolSlug);
+  const readOnly = Boolean(step.readOnly) && !write;
+  return {
+    ...step,
+    readOnly,
+    requiresApproval: Boolean(step.requiresApproval) || !readOnly,
+  };
+}
