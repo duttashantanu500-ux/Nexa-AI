@@ -11,6 +11,7 @@ import {
   recordScheduleSuccess,
 } from "@/lib/serverAgents";
 import { runWorkflow } from "@/lib/workflowEngine";
+import { recoverInterruptedTaskSteps } from "@/lib/nexa/taskStore";
 
 export const maxDuration = 60;
 export const runtime = "nodejs";
@@ -36,12 +37,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  await recoverInterruptedTaskSteps(5);
+
   if (!hasServerAgents()) {
     return NextResponse.json({
       ok: true,
       processed: 0,
       message:
-        "Supabase not configured. Server schedules need schema_agents.sql + SUPABASE_SERVICE_ROLE_KEY.",
+        "Scheduled tasks are temporarily unavailable.",
       at: new Date().toISOString(),
     });
   }
