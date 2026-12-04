@@ -29,6 +29,10 @@ export async function testMcpConnection(params: { userId?: string; endpoint?: st
   if (!endpoint) return { ok: false, message: "No custom tools endpoint configured." };
   const result = await discoverMcpTools(endpoint, authHeader);
   if (!result.ok) return { ok: false, message: result.error || "Could not reach this tools server." };
+  if (conn) {
+    const saved = await saveConnection({ ...conn, discoveredTools: (result.tools || []).slice(0, 200), lastVerifiedAt: new Date().toISOString() });
+    if (!saved.ok) return { ok: false, message: "Could not refresh the tool list." };
+  }
   return { ok: true, message: "Connection is working.", tools: result.tools || [] };
 }
 
