@@ -366,7 +366,7 @@ export default function WorkBoardPage() {
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
         <PageHeader
           page="activity"
-          title="Work Board"
+          title="Recent work"
           subtitle="Live results from your AI employees — running, needs approval, done, or failed. This is where completed work shows up after you start a run."
           actions={
             <Link
