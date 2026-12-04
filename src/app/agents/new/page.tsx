@@ -90,15 +90,14 @@ function NewAgentInner() {
     const scope = draftScopeId(s.user.id);
     scopeRef.current = scope;
     const stored = loadBuilderChat(scope);
-    if (stored.lines?.length) {
+    if (stored.length) {
       setLines(
-        stored.lines.map((l) => ({
+        stored.map((l) => ({
           role: l.role,
           content: l.content,
           thinking: l.thinking,
         }))
       );
-      if (stored.proposal) setProposal(stored.proposal as AgentProposal);
       setShowDesk(false);
     }
     setChatReady(true);
@@ -135,7 +134,7 @@ function NewAgentInner() {
       content: l.content,
       thinking: l.thinking,
     }));
-    saveBuilderChat(scopeRef.current, mapped, prop);
+    saveBuilderChat(scopeRef.current, mapped);
   };
 
   const sendMessage = async (text: string) => {
@@ -198,7 +197,7 @@ function NewAgentInner() {
   const pickTemplate = (t: RoleTemplate) => {
     setPickedRole(t);
     void sendMessage(
-      `Hire a ${t.name}. Role: ${t.role}. ${t.description} Constraints: ${t.constraints}`
+      `Hire a ${t.name}. Role: ${t.jobTitle}. Department: ${t.department}. ${t.summary} Constraints: ${t.limitations}. ${t.builderPrompt}`
     );
   };
 
@@ -299,7 +298,7 @@ function NewAgentInner() {
           description: agent.description,
           purpose: agent.purpose,
           status: agent.status,
-          steps: agent.steps,
+          steps: agent.steps || [],
           schedule: agent.schedule,
         });
         if (saved.ok && saved.id) {
@@ -376,9 +375,9 @@ function NewAgentInner() {
                 >
                   <div className="text-sm font-medium text-zinc-900 dark:text-zinc-50">{t.name}</div>
                   <div className="mt-0.5 text-xs text-zinc-500">
-                    {t.role} · {t.department}
+                    {t.jobTitle} · {t.department}
                   </div>
-                  <p className="mt-1 text-xs text-zinc-500 line-clamp-2">{t.description}</p>
+                  <p className="mt-1 text-xs text-zinc-500 line-clamp-2">{t.summary}</p>
                 </button>
               ))}
             </div>
