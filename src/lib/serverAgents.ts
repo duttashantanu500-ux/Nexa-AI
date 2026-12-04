@@ -1,15 +1,13 @@
 /**
  * Server-side agent helpers (Supabase).
- * Requires schema_agents.sql + SUPABASE_SERVICE_ROLE_KEY.
+ * Uses the server-only database role.
  */
 
 import { createClient } from "@supabase/supabase-js";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -18,9 +16,7 @@ function adminClient() {
 
 export function hasServerAgents(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      (process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
   );
 }
 
@@ -216,7 +212,7 @@ export async function upsertServerAgent(params: {
   schedule?: any;
 }): Promise<{ ok: true; id: string; version: number } | { ok: false; error: string }> {
   const sb = adminClient();
-  if (!sb) return { ok: false, error: "Server storage is not configured." };
+  if (!sb) return { ok: false, error: "Employee storage is temporarily unavailable." };
   if (!params.userId || !params.name?.trim()) return { ok: false, error: "Name is required." };
 
   const status = params.status || "active";
