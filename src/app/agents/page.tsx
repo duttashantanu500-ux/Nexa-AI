@@ -159,7 +159,7 @@ export default function AgentsPage() {
         <PageHeader
           page="agents"
           title="Your digital team"
-          subtitle="Create employees, assign tasks, and review results."
+          subtitle="Create employees and manage their work."
           actions={
             <Link
               href="/agents/new"
