@@ -3,6 +3,7 @@ import { completeAgentBuilder } from "@/lib/agentBuilder/complete";
 import { validateProposal } from "@/lib/agentBuilder/validate";
 import { loadLiveAccountOptions } from "@/lib/agentBuilder/liveAccountOptions";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
+import { scrubPublicText } from "@/lib/nexaBrain";
 
 /** Strip any residual internal model/provider noise before it reaches the UI. */
 function sanitizePublicThinking(lines?: string[]): string[] {
@@ -129,9 +130,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         declined: true,
-        message: result.message,
+        message: scrubPublicText(result.message),
         proposal: null,
-        thinking: sanitizePublicThinking(result.thinking),
+        thinking: sanitizePublicThinking(result.thinking).map(scrubPublicText).filter(Boolean),
       });
     }
 
@@ -150,7 +151,7 @@ export async function POST(req: NextRequest) {
       .filter((c) => c.status !== "connected")
       .map((c) => `${friendlyApp(c.id || c.name)} is not connected yet`);
 
-    let message = String(result.message || "")
+    let message = scrubPublicText(String(result.message || ""))
       .replace(/\bAI agent\b/gi, "AI employee")
       .replace(/\bagent\b/gi, "employee")
       .replace(/\bComposio\b/gi, "")
@@ -199,7 +200,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       declined: false,
-      message,
+      message: scrubPublicText(message),
       proposal: validated.canDraft ? validated.proposal : null,
       requiredConnectors: validated.requiredConnectors,
       validation: {
