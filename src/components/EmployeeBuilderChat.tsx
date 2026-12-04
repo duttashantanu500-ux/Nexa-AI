@@ -27,6 +27,18 @@ import { listComposioConnections } from "@/lib/composio/chatTools";
 import { authHeaders } from "@/lib/authHeaders";
 
 let connectedCache: { at: number; map: Record<string, boolean> } | null = null;
+
+function plainEmployeeReply(value: unknown): string {
+  const blocked = /\\b(?:supabase|database|schema|sql|api|endpoint|backend|server|deployment|migration|oauth|webhook|payload|rpc|jwt|json|http|typescript|react|next\\.js|vercel|environment variables?|service role)\\b/i;
+  const clean = String(value || "")
+    .split(/(?<=[.!?])\\s+|\\n+/)
+    .filter((part) => part.trim() && !blocked.test(part))
+    .join(" ")
+    .trim();
+  return clean || "Tell me what you want this employee to do.";
+}
+
+
 const CONNECTED_TTL_MS = 30_000;
 
 export function EmployeeBuilderChat({
@@ -179,9 +191,9 @@ export function EmployeeBuilderChat({
     });
     const data = await res.json();
     const content =
-      data.message ||
+      plainEmployeeReply(data.message) ||
       (data.declined
-        ? "I can only help update this AI employee."
+        ? "I can help update this employee."
         : "Could not update this employee.");
     setLines((prev) => [
       ...prev,
@@ -212,7 +224,7 @@ export function EmployeeBuilderChat({
         if (result.message) {
           setLines((prev) => [
             ...prev,
-            { role: "assistant", content: result.message },
+            { role: "assistant", content: plainEmployeeReply(result.message) },
           ]);
         }
         await sendConfigure(next);
