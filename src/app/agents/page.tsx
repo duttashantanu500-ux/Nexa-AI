@@ -159,7 +159,7 @@ export default function AgentsPage() {
         <PageHeader
           page="agents"
           title="Your digital team"
-          subtitle="Hire AI employees once. Assign work, review results, and reuse them — like a real workforce."
+          subtitle="Create employees, assign tasks, and review results."
           actions={
             <Link
               href="/agents/new"
