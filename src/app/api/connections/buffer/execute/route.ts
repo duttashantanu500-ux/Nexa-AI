@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
       string
     >;
 
-    if (actionId === "buffer.create_post") return NextResponse.json({ ok: false, message: "Please approve this action from a saved plan first." }, { status: 403 });
+    if (actionId === "buffer.create_post") return NextResponse.json({ ok: false, message: "Please approve this action first." }, { status: 403 });
 
     if (!actionId) {
       return NextResponse.json({ ok: false, message: "Please sign in first." }, { status: 400 });
