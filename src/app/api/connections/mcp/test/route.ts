@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
   if (mismatch) return mismatch;
   try {
     const result = await testMcpConnection({ userId: auth.userId });
-    return NextResponse.json({ ok: result.ok, message: result.message, tools: result.tools || [] }, { status: result.ok ? 200 : 400 });
+    return NextResponse.json({ ok: result.ok, message: result.ok ? "Connection is working." : "Could not reach this connection. Check the address and access key.", tools: result.tools || [] }, { status: result.ok ? 200 : 400 });
   } catch {
     return NextResponse.json({ ok: false, message: "Could not test connection." }, { status: 500 });
   }
