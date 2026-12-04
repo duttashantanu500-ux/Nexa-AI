@@ -138,7 +138,7 @@ export default function LandingPage() {
           <div className="nexa-enter space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-medium text-indigo-700 shadow-sm dark:border-indigo-900 dark:bg-zinc-900 dark:text-indigo-300">
               <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-              AI employees · AI team · AI agents
+              AI employees · Connected apps · Real work
             </div>
             <h1 className="max-w-xl text-4xl font-semibold leading-[1.08] tracking-tight md:text-5xl lg:text-[3.25rem]">
               Nexa — hire AI employees and build your AI team
@@ -255,11 +255,11 @@ export default function LandingPage() {
               <strong className="font-medium text-zinc-800 dark:text-zinc-200">
                 Nexa
               </strong>{" "}
-              is a digital workforce platform for hiring and managing{" "}
+              helps you hire and manage{" "}
               <strong className="font-medium text-zinc-800 dark:text-zinc-200">
                 AI employees
               </strong>
-              . Each AI employee is configured once — role, tools, and workflow
+              . Each AI employee is set up once — role, apps, and tasks
               — then reused for ongoing work instead of starting from scratch
               every time.
             </p>
@@ -278,7 +278,7 @@ export default function LandingPage() {
             </div>
             <div className="mt-1 text-2xl font-semibold">$0</div>
             <p className="mt-2 text-sm text-zinc-500">
-              Up to 3 AI employees, core connections, and monthly work runs.
+              Up to 3 AI employees, core connections, and monthly tasks.
             </p>
           </div>
           <div className="nexa-card border-indigo-200 bg-indigo-50/40 p-6 dark:border-indigo-900 dark:bg-indigo-950/30">
@@ -287,7 +287,7 @@ export default function LandingPage() {
             </div>
             <div className="mt-1 text-2xl font-semibold">$9/mo</div>
             <p className="mt-2 text-sm text-zinc-500">
-              Higher limits for AI employees, work runs, connections, and Vault.
+              Higher limits for AI employees, tasks, connections, and Vault.
             </p>
             <Link
               href="/plans"
@@ -326,7 +326,7 @@ export default function LandingPage() {
             <span className="font-medium text-zinc-700 dark:text-zinc-300">
               Nexa
             </span>
-            {" — "}AI employees & AI team platform
+            {" — "}AI employees and team
           </p>
           <nav className="flex gap-4" aria-label="Footer">
             <Link href="/blog">Blog</Link>
