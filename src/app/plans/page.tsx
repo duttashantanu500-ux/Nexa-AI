@@ -68,7 +68,7 @@ export default function PlansPage() {
     // Do not gate only on local operator state (can lag after login).
     const r = await startProCheckout();
     setBusy(false);
-    if (!r.ok || !r.checkoutUrl) {
+    if (!r.ok) {
       const m = r.message || "Could not start checkout.";
       if (/sign in/i.test(m)) {
         // Only redirect when there truly is no session
@@ -76,6 +76,10 @@ export default function PlansPage() {
         return;
       }
       setMsg(m);
+      return;
+    }
+    if (!r.checkoutUrl) {
+      setMsg("Could not open checkout. Please try again.");
       return;
     }
     window.location.href = r.checkoutUrl;
