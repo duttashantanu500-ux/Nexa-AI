@@ -280,9 +280,7 @@ export function McpConnectionPanel({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() =>
-                  void refresh().then(() => setBanner("Tool list updated."))
-                }
+                onClick={() => void test()}
                 className="rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700"
               >
                 Refresh tools
