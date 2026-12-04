@@ -11,6 +11,7 @@ import { createAgent, loadOperatorState, saveOperatorState } from "@/lib/operato
 import { loadBuilderChatHydrated, saveBuilderChat, employeeConversationScopeId } from "@/lib/agentBuilder/chatStore";
 import { listComposioConnections } from "@/lib/composio/chatTools";
 import { authHeaders } from "@/lib/authHeaders";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 
 type Line = { role: "user" | "assistant"; content: string };
 
@@ -590,7 +591,7 @@ export function WorkforceChat({
           title: String(st.title || st.toolSlug || "step"),
           args: st.args && typeof st.args === "object" ? st.args : {},
           stepIndex: idx,
-          requiresApproval: Boolean(st.requiresApproval) || !st.readOnly,
+          requiresApproval: Boolean(st.requiresApproval) || !st.readOnly || isWriteActionSlug(st.toolSlug),
           originalMessage: text,
         });
       }
