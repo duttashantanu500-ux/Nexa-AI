@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { loadOperatorState } from "@/lib/operatorStore";
 import { setNotionParent } from "@/lib/notionParent";
+import { authHeaders } from "@/lib/authHeaders";
 
 export type LiveOption = {
   id: string;
@@ -95,9 +96,10 @@ export function LiveAccountPicker({ onPick, className }: Props) {
         setLoading(false);
         return;
       }
+      const headers = await authHeaders();
       const res = await fetch(
         `/api/connections/live-options?userId=${encodeURIComponent(userId)}`,
-        { cache: "no-store" }
+        { cache: "no-store", headers }
       );
       const data = await res.json().catch(() => ({}));
       if (data.ok && data.options) {
