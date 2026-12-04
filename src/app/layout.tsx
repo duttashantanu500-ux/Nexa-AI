@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Fredoka, Geist, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/react";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -7,30 +6,13 @@ import { DeployRefresh } from "@/components/DeployRefresh";
 
 const SITE_URL = "https://www.nexaiintelligence.online";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-/** Rounded, blocky — LEGO-style labels in the sidebar only */
-const fredoka = Fredoka({
-  variable: "--font-lego",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-});
-
 const SEO_DESCRIPTION =
   "Nexa helps you build an AI team, connect your apps, and manage real work with clear approvals and schedules.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Nexa — AI Employees & AI Team Platform | Hire AI Agents",
+    default: "Nexa — AI Employees",
     template: "%s · Nexa",
   },
   description: SEO_DESCRIPTION,
@@ -40,13 +22,8 @@ export const metadata: Metadata = {
     "AI employee",
     "AI employees",
     "AI team",
-    "AI agent",
-    "AI agents",
-    "digital workforce",
     "hire AI employees",
     "AI employee builder",
-    "AI workflow automation",
-    "AI agent platform",
     "Notion AI automation",
     "Slack AI agent",
     "HubSpot AI",
@@ -66,7 +43,7 @@ export const metadata: Metadata = {
     locale: "en_US",
     url: SITE_URL,
     siteName: "Nexa",
-    title: "Nexa — AI Employees & AI Team Platform",
+    title: "Nexa — AI Employees",
     description: SEO_DESCRIPTION,
     images: [
       {
@@ -139,7 +116,7 @@ const jsonLd = {
       "@id": `${SITE_URL}/#app`,
       name: "Nexa",
       applicationCategory: "BusinessApplication",
-      applicationSubCategory: "AI Employee Platform",
+      applicationSubCategory: "AI Employee Team",
       operatingSystem: "Web",
       description: SEO_DESCRIPTION,
       url: SITE_URL,
@@ -160,7 +137,6 @@ const jsonLd = {
       featureList: [
         "AI employees",
         "AI team management",
-        "AI agent builder",
         "Notion, Slack, HubSpot, Buffer connections",
         "Recent work and approvals",
         "Scheduling and work history",
@@ -176,9 +152,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} ${fredoka.variable} min-h-full antialiased bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50`}
-      >
+      <body className="min-h-full antialiased bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
