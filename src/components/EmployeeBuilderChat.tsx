@@ -29,9 +29,9 @@ import { authHeaders } from "@/lib/authHeaders";
 let connectedCache: { at: number; map: Record<string, boolean> } | null = null;
 
 function plainEmployeeReply(value: unknown): string {
-  const blocked = /\\b(?:supabase|database|schema|sql|api|endpoint|backend|server|deployment|migration|oauth|webhook|payload|rpc|jwt|json|http|typescript|react|next\\.js|vercel|environment variables?|service role)\\b/i;
+  const blocked = /\b(?:supabase|database|schema|sql|api|endpoint|backend|server|deployment|migration|oauth|webhook|payload|rpc|jwt|json|http|typescript|react|next\.js|vercel|environment variables?|service role)\b/i;
   const clean = String(value || "")
-    .split(/(?<=[.!?])\\s+|\\n+/)
+    .split(/(?<=[.!?])\s+|\n+/)
     .filter((part) => part.trim() && !blocked.test(part))
     .join(" ")
     .trim();
