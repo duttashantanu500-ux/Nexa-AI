@@ -9,8 +9,7 @@ export async function GET(req: NextRequest) {
   if (!clientId) {
     return NextResponse.json(
       {
-        error:
-          "GitHub is not configured. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET.",
+        error: "GitHub connection is temporarily unavailable. Please try again later.",
       },
       { status: 503 }
     );
