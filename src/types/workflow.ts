@@ -102,7 +102,8 @@ export type AgentRunStatusExtended =
   | "completed"
   | "partial"
   | "failed"
-  | "cancelled";
+  | "cancelled"
+  | "preview";
 
 export interface AgentScheduleRecord {
   id?: string;
