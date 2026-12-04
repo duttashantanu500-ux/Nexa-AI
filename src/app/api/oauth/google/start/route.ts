@@ -19,7 +19,8 @@ export async function GET(req: NextRequest) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
   const appUrl = resolveAppUrl(req);
-  const provider = req.nextUrl.searchParams.get("provider") || "gmail";
+  const requestedProvider = req.nextUrl.searchParams.get("provider") || "gmail";
+  const provider = ["gmail", "gdrive", "gcal"].includes(requestedProvider) ? requestedProvider : "gmail";
 
   if (!clientId || !clientSecret) {
     return NextResponse.json(
