@@ -6,13 +6,13 @@ import ts from "typescript";
 
 function compileModule(source, requireImpl = () => { throw new Error("Unexpected import"); }) {
   const js = ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 });
-  const module = { exports: {} };
+  const mod = { exports: {} };
   const context = {
-    module, exports: module.exports, require: requireImpl,
+    module: mod, exports: mod.exports, require: requireImpl,
     Date, JSON, Object, Array, Number, String, Boolean, Promise, Set,
   };
   vm.runInNewContext(js, context);
-  return module.exports;
+  return mod.exports;
 }
 
 function stable(value) {
