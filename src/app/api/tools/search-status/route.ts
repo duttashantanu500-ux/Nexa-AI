@@ -1,10 +1,13 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 /**
  * Reports which search providers are configured (boolean only — no secrets).
  * Tries a minimal Gemini grounded call and returns the API error if any.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   const gemini =
     Boolean(process.env.GEMINI_API_KEY?.trim()) ||
     Boolean(process.env.GOOGLE_API_KEY?.trim()) ||
@@ -17,7 +20,7 @@ export async function GET() {
     ),
     tavilyKeyPresent: Boolean(process.env.TAVILY_API_KEY?.trim()),
     serperKeyPresent: Boolean(process.env.SERPER_API_KEY?.trim()),
-    geminiProbe: null as null | { ok: boolean; model?: string; detail?: string; hitCount?: number },
+    geminiProbe: null as null | { ok: boolean; hitCount?: number },
   };
 
   if (gemini) {
