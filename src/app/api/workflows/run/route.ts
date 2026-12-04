@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     });
     if (hasWriteAction) {
       return NextResponse.json(
-        { ok: false, status: "waiting_for_approval", error: "Data-changing actions must be approved from a saved plan." },
+        { ok: false, status: "waiting_for_approval", error: "Approve actions before they change anything." },
         { status: 403 }
       );
     }
