@@ -185,6 +185,7 @@ test("interrupted read-only steps return to pending for safe recovery", async ()
   assert.equal(result.stoppedWrites, 0);
   assert.equal(db.state.steps[0].status, "pending");
   assert.equal(db.state.steps[0].started_at, null);
+  assert.equal(db.state.task.status, "pending");
 });
 
 test("interrupted write actions stop for review and are never replayed", async () => {
