@@ -9,6 +9,7 @@ import {
   loadAgentSteps,
   recordScheduleFailure,
   recordScheduleSuccess,
+  recoverInterruptedAgentRuns,
 } from "@/lib/serverAgents";
 import { runWorkflow } from "@/lib/workflowEngine";
 import { recoverInterruptedTaskSteps } from "@/lib/nexa/taskStore";
@@ -37,7 +38,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await recoverInterruptedTaskSteps(5);
+  const recoveredTaskSteps = await recoverInterruptedTaskSteps(5);
+  const recoveredAgentRuns = await recoverInterruptedAgentRuns(5);
 
   if (!hasServerAgents()) {
     return NextResponse.json({
@@ -182,6 +184,8 @@ export async function GET(req: NextRequest) {
     executed,
     failed,
     waitingApproval,
+    recoveredTaskSteps,
+    recoveredAgentRuns,
     notes,
     at: new Date().toISOString(),
   });
