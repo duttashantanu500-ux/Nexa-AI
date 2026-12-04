@@ -131,8 +131,8 @@ from anon;
 -- Tokens and webhook events are server-only.
 alter table public.nexa_oauth_tokens enable row level security;
 alter table public.nexa_webhook_events enable row level security;
-revoke all on table public.nexa_oauth_tokens from anon, authenticated;
-revoke all on table public.nexa_webhook_events from anon, authenticated;
+revoke all on table public.nexa_oauth_tokens from public, anon, authenticated;
+revoke all on table public.nexa_webhook_events from public, anon, authenticated;
 grant all on table public.nexa_oauth_tokens to service_role;
 grant all on table public.nexa_webhook_events to service_role;
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
