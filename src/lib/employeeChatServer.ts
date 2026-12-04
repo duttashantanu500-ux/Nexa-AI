@@ -63,6 +63,16 @@ export async function saveEmployeeChat(params: {
   if (!params.userId || !params.scopeId) {
     return { ok: false, error: "Missing user or conversation." };
   }
+  if (params.agentId) {
+    const { data: agent, error: agentError } = await sb
+      .from("nexa_agents")
+      .select("id")
+      .eq("id", params.agentId)
+      .eq("owner_user_id", params.userId)
+      .maybeSingle();
+    if (agentError || !agent) return { ok: false, error: "Could not save chat history." };
+  }
+
   const trimmed = (params.messages || []).slice(-200).map((m) => ({
     role: m.role,
     content: String(m.content || "").slice(0, 8000),
