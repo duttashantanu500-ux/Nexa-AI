@@ -212,7 +212,7 @@ export async function upsertServerAgent(params: {
   schedule?: any;
 }): Promise<{ ok: true; id: string; version: number } | { ok: false; error: string }> {
   const sb = adminClient();
-  if (!sb) return { ok: false, error: "Employee storage is temporarily unavailable." };
+  if (!sb) return { ok: false, error: "Employee service is temporarily unavailable." };
   if (!params.userId || !params.name?.trim()) return { ok: false, error: "Name is required." };
 
   const status = params.status || "active";
