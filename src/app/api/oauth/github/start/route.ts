@@ -22,5 +22,5 @@ export async function GET(req: NextRequest) {
   const url = `https://github.com/login/oauth/authorize?state=${encodeURIComponent(state)}&client_id=${encodeURIComponent(
     clientId
   )}&scope=${encodeURIComponent("repo read:user")}&redirect_uri=${encodeURIComponent(redirect)}`;
-  return NextResponse.redirect(url);
+  return NextResponse.json({ ok: true, url });
 }
