@@ -392,6 +392,10 @@ export async function recoverInterruptedTaskSteps(staleMinutes = 5): Promise<{ r
     if (updateError || !claimed) continue;
     if (readOnly) {
       retriedReads++;
+      await sb.from("nexa_tasks").update({
+        status: "pending",
+        updated_at: new Date().toISOString(),
+      }).eq("id", step.task_id).eq("user_id", step.user_id).eq("status", "running");
     } else {
       stoppedWrites++;
       await sb.from("nexa_tasks").update({
