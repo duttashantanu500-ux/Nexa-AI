@@ -140,13 +140,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: false,
         declined: false,
-        message: result.message,
+        message: scrubPublicText(result.message) || "Please try again.",
         proposal: null,
-        thinking: sanitizePublicThinking(result.thinking),
+        thinking: sanitizePublicThinking(result.thinking).map(scrubPublicText).filter(Boolean),
       });
     }
 
-    const validated = validateProposal(result.proposal, connections);
+    const validated = validateProposal(result.proposal as Parameters<typeof validateProposal>[0], connections);
     const connectorNotes = validated.requiredConnectors
       .filter((c) => c.status !== "connected")
       .map((c) => `${friendlyApp(c.id || c.name)} is not connected yet`);
