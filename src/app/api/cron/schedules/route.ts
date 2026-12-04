@@ -101,12 +101,9 @@ export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
   const secret = process.env.CRON_SECRET;
 
-  // Allow Vercel cron (no auth header) when CRON_SECRET unset; require Bearer when set
-  if (secret && auth !== `Bearer ${secret}`) {
-    const isVercelCron = req.headers.get("x-vercel-cron");
-    if (!isVercelCron && auth !== `Bearer ${secret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  // Fail closed: Vercel's marker header is not an authentication secret.
+  if (!secret || auth !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   if (!hasServerMissions()) {
@@ -114,7 +111,7 @@ export async function GET(req: NextRequest) {
       ok: true,
       processed: 0,
       message:
-        "Add SUPABASE_SERVICE_ROLE_KEY + run supabase/missions_schema.sql to enable 24/7 queue",
+        "Background tasks are temporarily unavailable.",
       at: new Date().toISOString(),
     });
   }
