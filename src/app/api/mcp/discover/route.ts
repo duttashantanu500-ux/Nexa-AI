@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: result.error || "Connection failed",
+          error: "Could not reach this connection. Check the address and access key.",
         },
         { status: 200 }
       );
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: any) {
     return NextResponse.json(
-      { ok: false, error: err?.message || "Discover failed" },
+      { ok: false, error: "Could not check this connection. Please try again." },
       { status: 500 }
     );
   }
