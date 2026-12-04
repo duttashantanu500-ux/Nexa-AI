@@ -157,7 +157,7 @@ export async function POST(req: NextRequest) {
           {
             ok: false,
             error: isWriteActionSlug(toolSlug)
-              ? "No persisted approval exists for this exact action, or it has already been used. Approve a fresh plan."
+              ? "This approval is no longer valid. Review and approve the action again."
               : "This saved step is unavailable or has already started. Refresh the plan before retrying.",
             status: 409,
           },
