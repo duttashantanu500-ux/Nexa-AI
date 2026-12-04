@@ -7,6 +7,7 @@ import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
 import { createTaskFromPlan } from "@/lib/nexa/taskStore";
 import { adminDb } from "@/lib/billing";
+import { normalizePlannedAction } from "@/lib/nexa/actionSafety";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
@@ -67,7 +68,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const plan = await buildExecutionPlan({ text, connectedSlugs });
+    const rawPlan = await buildExecutionPlan({ text, connectedSlugs });
+    const plan = {
+      ...rawPlan,
+      steps: rawPlan.steps.map((step) => normalizePlannedAction(step)),
+    };
 
     let taskId: string | null = null;
     if (userId && plan.steps.length) {
