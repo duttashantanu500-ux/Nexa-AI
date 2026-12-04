@@ -60,32 +60,40 @@ create policy nexa_task_steps_owner_all on public.nexa_task_steps for all to aut
 
 -- Owner access follows the owning employee or run.
 drop policy if exists nexa_connections_own on public.nexa_connections;
-create policy nexa_connections_own on public.nexa_connections for all to authenticated
+drop policy if exists nexa_connections_owner_all on public.nexa_connections;
+create policy nexa_connections_owner_all on public.nexa_connections for all to authenticated
   using ((select auth.uid()) = owner_user_id) with check ((select auth.uid()) = owner_user_id);
 drop policy if exists nexa_employee_chats_own on public.nexa_employee_chats;
-create policy nexa_employee_chats_own on public.nexa_employee_chats for all to authenticated
+drop policy if exists nexa_employee_chats_owner_all on public.nexa_employee_chats;
+create policy nexa_employee_chats_owner_all on public.nexa_employee_chats for all to authenticated
   using ((select auth.uid()) = owner_user_id) with check ((select auth.uid()) = owner_user_id);
 drop policy if exists nexa_agents_own on public.nexa_agents;
-create policy nexa_agents_own on public.nexa_agents for all to authenticated
+drop policy if exists nexa_agents_owner_all on public.nexa_agents;
+create policy nexa_agents_owner_all on public.nexa_agents for all to authenticated
   using ((select auth.uid()) = owner_user_id) with check ((select auth.uid()) = owner_user_id);
 drop policy if exists nexa_agent_versions_own on public.nexa_agent_versions;
-create policy nexa_agent_versions_own on public.nexa_agent_versions for all to authenticated
+drop policy if exists nexa_agent_versions_owner_all on public.nexa_agent_versions;
+create policy nexa_agent_versions_owner_all on public.nexa_agent_versions for all to authenticated
   using (exists (select 1 from public.nexa_agents a where a.id = agent_id and a.owner_user_id = (select auth.uid())))
   with check (exists (select 1 from public.nexa_agents a where a.id = agent_id and a.owner_user_id = (select auth.uid())));
 drop policy if exists nexa_schedules_own on public.nexa_schedules;
-create policy nexa_schedules_own on public.nexa_schedules for all to authenticated
+drop policy if exists nexa_schedules_owner_all on public.nexa_schedules;
+create policy nexa_schedules_owner_all on public.nexa_schedules for all to authenticated
   using (exists (select 1 from public.nexa_agents a where a.id = agent_id and a.owner_user_id = (select auth.uid())))
   with check (exists (select 1 from public.nexa_agents a where a.id = agent_id and a.owner_user_id = (select auth.uid())));
 drop policy if exists nexa_runs_own on public.nexa_runs;
-create policy nexa_runs_own on public.nexa_runs for all to authenticated
+drop policy if exists nexa_runs_owner_all on public.nexa_runs;
+create policy nexa_runs_owner_all on public.nexa_runs for all to authenticated
   using (exists (select 1 from public.nexa_agents a where a.id = agent_id and a.owner_user_id = (select auth.uid())))
   with check (exists (select 1 from public.nexa_agents a where a.id = agent_id and a.owner_user_id = (select auth.uid())));
 drop policy if exists nexa_run_steps_own on public.nexa_run_steps;
-create policy nexa_run_steps_own on public.nexa_run_steps for all to authenticated
+drop policy if exists nexa_run_steps_owner_all on public.nexa_run_steps;
+create policy nexa_run_steps_owner_all on public.nexa_run_steps for all to authenticated
   using (exists (select 1 from public.nexa_runs r join public.nexa_agents a on a.id = r.agent_id where r.id = run_id and a.owner_user_id = (select auth.uid())))
   with check (exists (select 1 from public.nexa_runs r join public.nexa_agents a on a.id = r.agent_id where r.id = run_id and a.owner_user_id = (select auth.uid())));
 drop policy if exists nexa_approvals_own on public.nexa_approvals;
-create policy nexa_approvals_own on public.nexa_approvals for all to authenticated
+drop policy if exists nexa_approvals_owner_all on public.nexa_approvals;
+create policy nexa_approvals_owner_all on public.nexa_approvals for all to authenticated
   using (exists (select 1 from public.nexa_runs r join public.nexa_agents a on a.id = r.agent_id where r.id = run_id and a.owner_user_id = (select auth.uid())))
   with check (exists (select 1 from public.nexa_runs r join public.nexa_agents a on a.id = r.agent_id where r.id = run_id and a.owner_user_id = (select auth.uid())));
 
