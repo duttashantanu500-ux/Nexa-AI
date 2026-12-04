@@ -31,7 +31,6 @@ import {
   canRunAgent,
   fetchBillingStatus,
   recordAgentRun,
-  startProCheckout,
 } from "@/lib/clientBilling";
 import { Agent, AgentRun, WorkflowStep } from "@/types";
 import { EmployeeBuilderChat } from "@/components/EmployeeBuilderChat";
@@ -129,7 +128,6 @@ export default function AgentDetailPage() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [limitMessage, setLimitMessage] = useState("");
-  const [upgrading, setUpgrading] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [notionParentInput, setNotionParentInput] = useState("");
   const [notionParentSaved, setNotionParentSaved] = useState(false);
@@ -317,7 +315,7 @@ export default function AgentDetailPage() {
       const msg = e?.message || String(e);
       updateAgentRun(runId, {
         status: "failed",
-        finishedAt: new Date().toISOString(),
+        endedAt: new Date().toISOString(),
         summary: "Work failed",
         error: msg,
       });
@@ -398,8 +396,8 @@ export default function AgentDetailPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
             <RobotAvatar
-              seed={resolveAgentAvatar(agent)}
-              size={56}
+              id={resolveAgentAvatar(agent.id)}
+              size="md"
               className="shrink-0"
             />
             <div>
@@ -584,16 +582,6 @@ export default function AgentDetailPage() {
         open={Boolean(limitMessage)}
         message={limitMessage}
         onClose={() => setLimitMessage("")}
-        onUpgrade={async () => {
-          setUpgrading(true);
-          try {
-            await startProCheckout();
-          } finally {
-            setUpgrading(false);
-          }
-        }}
-        upgrading={upgrading}
-      />
-    </AppShell>
+      />    </AppShell>
   );
 }
