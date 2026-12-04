@@ -73,7 +73,7 @@ export function ConnectorLogo({
       return (
         <svg {...common} viewBox="0 0 24 24" fill="none">
           <path fill="#EA4335" d="M2 6.5A2.5 2.5 0 0 1 4.5 4h15A2.5 2.5 0 0 1 22 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5v-11z" opacity="0.15" />
-          <path fill="#EA4335" d="M3 7l9 6 9-6" stroke="#EA4335" strokeWidth="1.5" fill="none" />
+          <path fill="#EA4335" d="M3 7l9 6 9-6" stroke="#EA4335" strokeWidth="1.5" />
           <path d="M3 7v10.5A1.5 1.5 0 0 0 4.5 19h15a1.5 1.5 0 0 0 1.5-1.5V7L12 13 3 7z" fill="#EA4335" opacity="0.9" />
           <path d="M3 7l9 6 9-6H3z" fill="#C5221F" />
         </svg>
