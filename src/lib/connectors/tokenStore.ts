@@ -41,6 +41,8 @@ function encryptionKey(): Buffer {
     process.env.SLACK_CLIENT_SECRET ||
     process.env.BUFFER_CLIENT_SECRET ||
     process.env.HUBSPOT_CLIENT_SECRET ||
+    process.env.GITHUB_CLIENT_SECRET ||
+    process.env.GOOGLE_CLIENT_SECRET ||
     "nexa-dev-only-change-me";
   return createHash("sha256").update(secret).digest();
 }
