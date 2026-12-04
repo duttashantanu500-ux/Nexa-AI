@@ -6,6 +6,7 @@ import {
 import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
 import { createTaskFromPlan } from "@/lib/nexa/taskStore";
+import { adminDb } from "@/lib/billing";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
@@ -31,12 +32,16 @@ export async function POST(req: NextRequest) {
     const userId = composioUserId(auth.userId);
     const agentId = typeof body.agentId === "string" ? body.agentId.trim() : "";
     if (agentId) {
-      const { data: ownedAgent, error: agentError } = await (await import("@/lib/billing")).adminDb()
-        ?.from("nexa_agents")
+      const sb = adminDb();
+      if (!sb) {
+        return NextResponse.json({ ok: false, error: "Employee chat is temporarily unavailable." }, { status: 503 });
+      }
+      const { data: ownedAgent, error: agentError } = await sb
+        .from("nexa_agents")
         .select("id")
         .eq("id", agentId)
         .eq("owner_user_id", auth.userId)
-        .maybeSingle() || { data: null, error: true };
+        .maybeSingle();
       if (agentError || !ownedAgent) {
         return NextResponse.json({ ok: false, error: "This employee is unavailable. Refresh and try again." }, { status: 404 });
       }
