@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runWorkflow } from "@/lib/workflowEngine";
 import type { WorkflowStep } from "@/types";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json();
     const steps = (body.steps || []) as WorkflowStep[];
@@ -17,6 +20,7 @@ export async function POST(req: NextRequest) {
     const result = await runWorkflow({
       steps,
       simulate: Boolean(body.simulate),
+      connections: { userId: auth.userId },
     });
     return NextResponse.json(result);
   } catch (err: any) {
