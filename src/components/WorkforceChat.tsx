@@ -206,7 +206,7 @@ async function executeVerifiedStep(params: {
     const headers = await authHeaders({ "Content-Type": "application/json" });
     if (params.confirmed === true) {
       if (!params.taskId || params.stepIndex === undefined) {
-        return { ok: false, error: "This write action has no saved approval record." };
+        return { ok: false, error: "This action needs approval first." };
       }
       const approval = await fetch("/api/nexa/approve-step", {
         method: "POST",
@@ -912,7 +912,6 @@ export function WorkforceChat({
             {employeeName && conversationAgentId === agentId ? employeeName : (conversationAgentId ? "Employee conversation" : "New employee chat")}
           </h2>
           <p className="mt-0.5 text-[11px] text-zinc-500">
-            Each new chat creates its own AI employee and saves this conversation
           </p>
         </div>
         <button type="button" onClick={startNewConversation} disabled={busy} className="shrink-0 rounded-lg border border-indigo-300 px-3 py-2 text-xs font-medium text-indigo-700 transition active:scale-95 disabled:opacity-50 dark:border-indigo-700 dark:text-indigo-300">
