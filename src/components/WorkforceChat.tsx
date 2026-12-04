@@ -81,8 +81,8 @@ function looksMultiStep(text: string): boolean {
 
 
 function plainReply(value: string): string {
-  const blocked = /\\b(?:supabase|database|schema|sql|api|endpoint|backend|server|deployment|migration|provider|model|token|oauth|composio|cron|rls|json|http|rest|webhook|callback|payload|rpc|jwt|idempotency|typescript|react|next\\.js|vercel|environment variables?|service role)\\b/i;
-  const parts = String(value || "").split(/(?<=[.!?])\\s+|\\n+/);
+  const blocked = /\b(?:supabase|database|schema|sql|api|endpoint|backend|server|deployment|migration|provider|model|token|oauth|composio|cron|rls|json|http|rest|webhook|callback|payload|rpc|jwt|idempotency|typescript|react|next\.js|vercel|environment variables?|service role)\b/i;
+  const parts = String(value || "").split(/(?<=[.!?])\s+|\n+/);
   const clean = parts.filter((part) => part.trim() && !blocked.test(part)).join(" ").trim();
   return clean || "I can help with your team and connected apps. What would you like to do?";
 }
