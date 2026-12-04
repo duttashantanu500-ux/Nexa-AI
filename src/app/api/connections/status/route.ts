@@ -87,6 +87,8 @@ export async function GET(req: NextRequest) {
     buffer: one("Buffer", "buffer", bufferOAuthConfigured()),
     ideogram: one("Ideogram", "ideogram", true),
     mcp: one("Custom tools", "mcp", true),
+    github: one("GitHub", "github", true),
+    google: one("Google", "google", true),
   };
 
   return json({
