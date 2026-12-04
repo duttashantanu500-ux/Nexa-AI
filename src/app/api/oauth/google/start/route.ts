@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { signOAuthState } from "@/lib/connectors/tokenStore";
+import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
 
 function resolveAppUrl(req: NextRequest) {
   if (process.env.NEXT_PUBLIC_APP_URL)
@@ -10,6 +12,10 @@ function resolveAppUrl(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
+  const mismatch = assertUserIdMatch(auth.userId, req.nextUrl.searchParams.get("userId"));
+  if (mismatch) return mismatch;
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
   const appUrl = resolveAppUrl(req);
@@ -45,9 +51,7 @@ export async function GET(req: NextRequest) {
           ];
 
   const redirectUri = `${appUrl}/api/oauth/google/callback`;
-  const state = Buffer.from(
-    JSON.stringify({ provider, t: Date.now() })
-  ).toString("base64url");
+  const state = signOAuthState(`${auth.userId}|${provider}`);
 
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", clientId);
