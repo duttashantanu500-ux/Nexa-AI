@@ -31,11 +31,6 @@ export function UpgradeLimitModal({ open, message, onClose, detail }: Props) {
       return;
     }
     if (!r.checkoutUrl) {
-      setError("Could not open checkout. You can upgrade later from Plans.");
-      router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
-      return;
-    }
-    if (!r.checkoutUrl) {
       setErr("Could not open checkout. Please try again.");
       setBusy(false);
       return;
