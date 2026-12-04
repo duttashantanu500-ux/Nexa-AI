@@ -26,12 +26,7 @@ export async function GET(req: NextRequest) {
       {
         ok: false,
         status: "configuration_required",
-        missingEnv: [
-          ...(!clientId ? ["GOOGLE_CLIENT_ID"] : []),
-          ...(!clientSecret ? ["GOOGLE_CLIENT_SECRET"] : []),
-        ],
-        message:
-          "Google OAuth is not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, add redirect URI, redeploy.",
+        message: "Google connection is temporarily unavailable. Please try again later.",
         redirectUri: `${appUrl}/api/oauth/google/callback`,
       },
       { status: 200 }
