@@ -80,9 +80,12 @@ export async function requireUserId(
 
 export function assertUserIdMatch(
   authedUserId: string,
-  claimedUserId: string | null | undefined
+  claimedUserId: unknown
 ): NextResponse | null {
-  const claimed = (claimedUserId || "").trim();
+  const claimed = typeof claimedUserId === "string" ? claimedUserId.trim() : "";
+  if (claimedUserId !== undefined && claimedUserId !== null && typeof claimedUserId !== "string") {
+    return NextResponse.json({ ok: false, message: "Invalid account reference." }, { status: 400 });
+  }
   if (!claimed) return null;
   if (claimed !== authedUserId) {
     return NextResponse.json(
