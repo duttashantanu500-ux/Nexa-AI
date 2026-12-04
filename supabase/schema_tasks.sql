@@ -45,11 +45,18 @@ create index if not exists nexa_task_steps_user_idx on public.nexa_task_steps(us
 alter table public.nexa_tasks enable row level security;
 alter table public.nexa_task_steps enable row level security;
 drop policy if exists nexa_tasks_own on public.nexa_tasks;
-create policy nexa_tasks_own on public.nexa_tasks for all to authenticated
+drop policy if exists nexa_tasks_owner_all on public.nexa_tasks;
+create policy nexa_tasks_owner_all on public.nexa_tasks for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 drop policy if exists nexa_task_steps_own on public.nexa_task_steps;
-create policy nexa_task_steps_own on public.nexa_task_steps for all to authenticated
-  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists nexa_task_steps_owner_all on public.nexa_task_steps;
+create policy nexa_task_steps_owner_all on public.nexa_task_steps for all to authenticated
+  using (((select auth.uid()) = user_id) and exists (
+    select 1 from public.nexa_tasks t where t.id = task_id and t.user_id = (select auth.uid())
+  ))
+  with check (((select auth.uid()) = user_id) and exists (
+    select 1 from public.nexa_tasks t where t.id = task_id and t.user_id = (select auth.uid())
+  ));
 
 -- Owner access follows the owning employee or run.
 drop policy if exists nexa_connections_own on public.nexa_connections;
@@ -81,6 +88,37 @@ drop policy if exists nexa_approvals_own on public.nexa_approvals;
 create policy nexa_approvals_own on public.nexa_approvals for all to authenticated
   using (exists (select 1 from public.nexa_runs r join public.nexa_agents a on a.id = r.agent_id where r.id = run_id and a.owner_user_id = (select auth.uid())))
   with check (exists (select 1 from public.nexa_runs r join public.nexa_agents a on a.id = r.agent_id where r.id = run_id and a.owner_user_id = (select auth.uid())));
+
+
+-- Signed-in users can access only their own application data.
+drop policy if exists business_own on public.business_contexts;
+create policy business_own on public.business_contexts for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists conversations_own on public.conversations;
+create policy conversations_own on public.conversations for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists memories_own on public.memories;
+create policy memories_own on public.memories for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists messages_own on public.messages;
+create policy messages_own on public.messages for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists subs_select_own on public.nexa_subscriptions;
+create policy subs_select_own on public.nexa_subscriptions for select to authenticated
+  using ((select auth.uid()) = user_id);
+drop policy if exists usage_select_own on public.nexa_usage_monthly;
+create policy usage_select_own on public.nexa_usage_monthly for select to authenticated
+  using ((select auth.uid()) = user_id);
+drop policy if exists profiles_own on public.profiles;
+create policy profiles_own on public.profiles for all to authenticated
+  using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
+
+revoke all on table public.business_contexts, public.conversations, public.memories,
+  public.messages, public.nexa_subscriptions, public.nexa_usage_monthly, public.profiles,
+  public.nexa_tasks, public.nexa_task_steps, public.nexa_connections,
+  public.nexa_employee_chats, public.nexa_agents, public.nexa_agent_versions,
+  public.nexa_schedules, public.nexa_runs, public.nexa_run_steps, public.nexa_approvals
+from anon;
 
 -- Tokens and webhook events are server-only.
 alter table public.nexa_oauth_tokens enable row level security;
