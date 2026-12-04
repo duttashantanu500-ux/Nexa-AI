@@ -305,24 +305,22 @@ export function WorkforceChat({
     if (!userId) throw new Error("Sign in before starting an employee conversation.");
     const topic = firstMessage.split(/[.!?\n]/)[0].trim().split(/\s+/).slice(0, 5).join(" ").slice(0, 48) || "New conversation";
     const name = `AI Employee — ${topic}`.slice(0, 80);
-    let remoteId = "";
-    try {
-      const response = await fetch("/api/agents", {
-        method: "POST",
-        headers: await authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          name,
-          description: firstMessage.slice(0, 1000),
-          purpose: firstMessage.slice(0, 1000),
-          status: "draft",
-          steps: [],
-        }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data.ok && typeof data.id === "string") remoteId = data.id;
-    } catch {
-      /* Local employee creation remains available if server storage is offline. */
+    const response = await fetch("/api/agents", {
+      method: "POST",
+      headers: await authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        name,
+        description: firstMessage.slice(0, 1000),
+        purpose: firstMessage.slice(0, 1000),
+        status: "draft",
+        steps: [],
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok || typeof data.id !== "string" || !data.id) {
+      throw new Error("Could not create your employee. Please try again.");
     }
+    const remoteId = data.id;
     const created = createAgent({
       userId,
       name,
@@ -331,7 +329,7 @@ export function WorkforceChat({
       status: "draft",
       steps: [],
     });
-    const id = remoteId || created.id;
+    const id = remoteId;
     if (remoteId && remoteId !== created.id) {
       const latest = loadOperatorState();
       latest.agents = latest.agents.map((a) => a.id === created.id ? { ...a, id: remoteId } : a);
@@ -887,6 +885,11 @@ export function WorkforceChat({
       await handleResult(t);
       const uid = loadOperatorState().user?.id || "";
       recordChatUsage(uid, 2);
+    } catch (error) {
+      setLines((prev) => [...prev, {
+        role: "assistant",
+        content: softError(error instanceof Error ? error.message : "Could not start this chat. Please try again."),
+      }]);
     } finally {
       setBusy(false);
     }
