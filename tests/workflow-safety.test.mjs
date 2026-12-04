@@ -58,6 +58,49 @@ function fakeAdminDb(initialStep) {
   };
 }
 
+
+function fakeRecoveryDb(initialSteps) {
+  const task = { id: "task-1", user_id: "user-1", status: "running" };
+  const steps = initialSteps.map(step => ({ ...step }));
+  const matches = (row, filters) => filters.every(({ key, value, mode }) => {
+    if (mode === "lt") return String(row[key] || "") < String(value);
+    if (mode === "in") return value.includes(row[key]);
+    return row[key] === value;
+  });
+  return {
+    state: { task, steps },
+    from(table) {
+      let operation = "select";
+      let payload = null;
+      const filters = [];
+      let maxRows = Infinity;
+      const execute = () => {
+        const rows = table === "nexa_tasks" ? [task] : steps;
+        const selected = rows.filter(row => matches(row, filters)).slice(0, maxRows);
+        if (operation === "update") {
+          selected.forEach(row => Object.assign(row, payload));
+          return { data: selected, error: null };
+        }
+        return { data: selected, error: null };
+      };
+      const query = {
+        select() { return query; },
+        update(value) { operation = "update"; payload = value; return query; },
+        eq(key, value) { filters.push({ key, value }); return query; },
+        lt(key, value) { filters.push({ key, value, mode: "lt" }); return query; },
+        in(key, value) { filters.push({ key, value, mode: "in" }); return query; },
+        limit(value) { maxRows = value; return query; },
+        async maybeSingle() {
+          const result = execute();
+          return { data: result.data[0] || null, error: null };
+        },
+        then(resolve, reject) { return Promise.resolve(execute()).then(resolve, reject); },
+      };
+      return query;
+    },
+  };
+}
+
 async function loadTaskStore(step) {
   const db = fakeAdminDb(step);
   const source = await readFile(new URL("../src/lib/nexa/taskStore.ts", import.meta.url), "utf8");
@@ -121,4 +164,39 @@ test("a read-only saved step can only be claimed by one concurrent request", asy
   ]);
   assert.deepEqual([first, second].sort(), [false, true]);
   assert.equal(store.db.state.step.status, "running");
+});
+
+test("interrupted read-only steps return to pending for safe recovery", async () => {
+  const db = fakeRecoveryDb([{
+    task_id: "task-1", user_id: "user-1", step_index: 0,
+    status: "running", read_only: true,
+    started_at: new Date(Date.now() - 10 * 60_000).toISOString(),
+  }]);
+  const source = await readFile(new URL("../src/lib/nexa/taskStore.ts", import.meta.url), "utf8");
+  const store = compileModule(source, id => {
+    if (id === "@/lib/billing") return { adminDb: () => db };
+    throw new Error("Unexpected import: " + id);
+  });
+  const result = await store.recoverInterruptedTaskSteps(5);
+  assert.deepEqual(result, { retriedReads: 1, stoppedWrites: 0 });
+  assert.equal(db.state.steps[0].status, "pending");
+  assert.equal(db.state.steps[0].started_at, null);
+});
+
+test("interrupted write actions stop for review and are never replayed", async () => {
+  const db = fakeRecoveryDb([{
+    task_id: "task-1", user_id: "user-1", step_index: 0,
+    status: "running", read_only: false,
+    started_at: new Date(Date.now() - 10 * 60_000).toISOString(),
+  }]);
+  const source = await readFile(new URL("../src/lib/nexa/taskStore.ts", import.meta.url), "utf8");
+  const store = compileModule(source, id => {
+    if (id === "@/lib/billing") return { adminDb: () => db };
+    throw new Error("Unexpected import: " + id);
+  });
+  const result = await store.recoverInterruptedTaskSteps(5);
+  assert.deepEqual(result, { retriedReads: 0, stoppedWrites: 1 });
+  assert.equal(db.state.steps[0].status, "failed");
+  assert.match(db.state.steps[0].error, /check the connected app/i);
+  assert.equal(db.state.task.status, "partial");
 });
