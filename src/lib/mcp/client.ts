@@ -60,6 +60,7 @@ async function rpc(
         params: params || {},
       }),
       signal: ctrl.signal,
+      redirect: "error",
     });
 
     const text = await res.text();
