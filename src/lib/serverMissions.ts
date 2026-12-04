@@ -103,6 +103,49 @@ export async function claimDueJobs(limit = 5) {
   return claimed;
 }
 
+/** Recover abandoned research jobs. These jobs only read public pages, so retries are safe. */
+export async function recoverStaleJobs(staleMinutes = 5): Promise<{ retried: number; stopped: number }> {
+  const sb = adminClient();
+  if (!sb) return { retried: 0, stopped: 0 };
+  const cutoff = new Date(Date.now() - Math.max(1, staleMinutes) * 60_000).toISOString();
+  const { data: stale, error } = await sb
+    .from("job_queue")
+    .select("id, attempts, max_attempts")
+    .eq("status", "running")
+    .lt("locked_at", cutoff)
+    .limit(100);
+  if (error || !stale?.length) return { retried: 0, stopped: 0 };
+
+  let retried = 0;
+  let stopped = 0;
+  for (const job of stale) {
+    const canRetry = Number(job.attempts || 0) < Number(job.max_attempts || 3);
+    const patch = canRetry
+      ? {
+          status: "retry",
+          run_after: new Date(Date.now() + 60_000).toISOString(),
+          last_error: "This task was interrupted. It will retry automatically.",
+          updated_at: new Date().toISOString(),
+        }
+      : {
+          status: "failed",
+          last_error: "This task stopped after repeated interruptions. Start it again.",
+          updated_at: new Date().toISOString(),
+        };
+    const { data: claimed, error: updateError } = await sb
+      .from("job_queue")
+      .update(patch)
+      .eq("id", job.id)
+      .eq("status", "running")
+      .select("id")
+      .maybeSingle();
+    if (updateError || !claimed) continue;
+    if (canRetry) retried++;
+    else stopped++;
+  }
+  return { retried, stopped };
+}
+
 export async function completeJob(id: string) {
   const sb = adminClient();
   if (!sb) return;
