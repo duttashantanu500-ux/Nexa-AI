@@ -22,12 +22,12 @@ export async function POST(req: NextRequest) {
     if (!response.ok) return NextResponse.json({ error: "Could not read that website." }, { status: 400 });
     const html = (await response.text()).slice(0, 1_000_000);
     const content = html
-      .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
-      .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
-      .replace(/<nav[\\s\\S]*?<\\/nav>/gi, " ")
-      .replace(/<footer[\\s\\S]*?<\\/footer>/gi, " ")
-      .replace(/<header[\\s\\S]*?<\\/header>/gi, " ")
-      .replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 14000);
+      .replace(/<script[\s\S]*?<\\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\\/style>/gi, " ")
+      .replace(/<nav[\s\S]*?<\\/nav>/gi, " ")
+      .replace(/<footer[\s\S]*?<\\/footer>/gi, " ")
+      .replace(/<header[\s\S]*?<\\/header>/gi, " ")
+      .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 14000);
     return NextResponse.json({ url: safe.url, content, length: content.length });
   } catch {
     return NextResponse.json({ error: "Could not read that website. Check the address and try again." }, { status: 400 });
