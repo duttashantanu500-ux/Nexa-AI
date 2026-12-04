@@ -29,6 +29,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "The planning request is too long." }, { status: 413 });
     }
     const userId = composioUserId(auth.userId);
+    const agentId = typeof body.agentId === "string" ? body.agentId.trim() : "";
+    if (agentId) {
+      const { data: ownedAgent, error: agentError } = await (await import("@/lib/billing")).adminDb()
+        ?.from("nexa_agents")
+        .select("id")
+        .eq("id", agentId)
+        .eq("owner_user_id", auth.userId)
+        .maybeSingle() || { data: null, error: true };
+      if (agentError || !ownedAgent) {
+        return NextResponse.json({ ok: false, error: "This employee is unavailable. Refresh and try again." }, { status: 404 });
+      }
+    }
 
     if (!text) {
       return NextResponse.json(
@@ -57,7 +69,8 @@ export async function POST(req: NextRequest) {
       const created = await createTaskFromPlan({
         userId,
         plan,
-        source: "chat",
+        source: agentId ? "employee" : "chat",
+        employeeId: agentId || undefined,
       });
       taskId = created.taskId;
       if (!taskId) {
