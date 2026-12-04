@@ -461,26 +461,6 @@ export default function AgentDetailPage() {
             {error}
           </div>
         )}
-        {limitMessage && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-            {limitMessage}{" "}
-            <button
-              type="button"
-              className="underline"
-              disabled={upgrading}
-              onClick={async () => {
-                setUpgrading(true);
-                try {
-                  await startProCheckout();
-                } finally {
-                  setUpgrading(false);
-                }
-              }}
-            >
-              Upgrade to Pro
-            </button>
-          </div>
-        )}
         {needsSignIn && (
           <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
             Sign in to run work.{" "}
@@ -594,6 +574,7 @@ export default function AgentDetailPage() {
         open={Boolean(limitMessage)}
         message={limitMessage}
         onClose={() => setLimitMessage("")}
-      />    </AppShell>
+      />
+    </AppShell>
   );
 }
