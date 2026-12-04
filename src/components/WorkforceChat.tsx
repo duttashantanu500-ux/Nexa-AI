@@ -570,6 +570,7 @@ export function WorkforceChat({
         message: text,
         userId,
         connectedSlugs: accounts.map((a) => a.toolkit),
+        agentId: conversationAgentId || undefined,
       }),
     });
     const data = await res.json().catch(() => ({}));
