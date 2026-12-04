@@ -26,12 +26,12 @@ export async function testMcpConnection(params: { userId?: string; endpoint?: st
   const conn = params.userId ? await loadConnection(params.userId, "mcp") : null;
   const endpoint = params.endpoint || conn?.accessToken || "";
   const authHeader = params.authHeader || conn?.refreshToken;
-  if (!endpoint) return { ok: false, message: "No custom tools endpoint configured." };
+  if (!endpoint) return { ok: false, message: "Connect your custom tools first." };
   const result = await discoverMcpTools(endpoint, authHeader);
-  if (!result.ok) return { ok: false, message: result.error || "Could not reach this tools server." };
+  if (!result.ok) return { ok: false, message: "Could not reach this connection. Check the address and access key." };
   if (conn) {
     const saved = await saveConnection({ ...conn, discoveredTools: (result.tools || []).slice(0, 200), lastVerifiedAt: new Date().toISOString() });
-    if (!saved.ok) return { ok: false, message: "Could not refresh the tool list." };
+    if (!saved.ok) return { ok: false, message: "Could not refresh the tool list. Try again." };
   }
   return { ok: true, message: "Connection is working.", tools: result.tools || [] };
 }
