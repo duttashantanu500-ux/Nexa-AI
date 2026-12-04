@@ -2,9 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -13,9 +11,7 @@ function adminClient() {
 
 export function hasServerMissions(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      (process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
   );
 }
 
@@ -131,10 +127,12 @@ export async function failJob(id: string, err: string, retry = false) {
     .eq("id", id);
 }
 
-export async function getMissionRow(id: string) {
+export async function getMissionRow(id: string, userId?: string) {
   const sb = adminClient();
   if (!sb) return null;
-  const { data } = await sb.from("missions").select("*").eq("id", id).maybeSingle();
+  let query = sb.from("missions").select("*").eq("id", id);
+  if (userId) query = query.eq("user_id", userId);
+  const { data } = await query.maybeSingle();
   return data;
 }
 
