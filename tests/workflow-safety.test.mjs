@@ -147,7 +147,7 @@ async function loadTaskStore(step) {
 
 test("write actions require approval and a saved plan", async () => {
   const source = await readFile(new URL("../src/lib/nexa/actionSafety.ts", import.meta.url), "utf8");
-  const { isWriteActionSlug, requiresApprovalForAction } = compileModule(source);
+  const { isWriteActionSlug, requiresApprovalForAction, normalizePlannedAction } = compileModule(source);
   assert.equal(isWriteActionSlug("SLACK_SEND_MESSAGE"), true);
   assert.equal(isWriteActionSlug("notion.pages.create"), true);
   assert.equal(isWriteActionSlug("google_drive_files_list"), false);
@@ -155,6 +155,8 @@ test("write actions require approval and a saved plan", async () => {
   assert.equal(requiresApprovalForAction("SLACK_SEND_MESSAGE"), true);
   assert.equal(requiresApprovalForAction("GMAIL_LIST_MESSAGES"), false);
   assert.equal(requiresApprovalForAction("GMAIL_LIST_MESSAGES", true), true);
+  assert.deepEqual(normalizePlannedAction({ toolSlug: "SLACK_SEND_MESSAGE", readOnly: true, requiresApproval: false }), { toolSlug: "SLACK_SEND_MESSAGE", readOnly: false, requiresApproval: true });
+  assert.deepEqual(normalizePlannedAction({ toolSlug: "GMAIL_LIST_MESSAGES", readOnly: true, requiresApproval: false }), { toolSlug: "GMAIL_LIST_MESSAGES", readOnly: true, requiresApproval: false });
 });
 
 test("an approval can be recorded once and consumed once", async () => {
