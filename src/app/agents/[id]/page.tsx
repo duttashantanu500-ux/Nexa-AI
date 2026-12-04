@@ -22,6 +22,7 @@ import {
 import { fetchServerAgents } from "@/lib/serverAgentClient";
 import { authHeaders } from "@/lib/authHeaders";
 import { runWorkflow } from "@/lib/workflowEngine";
+import { isWriteActionSlug } from "@/lib/nexa/actionSafety";
 import {
   mapWorkflowResultToRunStatus,
   runStatusLabel,
@@ -241,6 +242,17 @@ export default function AgentDetailPage() {
     const steps = toWorkflowSteps(runnable);
     if (!steps.length) {
       setError("This employee has no steps yet. Configure work in the chat first.");
+      setRunning(false);
+      return;
+    }
+
+    const hasWriteAction = steps.some((step) => {
+      const config = step.config || {};
+      const slug = String(config.toolSlug || config.tool_slug || step.actionId || "");
+      return isWriteActionSlug(slug);
+    });
+    if (hasWriteAction) {
+      setError("This employee needs your approval before changing an app. Ask it to do the task in the chat below.");
       setRunning(false);
       return;
     }
