@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
       label: conn.workspaceName || "Custom tools",
       endpointHost: safeHost(conn.accessToken),
       approvedTools,
-      discoveredTools: [],
+      discoveredTools: conn.discoveredTools || [],
     });
   } catch {
     return NextResponse.json({ status: "error", message: "Could not load this connection." }, { status: 500 });
