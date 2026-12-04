@@ -202,7 +202,8 @@ export type AgentRunStatus =
   | "succeeded_with_errors"
   | "partial"
   | "failed"
-  | "cancelled";
+  | "cancelled"
+  | "preview";
 
 export interface Agent {
   id: string;
