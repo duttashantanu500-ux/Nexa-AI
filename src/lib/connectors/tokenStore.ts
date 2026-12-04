@@ -29,6 +29,7 @@ export interface StoredConnection {
   workspaceId?: string;
   botId?: string;
   scopes?: string[];
+  discoveredTools?: { name: string; description?: string; inputSchema?: Record<string, unknown> }[];
   connectedAt: string;
   lastVerifiedAt?: string;
 }
@@ -167,6 +168,7 @@ export async function saveConnection(
         workspaceId: conn.workspaceId,
         botId: conn.botId,
         scopes: conn.scopes,
+        discoveredTools: conn.discoveredTools,
         connectedAt: conn.connectedAt,
         lastVerifiedAt: conn.lastVerifiedAt,
       })
@@ -238,6 +240,7 @@ export async function loadConnection(
       workspaceId: parsed.workspaceId,
       botId: parsed.botId,
       scopes: parsed.scopes,
+      discoveredTools: parsed.discoveredTools,
       connectedAt: parsed.connectedAt,
       lastVerifiedAt: parsed.lastVerifiedAt,
     };
@@ -287,6 +290,7 @@ export async function loadAllConnectionsForUser(
                 workspaceId: parsed.workspaceId,
                 botId: parsed.botId,
                 scopes: parsed.scopes,
+                discoveredTools: parsed.discoveredTools,
                 connectedAt: parsed.connectedAt,
                 lastVerifiedAt: parsed.lastVerifiedAt,
               });
