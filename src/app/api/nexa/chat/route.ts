@@ -166,7 +166,7 @@ export async function POST(req: NextRequest) {
         if (text && text.trim().length > 8) {
           return NextResponse.json({
             ok: true,
-            message: scrubPublicText(text).slice(0, 2500),
+            message: scrubPublicText(text).slice(0, 2500) || "I can help with your team and connected apps. What would you like to do?",
           });
         }
       } catch {
