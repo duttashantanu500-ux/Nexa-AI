@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { webSearch } from "@/lib/tools/webSearch";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 /** Direct tool endpoint — returns real search results only */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json();
     const query = String(body.query || "").trim();
