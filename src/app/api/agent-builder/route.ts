@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { completeAgentBuilder } from "@/lib/agentBuilder/complete";
+import type { AgentProposal } from "@/lib/agentBuilder/types";
 import { validateProposal } from "@/lib/agentBuilder/validate";
 import { loadLiveAccountOptions } from "@/lib/agentBuilder/liveAccountOptions";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -126,7 +127,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const validated = validateProposal(result.proposal, connections);
+    const validated = validateProposal(result.proposal as AgentProposal, connections);
     const connectorNotes = validated.requiredConnectors
       .filter((c) => c.status !== "connected")
       .map((c) => `${friendlyApp(c.id || c.name)} is not connected yet`);
