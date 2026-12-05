@@ -16,11 +16,11 @@ export async function POST(req: NextRequest) {
     );
     if (mismatch) return mismatch;
 
-    const result = await testMcpConnection(auth.userId);
+    const result = await testMcpConnection({ userId: auth.userId });
     return NextResponse.json({
       ok: result.ok,
       message: result.message,
-      tools: result.tools,
+      tools: result.tools || [],
     });
   } catch {
     return NextResponse.json(
