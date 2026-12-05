@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuthUser } from "@/lib/apiAuth";
 import {
   enqueueJob,
   hasServerMissions,
@@ -7,6 +8,8 @@ import {
 import { computeNextRun, ScheduleCadence } from "@/lib/schedules";
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     if (!hasServerMissions()) {
       return NextResponse.json(
@@ -22,7 +25,6 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const {
       id,
-      userId,
       title,
       goal,
       plan,
@@ -31,7 +33,7 @@ export async function POST(req: NextRequest) {
       runNow = true,
     } = body;
 
-    if (!id || !userId || !goal) {
+    if (!id || !goal) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
 
@@ -40,7 +42,7 @@ export async function POST(req: NextRequest) {
 
     const up = await upsertServerMission({
       id,
-      user_id: userId,
+      user_id: auth.userId,
       title: title || goal.slice(0, 48),
       goal,
       status: runNow ? "ready" : "ready",
@@ -67,7 +69,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (runNow) {
-      const job = await enqueueJob({ missionId: id, userId });
+      const job = await enqueueJob({ missionId: id, userId: auth.userId });
       if (!job.ok) {
         return NextResponse.json(
           { ok: false, error: job.error },
