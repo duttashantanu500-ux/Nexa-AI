@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMcpConnection } from "@/lib/connectors/mcpAuth";
+import { getMcpConnection, parseApprovedTools, parseDiscoveredTools } from "@/lib/connectors/mcpAuth";
 import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
@@ -32,19 +32,21 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    const approvedTools = parseApprovedTools(conn);
+    const discoveredTools = parseDiscoveredTools(conn);
     return NextResponse.json({
       status: "connected",
       message:
-        conn.approvedTools.length > 0
-          ? `${conn.approvedTools.length} approved tool${conn.approvedTools.length === 1 ? "" : "s"}`
+        approvedTools.length > 0
+          ? `${approvedTools.length} approved tool${approvedTools.length === 1 ? "" : "s"}`
           : "Connected — review and approve tools for your AI employees.",
-      label: conn.label,
-      endpointHost: safeHost(conn.endpoint),
-      discoveredTools: conn.discoveredTools.map((t) => ({
+      label: conn.workspaceName || "Custom tools",
+      endpointHost: safeHost(conn.accessToken || ""),
+      discoveredTools: discoveredTools.map((t) => ({
         name: t.name,
         description: (t.description || "").slice(0, 500),
       })),
-      approvedTools: conn.approvedTools,
+      approvedTools,
     });
   } catch {
     return NextResponse.json({
