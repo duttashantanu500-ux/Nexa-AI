@@ -56,7 +56,11 @@ export async function createTaskFromPlan(params: {
     }));
 
     if (rows.length) {
-      await sb.from("nexa_task_steps").insert(rows);
+      const { error: stepsError } = await sb.from("nexa_task_steps").insert(rows);
+      if (stepsError) {
+        await sb.from("nexa_tasks").delete().eq("id", taskId).eq("user_id", params.userId);
+        return { taskId: null };
+      }
     }
 
     return { taskId };
