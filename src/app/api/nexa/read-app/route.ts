@@ -11,6 +11,7 @@ import {
 import { discoverToolsForToolkit } from "@/lib/nexa/capabilityDiscovery";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,9 +63,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(String(body.userId || ""));
+    const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const message = String(body.message || body.text || "list").trim();
 
