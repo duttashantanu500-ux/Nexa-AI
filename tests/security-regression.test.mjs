@@ -30,6 +30,8 @@ test("sensitive account and execution APIs require a verified session", async ()
     const text = await source(path);
     assert.match(text, /requireAuthUser/, `${path} must verify the session`);
   }
+  const disconnect = await source("src/app/api/composio/disconnect/route.ts");
+  assert.match(disconnect, /import \{ requireAuthUser \}/);
 });
 
 test("planned writes cannot be executed using client-supplied confirmation flags", async () => {
