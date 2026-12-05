@@ -2,6 +2,7 @@
  * Custom tools connection storage + execute helpers.
  */
 
+import { discoverMcpTools } from "@/lib/mcp/client";
 import {
   loadConnection,
   saveConnection,
@@ -126,4 +127,17 @@ export async function executeApprovedMcpTool(params: {
     ok: false,
     message: "Run this tool from the browser while signed in.",
   };
+}
+
+
+export async function connectAndDiscover(params: { userId: string; endpoint: string; authorization?: string; label?: string }): Promise<{ ok: boolean; message?: string; tools?: McpToolInfo[] }> {
+  const discovered = await discoverMcpTools(params.endpoint, params.authorization);
+  if (!discovered.ok) return { ok: false, message: discovered.error || "Could not connect to this server." };
+  const saved = await saveMcpConnection({ userId: params.userId, endpoint: params.endpoint, authHeader: params.authorization, workspaceName: params.label });
+  if (!saved.ok) return { ok: false, message: saved.message || "Could not save this connection." };
+  return { ok: true, tools: discovered.tools || [] };
+}
+
+export async function deleteMcpConnection(userId: string): Promise<void> {
+  return removeMcpConnection(userId);
 }
