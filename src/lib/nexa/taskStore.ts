@@ -21,7 +21,9 @@ export async function createTaskFromPlan(params: {
       .insert({
         user_id: params.userId,
         objective: params.plan.objective,
-        status: "pending",
+        status: params.plan.steps.some((s) => s.requiresApproval || !s.readOnly)
+          ? "waiting_approval"
+          : "pending",
         source: params.source || "chat",
         employee_id: params.employeeId || null,
         plan: params.plan.steps,
@@ -40,8 +42,8 @@ export async function createTaskFromPlan(params: {
       toolkit: s.toolkit || null,
       tool_slug: s.toolSlug || null,
       args: s.args || {},
-      status: "pending",
-      requires_approval: Boolean(s.requiresApproval),
+      status: s.requiresApproval || !s.readOnly ? "waiting_approval" : "pending",
+      requires_approval: Boolean(s.requiresApproval || !s.readOnly),
       read_only: Boolean(s.readOnly),
     }));
 
@@ -121,4 +123,103 @@ export async function updateStepResult(params: {
   } catch {
     /* */
   }
+}
+
+
+/** Mark a planned write step approved by the authenticated task owner. */
+export async function approveTaskStep(params: {
+  taskId: string;
+  stepIndex: number;
+  userId: string;
+  toolSlug: string;
+}): Promise<{ ok: boolean; message?: string }> {
+  const sb = adminDb();
+  if (!sb) return { ok: false, message: "Task storage is unavailable." };
+  const { data: step, error } = await sb
+    .from("nexa_task_steps")
+    .select("id, tool_slug, requires_approval, read_only, status")
+    .eq("task_id", params.taskId)
+    .eq("step_index", params.stepIndex)
+    .eq("user_id", params.userId)
+    .maybeSingle();
+  if (error || !step) return { ok: false, message: "That task step was not found." };
+  if (String(step.tool_slug || "") !== params.toolSlug) {
+    return { ok: false, message: "The planned action no longer matches." };
+  }
+  if (!step.requires_approval && step.read_only) {
+    return { ok: false, message: "This step does not require approval." };
+  }
+  if (step.status === "approved") return { ok: true };
+  if (step.status !== "waiting_approval") {
+    return { ok: false, message: "This step is not waiting for approval." };
+  }
+  const { data: approved, error: approveError } = await sb
+    .from("nexa_task_steps")
+    .update({ status: "approved", approved_at: new Date().toISOString() })
+    .eq("id", step.id)
+    .eq("user_id", params.userId)
+    .eq("status", "waiting_approval")
+    .select("id")
+    .maybeSingle();
+  if (approveError || !approved) {
+    return { ok: false, message: "This step could not be approved. Refresh and try again." };
+  }
+  return { ok: true };
+}
+
+/** Atomic one-time claim prevents two requests from executing the same task step. */
+export async function claimTaskStep(params: {
+  taskId: string;
+  stepIndex: number;
+  userId: string;
+  toolSlug: string;
+  toolkit: string;
+}): Promise<
+  | { ok: true; args: Record<string, unknown>; requiresApproval: boolean }
+  | { ok: false; needsApproval?: boolean; message: string }
+> {
+  const sb = adminDb();
+  if (!sb) return { ok: false, message: "Task storage is unavailable." };
+  const { data: step, error } = await sb
+    .from("nexa_task_steps")
+    .select("id, tool_slug, toolkit, args, requires_approval, read_only, status")
+    .eq("task_id", params.taskId)
+    .eq("step_index", params.stepIndex)
+    .eq("user_id", params.userId)
+    .maybeSingle();
+  if (error || !step) return { ok: false, message: "That task step was not found." };
+  if (
+    String(step.tool_slug || "") !== params.toolSlug ||
+    String(step.toolkit || "").toLowerCase() !== params.toolkit.toLowerCase()
+  ) {
+    return { ok: false, message: "The requested action does not match this task step." };
+  }
+  const requiresApproval = Boolean(step.requires_approval) || !Boolean(step.read_only);
+  const expectedStatus = requiresApproval ? "approved" : "pending";
+  if (requiresApproval && step.status !== "approved") {
+    return {
+      ok: false,
+      needsApproval: true,
+      message: "This action needs your approval before it can run.",
+    };
+  }
+  if (step.status !== expectedStatus) {
+    return { ok: false, message: "This task step has already been started or completed." };
+  }
+  const { data: claimed, error: claimError } = await sb
+    .from("nexa_task_steps")
+    .update({ status: "running", started_at: new Date().toISOString() })
+    .eq("id", step.id)
+    .eq("user_id", params.userId)
+    .eq("status", expectedStatus)
+    .select("id, args")
+    .maybeSingle();
+  if (claimError || !claimed) {
+    return { ok: false, message: "This task step has already been claimed." };
+  }
+  const storedArgs =
+    claimed.args && typeof claimed.args === "object" && !Array.isArray(claimed.args)
+      ? claimed.args as Record<string, unknown>
+      : {};
+  return { ok: true, args: storedArgs, requiresApproval };
 }
