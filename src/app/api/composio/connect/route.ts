@@ -417,8 +417,8 @@ export async function POST(req: NextRequest) {
     const authConfig = await resolveAuthConfigId(toolkit);
     if (!authConfig.id) {
       const classified = classifyProviderError(
-        auth.status || 0,
-        auth.error || ""
+        authConfig.status || 0,
+        authConfig.error || ""
       );
       return NextResponse.json(
         {
