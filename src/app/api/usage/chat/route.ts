@@ -4,15 +4,18 @@ import {
   incrementChatMessages,
 } from "@/lib/billing";
 import { LIMIT_MESSAGES } from "@/lib/plans";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** POST — record chat messages for a user (default +2 = user + assistant). */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json().catch(() => ({}));
-    const userId = String(body.userId || "").trim();
+    const userId = auth.userId;
     const by = typeof body.by === "number" ? body.by : 2;
     if (!userId) {
       return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
@@ -49,8 +52,10 @@ export async function POST(req: NextRequest) {
 
 /** GET — usage snapshot for a user. */
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
-    const userId = String(req.nextUrl.searchParams.get("userId") || "").trim();
+    const userId = auth.userId;
     if (!userId) {
       return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
     }
