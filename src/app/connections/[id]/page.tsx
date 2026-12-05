@@ -180,8 +180,10 @@ function DetailInner() {
       return;
     }
     try {
-      const res = await fetch(`/api/oauth/${def.id}/start?userId=${encodeURIComponent(uid)}`, {
+      const headers = await authHeaders();
+      const res = await fetch(`/api/oauth/${def.id}/start`, {
         cache: "no-store",
+        headers,
       });
       const data = await res.json().catch(() => ({}));
       if (data.url) {
