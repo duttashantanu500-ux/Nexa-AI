@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ideogramVerifyKey } from "@/lib/connectors/providers/ideogram";
 import { saveIdeogramKey } from "@/lib/connectors/ideogramAuth";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json();
-    const userId = String(body.userId || "").trim();
+    const userId = auth.userId;
     const apiKey = String(body.apiKey || body.key || "").trim();
 
     if (!userId) {
