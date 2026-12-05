@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveIdeogramToken } from "@/lib/connectors/ideogramAuth";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export async function GET(req: NextRequest) {
-  const userId = req.nextUrl.searchParams.get("userId")?.trim() || "";
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401, headers: { "Cache-Control": "no-store, max-age=0" } });
+  const userId = auth.userId;
   if (!userId) {
     return NextResponse.json(
       {
