@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuthUser } from "@/lib/apiAuth";
 import { signOAuthState } from "@/lib/connectors/tokenStore";
 
 function appOrigin(): string {
@@ -12,6 +13,8 @@ function appOrigin(): string {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const clientId = process.env.SLACK_CLIENT_ID?.trim();
     if (!clientId) {
@@ -21,7 +24,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const userId = req.nextUrl.searchParams.get("userId")?.trim();
+    const userId = auth.userId;
     if (!userId) {
       return NextResponse.json(
         { error: "Please sign in and try Connect again." },
