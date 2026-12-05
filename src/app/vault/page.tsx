@@ -28,7 +28,7 @@ export default function VaultPage() {
   const [message, setMessage] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [limitOpen, setLimitOpen] = useState(false);
-  const [limitMsg, setLimitMsg] = useState(LIMIT_MESSAGES.vault);
+  const [limitMsg, setLimitMsg] = useState<string>(LIMIT_MESSAGES.vault);
 
   const refresh = useCallback((uid: string) => {
     setFiles(listVaultFiles(uid));
