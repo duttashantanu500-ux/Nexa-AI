@@ -29,7 +29,7 @@ export function UpgradeLimitModal({ open, message, onClose, detail }: Props) {
       window.location.href = r.checkoutUrl;
       return;
     }
-    setErr(r.message || "Could not open checkout.");
+    setErr(("message" in r ? r.message : "Could not open checkout."));
     setBusy(false);
   };
 
