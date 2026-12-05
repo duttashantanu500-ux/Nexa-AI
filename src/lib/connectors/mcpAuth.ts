@@ -39,7 +39,7 @@ export async function testMcpConnection(params: {
   userId?: string;
   endpoint?: string;
   authHeader?: string;
-}): Promise<{ ok: boolean; message: string }> {
+}): Promise<{ ok: boolean; message: string; tools?: McpToolInfo[] }> {
   const endpoint =
     params.endpoint ||
     (params.userId
@@ -48,7 +48,9 @@ export async function testMcpConnection(params: {
   if (!endpoint) {
     return { ok: false, message: "No custom tools endpoint configured." };
   }
-  return { ok: true, message: "Custom tools endpoint is saved." };
+  const result = await discoverMcpTools(endpoint, params.authHeader);
+  if (!result.ok) return { ok: false, message: result.error || "Could not reach your custom tools server." };
+  return { ok: true, message: "Custom tools server is reachable.", tools: result.tools || [] };
 }
 
 export async function saveMcpConnection(params: {
@@ -56,6 +58,7 @@ export async function saveMcpConnection(params: {
   endpoint: string;
   authHeader?: string;
   workspaceName?: string;
+  discoveredTools?: McpToolInfo[];
 }): Promise<{ ok: boolean; message?: string }> {
   try {
     await saveConnection({
@@ -64,6 +67,7 @@ export async function saveMcpConnection(params: {
       accessToken: params.endpoint,
       refreshToken: params.authHeader,
       workspaceName: params.workspaceName || "Custom tools",
+      providerAccountRef: JSON.stringify(params.discoveredTools || []),
       connectedAt: new Date().toISOString(),
       lastVerifiedAt: new Date().toISOString(),
     });
@@ -75,6 +79,17 @@ export async function saveMcpConnection(params: {
 
 export async function removeMcpConnection(userId: string): Promise<void> {
   await deleteConnection(userId, "mcp");
+}
+
+export function parseDiscoveredTools(conn: StoredConnection | null): McpToolInfo[] {
+  try {
+    const parsed = JSON.parse(conn?.providerAccountRef || "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is McpToolInfo => item && typeof item.name === "string")
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 export function parseApprovedTools(conn: StoredConnection | null): string[] {
@@ -133,7 +148,7 @@ export async function executeApprovedMcpTool(params: {
 export async function connectAndDiscover(params: { userId: string; endpoint: string; authorization?: string; label?: string }): Promise<{ ok: boolean; message?: string; tools?: McpToolInfo[] }> {
   const discovered = await discoverMcpTools(params.endpoint, params.authorization);
   if (!discovered.ok) return { ok: false, message: discovered.error || "Could not connect to this server." };
-  const saved = await saveMcpConnection({ userId: params.userId, endpoint: params.endpoint, authHeader: params.authorization, workspaceName: params.label });
+  const saved = await saveMcpConnection({ userId: params.userId, endpoint: params.endpoint, authHeader: params.authorization, workspaceName: params.label, discoveredTools: discovered.tools || [] });
   if (!saved.ok) return { ok: false, message: saved.message || "Could not save this connection." };
   return { ok: true, tools: discovered.tools || [] };
 }
