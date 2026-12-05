@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { slackOAuthConfigured } from "@/lib/connectors/slackAuth";
 import { getConnection } from "@/lib/connectors/tokenStore";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 function json(body: Record<string, unknown>, status = 200) {
   return NextResponse.json(body, {
@@ -21,7 +22,9 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const userId = req.nextUrl.searchParams.get("userId")?.trim() || "";
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return json({ ok: false, error: "Sign in required." }, 401);
+  const userId = auth.userId;
   if (!userId) {
     return json({
       configured: true,
