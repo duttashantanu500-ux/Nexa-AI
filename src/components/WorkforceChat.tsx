@@ -251,9 +251,10 @@ async function executeVerifiedStep(params: {
   error?: string;
 }> {
   try {
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/nexa/execute-step", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         userId: params.userId,
         toolkit: params.toolkit,
@@ -261,7 +262,6 @@ async function executeVerifiedStep(params: {
         arguments: params.args || {},
         taskId: params.taskId || undefined,
         stepIndex: params.stepIndex,
-        confirmed: params.confirmed === true,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -549,7 +549,7 @@ export function WorkforceChat({
           title: String(st.title || st.toolSlug || "step"),
           args: st.args && typeof st.args === "object" ? st.args : {},
           stepIndex: idx,
-          requiresApproval: Boolean(st.requiresApproval) || !st.readOnly,
+          requiresApproval: Boolean(st.requiresApproval) || !st.readOnly || /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|ARCHIVE|PATCH/i.test(String(st.toolSlug)),
         });
       }
     });
@@ -595,6 +595,27 @@ export function WorkforceChat({
     let failed = 0;
 
     for (const step of steps) {
+      const label = friendlyAppName(step.toolkit);
+      if (step.requiresApproval) {
+        if (!taskId) {
+          failed++;
+          setLines((prev) => [...prev, { role: "assistant", content: `${label} — approval could not be saved. Please create the plan again.` }]);
+          continue;
+        }
+        const approvalHeaders = await authHeaders({ "Content-Type": "application/json" });
+        const approvalRes = await fetch("/api/nexa/approve-step", {
+          method: "POST",
+          headers: approvalHeaders,
+          body: JSON.stringify({ taskId, stepIndex: step.stepIndex, toolSlug: step.toolSlug }),
+        });
+        const approval = await approvalRes.json().catch(() => ({}));
+        if (!approvalRes.ok || !approval.ok) {
+          failed++;
+          setLines((prev) => [...prev, { role: "assistant", content: `${label} — ${approval.error || "approval could not be recorded"}` }]);
+          continue;
+        }
+      }
+
       const exec = await executeVerifiedStep({
         userId,
         toolkit: step.toolkit,
@@ -602,10 +623,8 @@ export function WorkforceChat({
         args: step.args,
         taskId,
         stepIndex: step.stepIndex,
-        confirmed: true,
       });
 
-      const label = friendlyAppName(step.toolkit);
       if (!exec.ok || exec.status === "failed") {
         failed++;
         setLines((prev) => [
