@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { loadOperatorState } from "@/lib/operatorStore";
 import { getStableUserId } from "@/lib/sessionUser";
 import { MAX_COMPOSIO_CONNECTIONS } from "@/lib/plans";
+import { authHeaders } from "@/lib/authHeaders";
 
 type Toolkit = {
   slug: string;
@@ -114,10 +115,8 @@ export default function ConnectionsPage() {
   const refreshAccounts = useCallback(async (uid: string) => {
     setLoadingAcc(true);
     try {
-      const res = await fetch(
-        `/api/composio/connections?userId=${encodeURIComponent(uid)}`,
-        { cache: "no-store" }
-      );
+      const headers = await authHeaders();
+      const res = await fetch("/api/composio/connections", { cache: "no-store", headers });
       const data = await res.json().catch(() => ({}));
       setConfigured(data.configured !== false);
       setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
@@ -226,7 +225,17 @@ export default function ConnectionsPage() {
     setConnecting(slug);
     setBanner("");
     setError("");
-    window.location.href = `/connect/${encodeURIComponent(slug)}?userId=${encodeURIComponent(userId)}`;
+    try {
+      const headers = await authHeaders({ "Content-Type": "application/json" });
+      const res = await fetch("/api/composio/connect", { method: "POST", headers, body: JSON.stringify({ toolkit: slug }) });
+      const data = await res.json().catch(() => ({}));
+      if (data.redirectUrl) window.location.href = String(data.redirectUrl);
+      else setError(friendlyError(data.error || "Could not start connection."));
+    } catch {
+      setError("Could not start connection. Please try again.");
+    } finally {
+      setConnecting(null);
+    }
   };
 
   const disconnect = async (id: string) => {
@@ -234,9 +243,10 @@ export default function ConnectionsPage() {
     setDisconnecting(id);
     setError("");
     try {
+      const headers = await authHeaders({ "Content-Type": "application/json" });
       const res = await fetch("/api/composio/disconnect", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ userId, connectedAccountId: id }),
       });
       const data = await res.json().catch(() => ({}));
