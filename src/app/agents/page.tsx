@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
@@ -40,7 +40,7 @@ export default function AgentsPage() {
   const [editError, setEditError] = useState("");
   const [avatarTick, setAvatarTick] = useState(0);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     const s = loadOperatorState();
     if (!s.user) {
       router.replace("/login");
@@ -94,11 +94,11 @@ export default function AgentsPage() {
     } catch {
       /* keep local */
     }
-  };
+  }, [router]);
 
   useEffect(() => {
     void refresh();
-  }, [router]);
+  }, [refresh]);
 
   const onDelete = async (id: string, e: React.MouseEvent) => {
     e.preventDefault();
