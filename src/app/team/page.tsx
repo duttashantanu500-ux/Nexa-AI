@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { loadOperatorState } from "@/lib/operatorStore";
 import { fetchServerAgents } from "@/lib/serverAgentClient";
+import { authHeaders } from "@/lib/authHeaders";
 import type { Agent } from "@/types";
 
 type TeamMember = {
@@ -61,14 +62,11 @@ export default function TeamPage() {
     setError("");
 
     try {
+      const headers = await authHeaders();
       const [teamRes, agentRes, tasksRes] = await Promise.all([
-        fetch(`/api/nexa/teams?userId=${encodeURIComponent(uid)}`).then((r) =>
-          r.json().catch(() => ({}))
-        ),
+        fetch("/api/nexa/teams", { headers }).then((r) => r.json().catch(() => ({}))),
         fetchServerAgents(),
-        fetch(`/api/nexa/teams/tasks?userId=${encodeURIComponent(uid)}`).then(
-          (r) => r.json().catch(() => ({}))
-        ),
+        fetch("/api/nexa/teams/tasks", { headers }).then((r) => r.json().catch(() => ({}))),
       ]);
 
       if (Array.isArray(teamRes.teams)) setTeams(teamRes.teams);
@@ -131,9 +129,10 @@ export default function TeamPage() {
           responsibilities: e.description || e.purpose || "",
         }));
 
+      const headers = await authHeaders({ "Content-Type": "application/json" });
       const res = await fetch("/api/nexa/teams", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           userId: uid,
           name: name.trim(),
@@ -168,9 +167,10 @@ export default function TeamPage() {
     setAssignBusy(teamId);
     setError("");
     try {
+      const headers = await authHeaders({ "Content-Type": "application/json" });
       const res = await fetch("/api/nexa/teams/tasks", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           userId: uid,
           teamId,
