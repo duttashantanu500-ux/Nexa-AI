@@ -53,6 +53,9 @@ create table if not exists public.nexa_task_steps (
   created_at timestamptz not null default now()
 );
 
+create unique index if not exists nexa_task_steps_task_step_unique
+  on public.nexa_task_steps (task_id, step_index);
+
 create index if not exists nexa_task_steps_task_idx
   on public.nexa_task_steps (task_id, step_index);
 
