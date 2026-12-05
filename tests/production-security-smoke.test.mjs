@@ -16,7 +16,6 @@ test("live production rejects unauthenticated account and execution requests", {
     ["POST", "/api/nexa/plan"],
     ["POST", "/api/nexa/teams"],
     ["POST", "/api/composio/connect"],
-    ["POST", "/api/composio/disconnect"],
   ];
 
   for (const [method, path] of cases) {
@@ -42,4 +41,22 @@ test("live production blocks the legacy public Composio diagnostic", { skip: !ba
     cache: "no-store",
   });
   assert.equal(response.status, 403);
+});
+
+test("live production blocks unauthenticated disconnect and internal diagnostics", { skip: !base }, async () => {
+  const disconnect = await fetch(new URL("/api/composio/disconnect", base), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+    redirect: "manual",
+    cache: "no-store",
+  });
+  assert.equal(disconnect.status, 403);
+
+  const diagnostics = await fetch(new URL("/api/connections/storage-health", base), {
+    method: "GET",
+    redirect: "manual",
+    cache: "no-store",
+  });
+  assert.equal(diagnostics.status, 403);
 });
