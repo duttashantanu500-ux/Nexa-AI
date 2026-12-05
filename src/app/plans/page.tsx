@@ -69,7 +69,7 @@ export default function PlansPage() {
     const r = await startProCheckout();
     setBusy(false);
     if (!r.ok || !r.checkoutUrl) {
-      const m = r.message || "Could not start checkout.";
+      const m = ("message" in r ? r.message : "Could not start checkout.");
       if (/sign in/i.test(m)) {
         // Only redirect when there truly is no session
         router.push("/login?next=/plans");
