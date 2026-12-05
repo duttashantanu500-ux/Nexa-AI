@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         tasks: [],
-        note: "Could not save the task. Please try again later.",
+        note: "Team tasks are temporarily unavailable.",
       });
     }
     return NextResponse.json({ ok: true, tasks: data || [] });
@@ -141,7 +141,7 @@ export async function POST(req: NextRequest) {
         {
           ok: false,
           error:
-            "Could not assign task. Run schema_teams.sql if tables are missing.",
+            "Could not save the task. Please try again later.",
         },
         { status: 500 }
       );
@@ -170,8 +170,10 @@ export async function POST(req: NextRequest) {
 
 /** PATCH — update status after a real employee run (no fake completion). */
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => ({}));
-  const userId = String(body.userId || "").trim();
+  const userId = auth.userId;
   const taskId = String(body.taskId || body.id || "").trim();
   const status = String(body.status || "").trim().toLowerCase();
   const summary = body.resultSummary != null ? String(body.resultSummary) : undefined;
