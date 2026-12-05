@@ -126,7 +126,7 @@ function NewAgentInner() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [lines, busy, proposal]);
 
-  const persist = (next: ChatLine[], prop: AgentProposal | null) => {
+  const persist = (next: ChatLine[]) => {
     if (!scopeRef.current) return;
     const mapped: BuilderLine[] = next.map((l) => ({
       role: l.role,
@@ -185,7 +185,7 @@ function NewAgentInner() {
       setLines(withAssistant);
       if (prop) setProposal(prop);
       if (Array.isArray(data.requiredConnectors)) setRequiredConnectors(data.requiredConnectors);
-      persist(withAssistant, prop);
+      persist(withAssistant);
     } catch {
       setError("Network error. Try again.");
     }
@@ -339,7 +339,7 @@ function NewAgentInner() {
           ),
         };
         setProposal(next);
-        persist(lines, next);
+        persist(lines);
       }
     }
     void sendMessage(livePickToMessage(pick));
