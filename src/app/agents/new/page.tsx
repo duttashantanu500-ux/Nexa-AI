@@ -296,7 +296,7 @@ function NewAgentInner() {
           description: agent.description,
           purpose: agent.purpose,
           status: agent.status,
-          steps: agent.steps,
+          steps: agent.steps || [],
           schedule: agent.schedule,
         });
         if (saved.ok && saved.id) {
