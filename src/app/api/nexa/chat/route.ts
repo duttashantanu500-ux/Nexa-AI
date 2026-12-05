@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildNexaSystemPrompt, scrubPublicText } from "@/lib/nexaBrain";
 import { callOpenAICompat, callGemini, callOllama } from "@/lib/agentBuilder/modelClients";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,8 @@ function getApiKey(...names: string[]): string | null {
  * Does NOT execute tools — caller handles app operations.
  */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json().catch(() => ({}));
     const message = String(body.message || "").trim();
