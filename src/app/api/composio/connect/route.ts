@@ -8,6 +8,7 @@ import {
 } from "@/lib/composio/client";
 import { getPlan, effectivePlanId, MAX_FREE_CONNECTIONS } from "@/lib/plans";
 import { getUserSubscription } from "@/lib/billing";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -340,6 +341,8 @@ async function resolveConnectionLimit(userId: string): Promise<number> {
 
 /** POST — start app connection (plan-aware; unique session). */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   const sessionId = randomUUID();
 
   if (!composioConfigured()) {
@@ -357,7 +360,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(String(body.userId || ""));
+    const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || body.slug || "")
       .trim()
       .toLowerCase();
