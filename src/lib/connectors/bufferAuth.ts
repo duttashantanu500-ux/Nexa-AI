@@ -118,7 +118,7 @@ export async function resolveBufferToken(
   userId: string
 ): Promise<{ token: string; meta: StoredConnection } | null> {
   if (!userId?.trim()) return null;
-  let conn = await getConnection(userId, "buffer");
+  const conn = await getConnection(userId, "buffer");
   if (!conn?.accessToken) return null;
 
   // Lightweight probe; on auth failure try refresh once
