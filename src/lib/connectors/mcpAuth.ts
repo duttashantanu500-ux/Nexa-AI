@@ -40,15 +40,15 @@ export async function testMcpConnection(params: {
   endpoint?: string;
   authHeader?: string;
 }): Promise<{ ok: boolean; message: string; tools?: McpToolInfo[] }> {
-  const endpoint =
-    params.endpoint ||
-    (params.userId
-      ? (await loadConnection(params.userId, "mcp"))?.accessToken
-      : "");
+  const saved = !params.endpoint && params.userId
+    ? await loadConnection(params.userId, "mcp")
+    : null;
+  const endpoint = params.endpoint || saved?.accessToken || "";
+  const authHeader = params.authHeader || saved?.refreshToken || undefined;
   if (!endpoint) {
     return { ok: false, message: "No custom tools endpoint configured." };
   }
-  const result = await discoverMcpTools(endpoint, params.authHeader);
+  const result = await discoverMcpTools(endpoint, authHeader);
   if (!result.ok) return { ok: false, message: result.error || "Could not reach your custom tools server." };
   return { ok: true, message: "Custom tools server is reachable.", tools: result.tools || [] };
 }
