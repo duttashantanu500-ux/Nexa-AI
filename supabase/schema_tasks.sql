@@ -38,11 +38,12 @@ create table if not exists public.nexa_task_steps (
   args jsonb default '{}'::jsonb,
   status text not null default 'pending'
     check (status in (
-      'pending', 'running', 'waiting_approval',
+      'pending', 'running', 'waiting_approval', 'approved',
       'completed', 'partial', 'failed', 'cancelled', 'skipped'
     )),
   requires_approval boolean not null default false,
   read_only boolean not null default true,
+  approved_at timestamptz,
   result jsonb,
   result_summary text,
   error text,
@@ -68,3 +69,18 @@ create policy "nexa_tasks_own" on public.nexa_tasks
 drop policy if exists "nexa_task_steps_own" on public.nexa_task_steps;
 create policy "nexa_task_steps_own" on public.nexa_task_steps
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+
+-- Safe upgrade for existing installations: add one-time approval state.
+alter table public.nexa_task_steps
+  add column if not exists approved_at timestamptz;
+
+alter table public.nexa_task_steps
+  drop constraint if exists nexa_task_steps_status_check;
+
+alter table public.nexa_task_steps
+  add constraint nexa_task_steps_status_check
+  check (status in (
+    'pending', 'running', 'waiting_approval', 'approved',
+    'completed', 'partial', 'failed', 'cancelled', 'skipped'
+  ));
