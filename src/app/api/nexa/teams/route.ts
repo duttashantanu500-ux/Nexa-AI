@@ -1,25 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/billing";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** GET /api/nexa/teams?userId= — list teams for user */
+/** GET /api/nexa/teams — list teams for the signed-in user only */
 export async function GET(req: NextRequest) {
-  const userId = String(req.nextUrl.searchParams.get("userId") || "").trim();
-  if (!userId) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) {
     return NextResponse.json(
       { ok: false, error: "Sign in required.", teams: [] },
       { status: 401 }
     );
   }
+  const userId = auth.userId;
 
   const sb = adminDb();
   if (!sb) {
     return NextResponse.json({
       ok: true,
       teams: [],
-      note: "Storage unavailable",
+      note: "Teams aren’t available right now.",
     });
   }
 
@@ -31,11 +33,10 @@ export async function GET(req: NextRequest) {
       .order("updated_at", { ascending: false });
 
     if (error) {
-      // Table may not be migrated yet
       return NextResponse.json({
         ok: true,
         teams: [],
-        note: "Run schema_teams.sql in Supabase to enable teams.",
+        note: "Teams aren’t set up yet.",
       });
     }
 
@@ -62,18 +63,20 @@ export async function GET(req: NextRequest) {
 
 /** POST — create a team with optional employee members */
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
-  const userId = String(body.userId || "").trim();
-  const name = String(body.name || "").trim();
-  const objective = String(body.objective || "").trim();
-  const members = Array.isArray(body.members) ? body.members : [];
-
-  if (!userId) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) {
     return NextResponse.json(
       { ok: false, error: "Sign in required." },
       { status: 401 }
     );
   }
+  const userId = auth.userId;
+
+  const body = await req.json().catch(() => ({}));
+  const name = String(body.name || "").trim();
+  const objective = String(body.objective || "").trim();
+  const members = Array.isArray(body.members) ? body.members : [];
+
   if (!name) {
     return NextResponse.json(
       { ok: false, error: "Team name required." },
@@ -105,8 +108,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error:
-            "Could not create team. Run schema_teams.sql in Supabase if this is the first time.",
+          error: "Could not create team. Please try again later.",
         },
         { status: 500 }
       );
