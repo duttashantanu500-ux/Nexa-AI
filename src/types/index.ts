@@ -15,6 +15,7 @@ export interface UserProfile {
   userType?: UserType;
   createdAt: string;
   onboardingCompleted: boolean;
+  plan?: "free" | "pro";
 }
 
 export interface BusinessContext {
@@ -187,6 +188,7 @@ export interface AgentSchedule {
   nextRunAt?: string | null;
   lastRunAt?: string | null;
   consecutiveFailures?: number;
+  lastRunStatus?: AgentRunStatus;
 }
 
 export type AgentRunStatus =
