@@ -82,7 +82,7 @@ export function getConversationsByWorkspace(workspace: WorkspaceId): Conversatio
   return (state.conversations || [])
     .filter((c) => c.workspace === workspace)
     .filter((c) => {
-      if (c.messageCount > 0) return true;
+      if ((c.messageCount || 0) > 0) return true;
       if (c.title && !/^new conversation$/i.test(c.title)) return true;
       return false;
     })
