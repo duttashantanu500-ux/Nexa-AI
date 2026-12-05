@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { completeAgentBuilder } from "@/lib/agentBuilder/complete";
+import { loadLiveAccountOptions } from "@/lib/agentBuilder/liveAccountOptions";
 import type { AgentProposal } from "@/lib/agentBuilder/types";
 import { validateProposal } from "@/lib/agentBuilder/validate";
 import { requireAuthUser } from "@/lib/apiAuth";
