@@ -22,13 +22,13 @@ export const dynamic = "force-dynamic";
  * Never marks success without executing (or an honest wait-for-approval outcome).
  */
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get("authorization");
   const secret = process.env.CRON_SECRET;
-  if (secret && auth !== `Bearer ${secret}`) {
-    const isVercelCron = req.headers.get("x-vercel-cron");
-    if (!isVercelCron) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  if (!secret) {
+    return NextResponse.json({ error: "Scheduler is not configured." }, { status: 503 });
+  }
+  const auth = req.headers.get("authorization");
+  if (auth !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   if (!hasServerAgents()) {
