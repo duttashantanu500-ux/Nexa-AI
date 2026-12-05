@@ -195,7 +195,7 @@ export default function OnboardingPage() {
       return;
     }
     setError(
-      r.message || "Could not start checkout. You can upgrade later from Plans."
+      ("message" in r ? r.message : "Could not start checkout. You can upgrade later from Plans.")
     );
     router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
   };
