@@ -43,7 +43,7 @@ function DetailInner() {
   const [msg, setMsg] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [limitOpen, setLimitOpen] = useState(false);
-  const [limitMsg, setLimitMsg] = useState(LIMIT_MESSAGES.connections);
+  const [limitMsg, setLimitMsg] = useState<string>(LIMIT_MESSAGES.connections);
   const [comfyUrl, setComfyUrl] = useState("");
   const [workspaceName, setWorkspaceName] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
