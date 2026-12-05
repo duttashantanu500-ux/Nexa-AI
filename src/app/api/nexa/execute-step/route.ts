@@ -18,11 +18,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-function isWriteSlug(toolSlug: string): boolean {
-  return /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE/i.test(
-    toolSlug
-  );
-}
 
 /**
  * POST /api/nexa/execute-step
