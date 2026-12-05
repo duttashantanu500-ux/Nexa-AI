@@ -5,12 +5,12 @@ import {
   composioUserId,
   executeComposioTool,
 } from "@/lib/composio/client";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Infer toolkit prefix from TOOL_SLUG (GMAIL_FETCH_EMAILS → gmail). */
 function toolkitHintFromSlug(toolSlug: string): string {
   const s = String(toolSlug || "").toUpperCase();
   const known = [
@@ -49,7 +49,7 @@ function toolkitHintFromSlug(toolSlug: string): string {
   return s.split("_")[0]?.toLowerCase() || "";
 }
 
-/** POST /api/composio/execute — real tool run for any connected catalogue app */
+/** POST /api/composio/execute — session user only */
 export async function POST(req: NextRequest) {
   if (!composioConfigured()) {
     return NextResponse.json(
@@ -62,9 +62,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) {
+    return NextResponse.json(
+      { ok: false, error: "Sign in required." },
+      { status: 401 }
+    );
+  }
+
   try {
     const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(String(body.userId || ""));
+    const userId = composioUserId(auth.userId);
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
     const args =
       body.arguments && typeof body.arguments === "object"
@@ -77,12 +85,6 @@ export async function POST(req: NextRequest) {
       .toLowerCase()
       .trim();
 
-    if (!userId) {
-      return NextResponse.json(
-        { ok: false, error: "Sign in required." },
-        { status: 401 }
-      );
-    }
     if (!toolSlug) {
       return NextResponse.json(
         { ok: false, error: "Choose an action to run." },
@@ -117,7 +119,6 @@ export async function POST(req: NextRequest) {
         );
       }
     } else {
-      // Pick the right connected account for this tool (any of 2000+ apps)
       const hint = toolkitHint || toolkitHintFromSlug(toolSlug);
       if (hint) {
         const match = active.find((a) => {
