@@ -33,11 +33,12 @@ export async function GET(req: NextRequest) {
       .order("updated_at", { ascending: false });
 
     if (error) {
+      console.error("[teams:list]", error.code, error.message);
       return NextResponse.json({
-        ok: true,
+        ok: false,
         teams: [],
-        note: "Teams aren’t set up yet.",
-      });
+        note: "Teams are temporarily unavailable.",
+      }, { status: 503 });
     }
 
     const list = teams || [];
@@ -46,7 +47,8 @@ export async function GET(req: NextRequest) {
         const { data: members } = await sb
           .from("nexa_team_members")
           .select("employee_id, role_label, responsibilities")
-          .eq("team_id", t.id);
+          .eq("team_id", t.id)
+          .eq("user_id", userId);
         return { ...t, members: members || [] };
       })
     );
@@ -126,7 +128,28 @@ export async function POST(req: NextRequest) {
         .filter((r: any) => r.employee_id);
 
       if (rows.length) {
-        await sb.from("nexa_team_members").insert(rows);
+        const employeeIds = [...new Set(rows.map((row: { employee_id: string }) => row.employee_id))];
+        const { data: ownedAgents, error: agentsError } = await sb
+          .from("nexa_agents")
+          .select("id")
+          .eq("owner_user_id", userId)
+          .in("id", employeeIds);
+        if (agentsError || (ownedAgents || []).length !== employeeIds.length) {
+          await sb.from("nexa_teams").delete().eq("id", team.id).eq("user_id", userId);
+          return NextResponse.json(
+            { ok: false, error: "One or more selected employees are unavailable." },
+            { status: 400 }
+          );
+        }
+        const { error: membersError } = await sb.from("nexa_team_members").insert(rows);
+        if (membersError) {
+          console.error("[teams:members]", membersError.code, membersError.message);
+          await sb.from("nexa_teams").delete().eq("id", team.id).eq("user_id", userId);
+          return NextResponse.json(
+            { ok: false, error: "Could not add team members. Please try again." },
+            { status: 500 }
+          );
+        }
       }
     }
 
