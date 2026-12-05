@@ -8,6 +8,7 @@ import {
 } from "@/lib/workforceIntent";
 import { loadOperatorState } from "@/lib/operatorStore";
 import { listComposioConnections } from "@/lib/composio/chatTools";
+import { getSupabase } from "@/lib/supabase";
 
 type Line = { role: "user" | "assistant"; content: string };
 
@@ -486,14 +487,26 @@ export function WorkforceChat({
   };
 
   const requestPlan = async (text: string) => {
-    const s = loadOperatorState();
-    const userId = s.user?.id || "";
+    const supabase = getSupabase();
+    const { data: sessionData } = supabase
+      ? await supabase.auth.getSession()
+      : { data: { session: null } };
+    const accessToken = sessionData.session?.access_token;
+    if (!accessToken) {
+      setLines((prev) => [
+        ...prev,
+        { role: "assistant", content: "Please sign in again to create a plan." },
+      ]);
+      return;
+    }
     const res = await fetch("/api/nexa/plan", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
       body: JSON.stringify({
         message: text,
-        userId,
         connectedSlugs: accounts.map((a) => a.toolkit),
       }),
     });
