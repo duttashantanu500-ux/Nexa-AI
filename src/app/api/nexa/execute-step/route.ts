@@ -9,12 +9,9 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { updateStepResult, updateTaskStatus } from "@/lib/nexa/taskStore";
+import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
-import {
-  messageImpliesWriteConfirmation,
-  resolveToolArgs,
-} from "@/lib/nexa/resolveArgs";
+import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
@@ -32,21 +29,14 @@ function isWriteSlug(toolSlug: string): boolean {
  * Session-bound execution with arg auto-fill + verification.
  */
 export async function POST(req: NextRequest) {
-  if (!composioConfigured()) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: "App connections aren’t available right now.",
-      },
-      { status: 503 }
-    );
-  }
-
   const auth = await requireAuthUser(req);
   if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
+  }
+  if (!composioConfigured()) {
     return NextResponse.json(
-      { ok: false, error: "Sign in required." },
-      { status: 401 }
+      { ok: false, error: "App connections aren’t available right now." },
+      { status: 503 }
     );
   }
 
@@ -55,96 +45,79 @@ export async function POST(req: NextRequest) {
     const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    let args =
-      body.arguments && typeof body.arguments === "object"
-        ? { ...body.arguments }
-        : {};
-    const taskId = body.taskId ? String(body.taskId) : null;
-    const stepIndex =
-      typeof body.stepIndex === "number" ? body.stepIndex : undefined;
+    const taskId = String(body.taskId || "").trim();
+    const stepIndex = typeof body.stepIndex === "number" ? body.stepIndex : -1;
     const message = String(body.message || body.text || "").trim();
-    const confirmed =
-      body.confirmed === true ||
-      body.allowWrite === true ||
-      messageImpliesWriteConfirmation(message);
 
     if (!toolSlug) {
+      return NextResponse.json({ ok: false, error: "Choose an action to run." }, { status: 400 });
+    }
+    if (!taskId || !Number.isInteger(stepIndex) || stepIndex < 0) {
       return NextResponse.json(
-        { ok: false, error: "Choose an action to run." },
-        { status: 400 }
+        { ok: false, needsApproval: isWriteToolSlug(toolSlug), error: "Create a plan before running this action." },
+        { status: 409 }
       );
     }
 
-    if (isWriteSlug(toolSlug) && !confirmed) {
+    const claim = await claimTaskStep({
+      taskId,
+      stepIndex,
+      userId: auth.userId,
+      toolSlug,
+      toolkit,
+    });
+    if (!claim.ok) {
       return NextResponse.json(
         {
           ok: false,
-          needsConfirmation: true,
-          error:
-            "This will change data in the app. Say “approve” or restate the full action (e.g. send X to #channel).",
-          toolSlug,
-          toolkit,
+          needsApproval: Boolean(claim.needsApproval),
+          error: claim.message,
         },
-        { status: 403 }
+        { status: 409 }
       );
     }
+
+    // Use the stored, owner-scoped plan arguments. Never accept a different write payload
+    // after approval has been granted.
+    let args: Record<string, unknown> = { ...claim.args };
+    const requiresApproval = claim.requiresApproval;
 
     const accounts = await listUserAccounts(userId);
-    const active = accounts.filter((a) =>
-      isFullyConnected(a.status, a.isDisabled)
-    );
+    const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
     if (!active.length) {
+      await updateStepResult({ taskId, stepIndex, status: "failed", error: "No connected apps." });
       return NextResponse.json(
-        {
-          ok: false,
-          error: "No connected apps. Open Connections first.",
-        },
+        { ok: false, error: "No connected apps. Open Connections first." },
         { status: 403 }
       );
     }
 
     const match = toolkit
-      ? active.find(
-          (a) =>
-            a.toolkit === toolkit ||
-            a.toolkit.includes(toolkit) ||
-            toolkit.includes(a.toolkit)
-        )
+      ? active.find((a) => a.toolkit === toolkit || a.toolkit.includes(toolkit) || toolkit.includes(a.toolkit))
       : active[0];
-
     if (!match) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `${toolkit || "App"} isn’t connected.`,
-        },
-        { status: 403 }
-      );
+      await updateStepResult({ taskId, stepIndex, status: "failed", error: "App not connected." });
+      return NextResponse.json({ ok: false, error: `${toolkit || "App"} isn’t connected.` }, { status: 403 });
     }
 
     let fillNotes: string[] = [];
-    try {
-      const resolved = await resolveToolArgs({
-        userId,
-        toolkit: match.toolkit,
-        toolSlug,
-        message,
-        args,
-      });
-      args = resolved.args;
-      fillNotes = resolved.notes;
-    } catch {
-      /* non-fatal */
+    if (!requiresApproval) {
+      try {
+        const resolved = await resolveToolArgs({
+          userId,
+          toolkit: match.toolkit,
+          toolSlug,
+          message,
+          args,
+        });
+        args = resolved.args;
+        fillNotes = resolved.notes;
+      } catch {
+        /* Keep the approved, stored plan arguments. */
+      }
     }
 
-    if (taskId && stepIndex !== undefined) {
-      await updateStepResult({
-        taskId,
-        stepIndex,
-        status: "running",
-      });
-      await updateTaskStatus({ taskId, status: "running" });
-    }
+    await updateTaskStatus({ taskId, status: "running" });
 
     const result = await executeComposioTool({
       toolSlug,
@@ -160,22 +133,20 @@ export async function POST(req: NextRequest) {
       toolSlug,
     });
 
-    if (taskId && stepIndex !== undefined) {
-      await updateStepResult({
-        taskId,
-        stepIndex,
-        status: verified.status,
-        result: result.data,
-        resultSummary: verified.summary,
-        error: verified.status === "failed" ? verified.summary : undefined,
-        verified: verified.verified,
-      });
-    }
+    await updateStepResult({
+      taskId,
+      stepIndex,
+      status: verified.status,
+      result: result.data,
+      resultSummary: verified.summary,
+      error: verified.status === "failed" ? verified.summary : undefined,
+      verified: verified.verified,
+    });
 
     if (!result.ok || verified.status === "failed") {
       let error = verified.summary;
       if (/required|missing|invalid|channel|parent/i.test(error || "")) {
-        error = `${error} Try including the channel (#name), email, or page in your message.`;
+        error = `${error} Try including the channel (#name), email, or page in your plan.`;
       }
       return NextResponse.json({
         ok: false,
@@ -184,7 +155,6 @@ export async function POST(req: NextRequest) {
         error,
         summary: verified.summary,
         filled: fillNotes,
-        argsUsed: args,
       });
     }
 
@@ -197,7 +167,7 @@ export async function POST(req: NextRequest) {
       result: result.data,
       toolkit: match.toolkit,
       toolSlug,
-      wrote: isWriteSlug(toolSlug),
+      wrote: requiresApproval || isWriteToolSlug(toolSlug),
       filled: fillNotes,
     });
   } catch {
