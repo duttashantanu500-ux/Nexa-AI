@@ -67,7 +67,7 @@ export async function saveMcpConnection(params: {
       accessToken: params.endpoint,
       refreshToken: params.authHeader,
       workspaceName: params.workspaceName || "Custom tools",
-      providerAccountRef: JSON.stringify(params.discoveredTools || []),
+      workspaceId: JSON.stringify(params.discoveredTools || []),
       connectedAt: new Date().toISOString(),
       lastVerifiedAt: new Date().toISOString(),
     });
@@ -83,7 +83,7 @@ export async function removeMcpConnection(userId: string): Promise<void> {
 
 export function parseDiscoveredTools(conn: StoredConnection | null): McpToolInfo[] {
   try {
-    const parsed = JSON.parse(conn?.providerAccountRef || "[]");
+    const parsed = JSON.parse(conn?.workspaceId || "[]");
     return Array.isArray(parsed)
       ? parsed.filter((item): item is McpToolInfo => item && typeof item.name === "string")
       : [];
