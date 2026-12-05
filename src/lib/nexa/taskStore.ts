@@ -6,6 +6,14 @@
 import { adminDb } from "@/lib/billing";
 import type { ExecutionPlan, PlanStep } from "./executionPlan";
 
+export function isWriteToolSlug(toolSlug: string): boolean {
+  return /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|ARCHIVE|PATCH/i.test(String(toolSlug || ""));
+}
+
+function stepNeedsApproval(step: { requiresApproval?: boolean; readOnly?: boolean; toolSlug?: string }): boolean {
+  return Boolean(step.requiresApproval) || !step.readOnly || isWriteToolSlug(step.toolSlug || "");
+}
+
 export async function createTaskFromPlan(params: {
   userId: string;
   plan: ExecutionPlan;
@@ -21,7 +29,7 @@ export async function createTaskFromPlan(params: {
       .insert({
         user_id: params.userId,
         objective: params.plan.objective,
-        status: params.plan.steps.some((s) => s.requiresApproval || !s.readOnly)
+        status: params.plan.steps.some((s) => stepNeedsApproval(s))
           ? "waiting_approval"
           : "pending",
         source: params.source || "chat",
@@ -42,8 +50,8 @@ export async function createTaskFromPlan(params: {
       toolkit: s.toolkit || null,
       tool_slug: s.toolSlug || null,
       args: s.args || {},
-      status: s.requiresApproval || !s.readOnly ? "waiting_approval" : "pending",
-      requires_approval: Boolean(s.requiresApproval || !s.readOnly),
+      status: stepNeedsApproval(s) ? "waiting_approval" : "pending",
+      requires_approval: stepNeedsApproval(s),
       read_only: Boolean(s.readOnly),
     }));
 
@@ -146,7 +154,7 @@ export async function approveTaskStep(params: {
   if (String(step.tool_slug || "") !== params.toolSlug) {
     return { ok: false, message: "The planned action no longer matches." };
   }
-  if (!step.requires_approval && step.read_only) {
+  if (!step.requires_approval && step.read_only && !isWriteToolSlug(params.toolSlug)) {
     return { ok: false, message: "This step does not require approval." };
   }
   if (step.status === "approved") return { ok: true };
@@ -194,7 +202,7 @@ export async function claimTaskStep(params: {
   ) {
     return { ok: false, message: "The requested action does not match this task step." };
   }
-  const requiresApproval = Boolean(step.requires_approval) || !Boolean(step.read_only);
+  const requiresApproval = Boolean(step.requires_approval) || !Boolean(step.read_only) || isWriteToolSlug(params.toolSlug);
   const expectedStatus = requiresApproval ? "approved" : "pending";
   if (requiresApproval && step.status !== "approved") {
     return {
