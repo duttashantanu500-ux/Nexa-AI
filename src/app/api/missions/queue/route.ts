@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
         {
           ok: false,
           error:
-            "Server missions not configured. Add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, then run supabase/missions_schema.sql",
+            "Scheduled work is temporarily unavailable. Please try again later.",
         },
         { status: 503 }
       );
