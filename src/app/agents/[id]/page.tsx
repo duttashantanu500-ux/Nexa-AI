@@ -33,6 +33,7 @@ import {
   startProCheckout,
 } from "@/lib/clientBilling";
 import { Agent, AgentRun, WorkflowStep } from "@/types";
+import { authHeaders } from "@/lib/authHeaders";
 import { EmployeeBuilderChat } from "@/components/EmployeeBuilderChat";
 import { UpgradeLimitModal } from "@/components/UpgradeLimitModal";
 import {
@@ -340,9 +341,10 @@ export default function AgentDetailPage() {
               : st === "running"
                 ? "running"
                 : "failed";
+        const headers = await authHeaders({ "Content-Type": "application/json" });
         await fetch("/api/nexa/teams/tasks", {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             userId: uid,
             taskId: teamTaskId,
