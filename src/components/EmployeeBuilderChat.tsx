@@ -24,6 +24,7 @@ import {
   type IntentContext,
 } from "@/lib/employeeIntent";
 import { listComposioConnections } from "@/lib/composio/chatTools";
+import { authHeaders } from "@/lib/authHeaders";
 
 let connectedCache: { at: number; map: Record<string, boolean> } | null = null;
 const CONNECTED_TTL_MS = 30_000;
@@ -165,9 +166,10 @@ export function EmployeeBuilderChat({
         }
       : undefined;
 
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/agent-builder", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         userId: s.user?.id || "",
         mode: "edit",
