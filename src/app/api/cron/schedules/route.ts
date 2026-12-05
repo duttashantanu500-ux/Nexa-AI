@@ -98,15 +98,13 @@ async function runMissionJob(missionId: string) {
 }
 
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get("authorization");
   const secret = process.env.CRON_SECRET;
-
-  // Allow Vercel cron (no auth header) when CRON_SECRET unset; require Bearer when set
-  if (secret && auth !== `Bearer ${secret}`) {
-    const isVercelCron = req.headers.get("x-vercel-cron");
-    if (!isVercelCron && auth !== `Bearer ${secret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  if (!secret) {
+    return NextResponse.json({ error: "Scheduler is not configured." }, { status: 503 });
+  }
+  const auth = req.headers.get("authorization");
+  if (auth !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   if (!hasServerMissions()) {
