@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const root = process.cwd();
+const source = (path) => readFile(join(root, path), "utf8");
+
+test("sensitive account and execution APIs require a verified session", async () => {
+  const paths = [
+    "src/app/api/composio/connections/route.ts",
+    "src/app/api/composio/connect/route.ts",
+    "src/app/api/composio/disconnect/route.ts",
+    "src/app/api/nexa/teams/route.ts",
+    "src/app/api/nexa/teams/tasks/route.ts",
+    "src/app/api/nexa/plan/route.ts",
+    "src/app/api/nexa/read-app/route.ts",
+    "src/app/api/nexa/resolve-app/route.ts",
+    "src/app/api/nexa/execute-step/route.ts",
+    "src/app/api/nexa/approve-step/route.ts",
+    "src/app/api/usage/chat/route.ts",
+    "src/app/api/agent-builder/route.ts",
+    "src/app/api/connections/status/route.ts",
+    "src/app/api/connections/ideogram/status/route.ts",
+    "src/app/api/oauth/notion/start/route.ts",
+    "src/app/api/oauth/slack/start/route.ts",
+    "src/app/api/oauth/buffer/start/route.ts",
+  ];
+  for (const path of paths) {
+    const text = await source(path);
+    assert.match(text, /requireAuthUser/, `${path} must verify the session`);
+  }
+});
+
+test("planned writes cannot be executed using client-supplied confirmation flags", async () => {
+  const route = await source("src/app/api/nexa/execute-step/route.ts");
+  assert.match(route, /claimTaskStep/);
+  assert.doesNotMatch(route, /body\.confirmed|body\.allowWrite|messageImpliesWriteConfirmation/);
+  assert.match(route, /taskId/);
+  assert.match(route, /stepIndex/);
+});
+
+test("task-step claims are owner-scoped and atomic", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.match(store, /export async function claimTaskStep/);
+  assert.match(store, /\.eq\("user_id", params\.userId\)/);
+  assert.match(store, /\.eq\("status", expectedStatus\)/);
+  assert.match(store, /\.update\(\{ status: "running"/);
+  assert.match(store, /status: stepNeedsApproval\(s\) \? "waiting_approval" : "pending"/);
+});
+
+test("approval endpoint only approves the signed-in owner's planned write step", async () => {
+  const route = await source("src/app/api/nexa/approve-step/route.ts");
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.match(route, /requireAuthUser/);
+  assert.match(route, /approveTaskStep/);
+  assert.match(store, /\.eq\("task_id", params\.taskId\)/);
+  assert.match(store, /\.eq\("user_id", params\.userId\)/);
+  assert.match(store, /status: "approved"/);
+  assert.match(store, /approved_at/);
+});
+
+test("the Composio debug endpoint cannot create shared debug connections", async () => {
+  const route = await source("src/app/api/composio/debug-connect/route.ts");
+  assert.doesNotMatch(route, /composioFetch|connected_accounts\/link/);
+  assert.match(route, /status: 404/);
+});
+
+test("team UI and task API do not expose database setup instructions", async () => {
+  const paths = [
+    "src/app/team/page.tsx",
+    "src/app/api/nexa/teams/route.ts",
+    "src/app/api/nexa/teams/tasks/route.ts",
+  ];
+  for (const path of paths) {
+    const text = await source(path);
+    assert.doesNotMatch(text, /schema_teams\.sql|Supabase schema missing/i);
+  }
+});
