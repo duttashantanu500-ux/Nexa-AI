@@ -417,8 +417,8 @@ export async function POST(req: NextRequest) {
     const authConfig = await resolveAuthConfigId(toolkit);
     if (!authConfig.id) {
       const classified = classifyProviderError(
-        authConfig.status || 0,
-        authConfig.error || ""
+        ("status" in authConfig ? authConfig.status : 0) || 0,
+        ("error" in authConfig ? authConfig.error : "") || ""
       );
       return NextResponse.json(
         {
@@ -430,7 +430,7 @@ export async function POST(req: NextRequest) {
           sessionId,
           lifecycle: "failed",
         },
-        { status: auth.status === 401 ? 401 : 502 }
+        { status: ("status" in authConfig && authConfig.status === 401) ? 401 : 502 }
       );
     }
 
