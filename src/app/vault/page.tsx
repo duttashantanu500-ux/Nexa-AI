@@ -48,10 +48,7 @@ export default function VaultPage() {
     refresh(s.user.id);
   }, [router, refresh]);
 
-  const visible = useMemo(() => {
-    if (!userId) return [];
-    return searchVaultFiles(userId, query);
-  }, [userId, query, files]);
+  const visible = userId ? searchVaultFiles(userId, query) : [];
 
   const selected = selectedId && userId ? getVaultFile(userId, selectedId) : null;
 
