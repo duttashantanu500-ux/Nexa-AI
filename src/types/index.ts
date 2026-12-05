@@ -232,7 +232,7 @@ export interface AgentRun {
   agentVersion?: number;
   trigger?: "manual" | "schedule" | "test";
   triggerSource?: string;
-  status: AgentRunStatus | AgentRunStatusExtended;
+  status: AgentRunStatus;
   isTest?: boolean;
   startedAt: string;
   endedAt?: string | null;
