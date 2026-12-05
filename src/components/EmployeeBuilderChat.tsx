@@ -63,7 +63,7 @@ export function EmployeeBuilderChat({
       hasSteps: Boolean(a?.steps?.length),
       scheduleLabel,
     };
-  }, [agentId, lines, ready, busy]);
+  }, [agentId]);
 
   const agentName = intentCtxBase.agentName;
 
