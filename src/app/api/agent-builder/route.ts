@@ -3,6 +3,7 @@ import { completeAgentBuilder } from "@/lib/agentBuilder/complete";
 import { validateProposal } from "@/lib/agentBuilder/validate";
 import { loadLiveAccountOptions } from "@/lib/agentBuilder/liveAccountOptions";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 
 /** Strip any residual internal model/provider noise before it reaches the UI. */
 function sanitizePublicThinking(lines?: string[]): string[] {
@@ -20,30 +21,19 @@ function isActiveStatus(status: string): boolean {
 }
 
 /** Load connected app map from the live connections API (not legacy natives). */
-async function loadConnectionMap(
-  userId: string,
-  origin: string
-): Promise<Record<string, string>> {
-  if (!userId) return {};
+async function loadConnectionMap(userId: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
+  if (!userId) return out;
   try {
-    const res = await fetch(
-      `${origin}/api/composio/connections?userId=${encodeURIComponent(userId)}`,
-      { cache: "no-store" }
-    );
-    const data = await res.json().catch(() => ({}));
-    const accounts = Array.isArray(data.accounts) ? data.accounts : [];
-    for (const a of accounts) {
-      const slug = String(a.toolkit || a.app || a.slug || "")
-        .toLowerCase()
-        .trim();
-      if (!slug) continue;
-      if (isActiveStatus(String(a.status || ""))) {
+    const accounts = await listUserAccounts(userId);
+    for (const account of accounts) {
+      const slug = String(account.toolkit || "").toLowerCase().trim();
+      if (slug && isFullyConnected(account.status, account.isDisabled)) {
         out[slug] = "connected";
       }
     }
   } catch {
-    /* empty map */
+    /* Treat unavailable connection metadata as no known connected apps. */
   }
   return out;
 }
@@ -101,13 +91,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const origin =
-      process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-      (process.env.VERCEL_URL
-        ? `https://${process.env.VERCEL_URL.replace(/\/$/, "")}`
-        : req.nextUrl.origin);
-
-    const connections = await loadConnectionMap(userId, origin);
+    const connections = await loadConnectionMap(userId);
     let liveOptions = undefined;
     try {
       liveOptions = await loadLiveAccountOptions(userId);
