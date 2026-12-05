@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { completeAgentBuilder } from "@/lib/agentBuilder/complete";
 import type { AgentProposal } from "@/lib/agentBuilder/types";
 import { validateProposal } from "@/lib/agentBuilder/validate";
-import { loadLiveAccountOptions } from "@/lib/agentBuilder/liveAccountOptions";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 
