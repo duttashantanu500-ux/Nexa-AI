@@ -269,10 +269,12 @@ export function addAgentRun(run: AgentRun) {
 
 export function updateAgentRun(id: string, patch: Partial<AgentRun>) {
   const s = loadOperatorState();
-  const idx = s.agentRuns.findIndex((r) => r.id === id);
+  const runs = s.agentRuns || [];
+  s.agentRuns = runs;
+  const idx = runs.findIndex((r) => r.id === id);
   if (idx < 0) return null;
-  s.agentRuns[idx] = { ...s.agentRuns[idx], ...patch };
-  const run = s.agentRuns[idx];
+  runs[idx] = { ...runs[idx], ...patch };
+  const run = runs[idx];
   const agent = s.agents.find((a) => a.id === run.agentId);
   if (agent) {
     agent.lastRunAt = run.startedAt;
