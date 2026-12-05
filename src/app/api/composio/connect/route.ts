@@ -414,8 +414,8 @@ export async function POST(req: NextRequest) {
       toolkit
     )}&session=${encodeURIComponent(sessionId)}`;
 
-    const auth = await resolveAuthConfigId(toolkit);
-    if (!auth.id) {
+    const authConfig = await resolveAuthConfigId(toolkit);
+    if (!authConfig.id) {
       const classified = classifyProviderError(
         auth.status || 0,
         auth.error || ""
@@ -435,7 +435,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await createLinkSession(
-      auth.id,
+      authConfig.id,
       userId,
       callbackUrl,
       toolkit,
