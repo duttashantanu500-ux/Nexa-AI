@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/billing";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +17,9 @@ const ALLOWED = new Set([
 
 /** GET /api/nexa/teams/tasks?userId=&teamId= */
 export async function GET(req: NextRequest) {
-  const userId = String(req.nextUrl.searchParams.get("userId") || "").trim();
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return NextResponse.json({ ok: false, error: "Sign in required.", tasks: [] }, { status: 401 });
+  const userId = auth.userId;
   const teamId = String(req.nextUrl.searchParams.get("teamId") || "").trim();
   if (!userId) {
     return NextResponse.json(
@@ -45,7 +48,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         tasks: [],
-        note: "Run schema_teams.sql to enable team tasks.",
+        note: "Could not save the task. Please try again later.",
       });
     }
     return NextResponse.json({ ok: true, tasks: data || [] });
@@ -56,8 +59,10 @@ export async function GET(req: NextRequest) {
 
 /** POST — assign a task to a team member (real employee id). */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => ({}));
-  const userId = String(body.userId || "").trim();
+  const userId = auth.userId;
   const teamId = String(body.teamId || "").trim();
   const title = String(body.title || "").trim();
   const employeeId = String(
@@ -173,7 +178,7 @@ export async function PATCH(req: NextRequest) {
 
   if (!userId || !taskId) {
     return NextResponse.json(
-      { ok: false, error: "userId and taskId required." },
+      { ok: false, error: "Task information is required." },
       { status: 400 }
     );
   }
