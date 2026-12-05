@@ -9,6 +9,7 @@ import {
 import { loadOperatorState } from "@/lib/operatorStore";
 import { listComposioConnections } from "@/lib/composio/chatTools";
 import { getSupabase } from "@/lib/supabase";
+import { authHeaders } from "@/lib/authHeaders";
 
 type Line = { role: "user" | "assistant"; content: string };
 
@@ -205,9 +206,10 @@ async function groundedReply(
   history: Line[]
 ): Promise<string | null> {
   try {
+    const headers = await authHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/nexa/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         message: text,
         userName: ctx.userName,
