@@ -155,9 +155,13 @@ async function resolveAppFromText(
   connectedSlugs: string[]
 ): Promise<{ slug: string; name: string; connected: boolean } | null> {
   try {
+    const supabase = getSupabase();
+    const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+    const accessToken = data.session?.access_token;
+    if (!accessToken) return null;
     const res = await fetch("/api/nexa/resolve-app", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ message: text, userId, connectedSlugs }),
     });
     const data = await res.json().catch(() => ({}));
@@ -182,12 +186,16 @@ async function resolveAppFromText(
   return null;
 }
 
-function recordChatUsage(userId: string, by = 2) {
+async function recordChatUsage(userId: string, by = 2) {
   if (!userId) return;
+  const supabase = getSupabase();
+  const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+  const accessToken = data.session?.access_token;
+  if (!accessToken) return;
   void fetch("/api/usage/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, by }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ by }),
   }).catch(() => {});
 }
 
@@ -418,9 +426,13 @@ export function WorkforceChat({
       });
     } else {
       try {
+        const supabase = getSupabase();
+        const { data: sessionData } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+        const accessToken = sessionData.session?.access_token;
+        if (!accessToken) throw new Error("Please sign in again.");
         const res = await fetch("/api/nexa/read-app", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
           body: JSON.stringify({
             userId,
             toolkit: match.toolkit,
