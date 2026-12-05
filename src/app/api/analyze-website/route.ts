@@ -1,21 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuthUser, isSafeOutboundUrl } from "@/lib/apiAuth";
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const { url } = await req.json();
     if (!url || typeof url !== "string") {
       return NextResponse.json({ error: "URL is required" }, { status: 400 });
     }
 
-    let parsed: URL;
-    try {
-      parsed = new URL(url.startsWith("http") ? url : `https://${url}`);
-      if (!["http:", "https:"].includes(parsed.protocol)) {
-        return NextResponse.json({ error: "Invalid URL" }, { status: 400 });
-      }
-    } catch {
-      return NextResponse.json({ error: "Invalid URL" }, { status: 400 });
-    }
+    const normalized = url.startsWith("http") ? url : `https://${url}`;
+    const safe = isSafeOutboundUrl(normalized);
+    if (!safe.ok) return NextResponse.json({ error: safe.message }, { status: 400 });
+    const parsed = new URL(safe.url);
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
@@ -26,9 +24,13 @@ export async function POST(req: NextRequest) {
         "User-Agent": "NexaBot/1.0",
         Accept: "text/html,application/xhtml+xml",
       },
-      redirect: "follow",
+      redirect: "manual",
     });
     clearTimeout(timeout);
+
+    if (res.status >= 300 && res.status < 400) {
+      return NextResponse.json({ error: "This address redirects. Enter the destination address directly.", summary: null }, { status: 400 });
+    }
 
     if (!res.ok) {
       return NextResponse.json(
