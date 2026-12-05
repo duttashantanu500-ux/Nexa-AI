@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { completeAgentBuilder } from "@/lib/agentBuilder/complete";
 import { validateProposal } from "@/lib/agentBuilder/validate";
 import { loadLiveAccountOptions } from "@/lib/agentBuilder/liveAccountOptions";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 /** Strip any residual internal model/provider noise before it reaches the UI. */
 function sanitizePublicThinking(lines?: string[]): string[] {
@@ -68,9 +69,11 @@ function friendlyApp(slug: string): string {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json().catch(() => ({}));
-    const userId = String(body.userId || "").trim();
+    const userId = auth.userId;
     const mode = body.mode === "edit" ? "edit" : "create";
     const existingAgent =
       body.existingAgent && typeof body.existingAgent === "object"
