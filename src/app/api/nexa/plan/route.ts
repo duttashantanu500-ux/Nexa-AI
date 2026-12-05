@@ -6,6 +6,7 @@ import {
 import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
 import { createTaskFromPlan } from "@/lib/nexa/taskStore";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,10 +14,13 @@ export const maxDuration = 45;
 
 /** POST /api/nexa/plan — build a real multi-step plan (no fake execution). */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
+
   try {
     const body = await req.json().catch(() => ({}));
     const text = String(body.message || body.text || "").trim();
-    const userId = composioUserId(String(body.userId || ""));
+    const userId = composioUserId(auth.userId);
 
     if (!text) {
       return NextResponse.json(
