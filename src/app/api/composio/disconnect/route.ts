@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuthUser } from "@/lib/apiAuth";
 import { listUserAccounts } from "@/lib/composio/accounts";
 import {
   composioConfigured,
