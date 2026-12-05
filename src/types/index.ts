@@ -192,6 +192,7 @@ export interface AgentSchedule {
 }
 
 export type AgentRunStatus =
+  | "preview"
   | "queued"
   | "running"
   | "waiting_approval"
