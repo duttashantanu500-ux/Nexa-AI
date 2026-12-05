@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       ok: true,
       processed: 0,
       message:
-        "Supabase not configured. Server schedules need schema_agents.sql + SUPABASE_SERVICE_ROLE_KEY.",
+        "Scheduled employee runs are temporarily unavailable.",
       at: new Date().toISOString(),
     });
   }
