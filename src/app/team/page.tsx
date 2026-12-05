@@ -144,7 +144,7 @@ export default function TeamPage() {
       if (!data.ok) {
         setError(
           data.error ||
-            "Could not create team. Run schema_teams.sql in Supabase if this is the first time."
+            "Could not create team. Please try again later."
         );
         return;
       }
