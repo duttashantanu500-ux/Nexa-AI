@@ -414,7 +414,7 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     );
   } else if (plan.steps.some((s) => s.toolSlug && !s.readOnly)) {
     lines.push(
-      "\nNothing has run yet. Connect the apps above, then say “run it"."
+      "\nNothing has run yet. Connect the apps above, then say run it."
     );
   }
   return lines.join("\n");
