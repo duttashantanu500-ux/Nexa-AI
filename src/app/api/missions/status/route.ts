@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuthUser } from "@/lib/apiAuth";
 import { getMissionRow, hasServerMissions } from "@/lib/serverMissions";
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   const id = req.nextUrl.searchParams.get("id");
   if (!id) {
     return NextResponse.json({ error: "id required" }, { status: 400 });
@@ -12,8 +15,8 @@ export async function GET(req: NextRequest) {
   }
 
   const row = await getMissionRow(id);
-  if (!row) {
-    return NextResponse.json({ ok: false, found: false });
+  if (!row || row.user_id !== auth.userId) {
+    return NextResponse.json({ ok: false, found: false }, { status: 404 });
   }
 
   return NextResponse.json({
