@@ -156,8 +156,8 @@ async function resolveAppFromText(
 ): Promise<{ slug: string; name: string; connected: boolean } | null> {
   try {
     const supabase = getSupabase();
-    const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
-    const accessToken = data.session?.access_token;
+    const sessionResult = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+    const accessToken = sessionResult.data.session?.access_token;
     if (!accessToken) return null;
     const res = await fetch("/api/nexa/resolve-app", {
       method: "POST",
