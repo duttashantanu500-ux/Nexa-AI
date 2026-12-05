@@ -19,6 +19,7 @@ import {
 import { assertCanConnect } from "@/lib/clientBilling";
 import { UpgradeLimitModal } from "@/components/UpgradeLimitModal";
 import { LIMIT_MESSAGES } from "@/lib/plans";
+import { authHeaders } from "@/lib/authHeaders";
 
 const COMFY_KEY = "nexa_comfy_base_url";
 
@@ -113,10 +114,8 @@ function DetailInner() {
       return;
     }
     try {
-      const res = await fetch(
-        `/api/connections/status?userId=${encodeURIComponent(uid)}`,
-        { cache: "no-store" }
-      );
+      const headers = await authHeaders();
+      const res = await fetch("/api/connections/status", { cache: "no-store", headers });
       const data = await res.json().catch(() => ({}));
       const row = (data?.statuses || {})[id] || {};
       const st = (row.status as ConnectorUiStatus) || "available";
