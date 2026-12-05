@@ -45,11 +45,12 @@ export async function GET(req: NextRequest) {
     if (teamId) q = q.eq("team_id", teamId);
     const { data, error } = await q;
     if (error) {
+      console.error("[team-tasks:list]", error.code, error.message);
       return NextResponse.json({
-        ok: true,
+        ok: false,
         tasks: [],
         note: "Team tasks are temporarily unavailable.",
-      });
+      }, { status: 503 });
     }
     return NextResponse.json({ ok: true, tasks: data || [] });
   } catch {
@@ -110,6 +111,7 @@ export async function POST(req: NextRequest) {
         .select("employee_id")
         .eq("team_id", teamId)
         .eq("employee_id", employeeId)
+        .eq("user_id", userId)
         .maybeSingle();
       if (!member) {
         return NextResponse.json(
