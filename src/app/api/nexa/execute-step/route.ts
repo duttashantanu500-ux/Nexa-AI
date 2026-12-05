@@ -15,6 +15,7 @@ import {
   messageImpliesWriteConfirmation,
   resolveToolArgs,
 } from "@/lib/nexa/resolveArgs";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,8 +29,7 @@ function isWriteSlug(toolSlug: string): boolean {
 
 /**
  * POST /api/nexa/execute-step
- * Runs a tool with arg auto-fill + verification.
- * Writes allowed when confirmed OR the original message is an explicit write request.
+ * Session-bound execution with arg auto-fill + verification.
  */
 export async function POST(req: NextRequest) {
   if (!composioConfigured()) {
@@ -42,9 +42,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) {
+    return NextResponse.json(
+      { ok: false, error: "Sign in required." },
+      { status: 401 }
+    );
+  }
+
   try {
     const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(String(body.userId || ""));
+    const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
     let args =
@@ -60,12 +68,6 @@ export async function POST(req: NextRequest) {
       body.allowWrite === true ||
       messageImpliesWriteConfirmation(message);
 
-    if (!userId) {
-      return NextResponse.json(
-        { ok: false, error: "Sign in required." },
-        { status: 401 }
-      );
-    }
     if (!toolSlug) {
       return NextResponse.json(
         { ok: false, error: "Choose an action to run." },
@@ -120,7 +122,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Auto-fill channel / parent / recipient / body from message + live data
     let fillNotes: string[] = [];
     try {
       const resolved = await resolveToolArgs({
@@ -172,7 +173,6 @@ export async function POST(req: NextRequest) {
     }
 
     if (!result.ok || verified.status === "failed") {
-      // Helpful when args still incomplete
       let error = verified.summary;
       if (/required|missing|invalid|channel|parent/i.test(error || "")) {
         error = `${error} Try including the channel (#name), email, or page in your message.`;
