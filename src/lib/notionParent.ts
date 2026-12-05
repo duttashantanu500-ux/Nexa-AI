@@ -4,6 +4,8 @@
  * create/append steps so work can finish without a separate setup screen.
  */
 
+import { authHeaders } from "@/lib/authHeaders";
+
 export const NOTION_PARENT_KEY = "nexa_notion_default_parent";
 
 export function getNotionParent(): string {
@@ -81,10 +83,8 @@ export async function resolveNotionParentForHire(userId?: string): Promise<{
 
   if (!userId) return { parentId: "" };
   try {
-    const res = await fetch(
-      `/api/connections/live-options?userId=${encodeURIComponent(userId)}`,
-      { cache: "no-store" }
-    );
+    const headers = await authHeaders();
+    const res = await fetch("/api/connections/live-options", { cache: "no-store", headers });
     const data = await res.json().catch(() => ({}));
     const pages = data?.options?.notionPages;
     if (Array.isArray(pages) && pages.length > 0 && pages[0]?.id) {
