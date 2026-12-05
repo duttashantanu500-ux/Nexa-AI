@@ -22,9 +22,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(String(body.userId || ""));
+    const userId = composioUserId(auth.userId);
     const connectedAccountId = String(
       body.connectedAccountId || body.id || ""
     ).trim();
