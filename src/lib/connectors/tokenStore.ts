@@ -174,27 +174,32 @@ export async function saveConnection(
       })
     );
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "encrypt_failed";
-    console.error("[tokenStore] encrypt failed", msg);
-    return { ok: false, error: msg };
+    const detail = e instanceof Error ? e.message : "encrypt_failed";
+    console.error("[tokenStore] encryption unavailable", detail);
+    return { ok: false, error: "Secure connection storage is unavailable." };
   }
 
   if (admin) {
-    const { error } = await admin.from("nexa_oauth_tokens").upsert(
-      {
-        user_id: conn.userId,
-        connector_id: conn.connectorId,
-        ciphertext: encrypted,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,connector_id" }
-    );
-    if (error) {
-      console.error("[tokenStore] saveConnection failed", error.message);
+    try {
+      const { error } = await admin.from("nexa_oauth_tokens").upsert(
+        {
+          user_id: conn.userId,
+          connector_id: conn.connectorId,
+          ciphertext: encrypted,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id,connector_id" }
+      );
+      if (error) {
+        console.error("[tokenStore] saveConnection failed", error.message);
+        return { ok: false, error: "Could not securely save this connection." };
+      }
+      memory.set(memKey(conn.userId, conn.connectorId), encrypted);
+      return { ok: true };
+    } catch (e) {
+      console.error("[tokenStore] saveConnection request failed", e instanceof Error ? e.message : e);
       return { ok: false, error: "Could not securely save this connection." };
     }
-    memory.set(memKey(conn.userId, conn.connectorId), encrypted);
-    return { ok: true };
   }
 
   memory.set(memKey(conn.userId, conn.connectorId), encrypted);
@@ -375,8 +380,7 @@ export function signOAuthState(userId: string): string {
   const secret = stateSigningSecret();
   const sig = createHmac("sha256", secret)
     .update(payload)
-    .digest("base64url")
-    .slice(0, 32);
+    .digest("base64url");
   return `${payload}.${sig}`;
 }
 
@@ -384,7 +388,7 @@ export function signOAuthState(userId: string): string {
 export function verifyOAuthState(state: string | null): string | null {
   if (!state) return null;
   const parts = state.split(".");
-  if (parts.length < 3) return null;
+  if (parts.length !== 3) return null;
   const [uidB64, ts, sig] = parts;
   const payload = `${uidB64}.${ts}`;
   const secret = stateSigningSecret();
@@ -396,7 +400,7 @@ export function verifyOAuthState(state: string | null): string | null {
   const calculated = Buffer.from(expected);
   if (supplied.length !== calculated.length || !timingSafeEqual(supplied, calculated)) return null;
   const age = Date.now() - parseInt(ts, 36);
-  if (Number.isNaN(age) || age > 15 * 60 * 1000) return null;
+  if (Number.isNaN(age) || age < 0 || age > 15 * 60 * 1000) return null;
   try {
     return Buffer.from(uidB64, "base64url").toString("utf8");
   } catch {
