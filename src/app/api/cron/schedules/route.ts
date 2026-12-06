@@ -112,7 +112,7 @@ export async function GET(req: NextRequest) {
       ok: true,
       processed: 0,
       message:
-        "Add SUPABASE_SERVICE_ROLE_KEY + run supabase/missions_schema.sql to enable 24/7 queue",
+        "Scheduled tasks are temporarily unavailable. Please try again later.",
       at: new Date().toISOString(),
     });
   }
