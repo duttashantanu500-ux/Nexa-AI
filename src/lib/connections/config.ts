@@ -53,7 +53,7 @@ export function getProviderStatuses(): ProviderConfigStatus[] {
         ...(!googleSecret ? ["GOOGLE_CLIENT_SECRET"] : []),
       ],
       setupHint: "Google connections are not available yet.",
-      oauthSupported: true,
+      oauthSupported: false,
     },
     {
       provider: "gcal",
@@ -64,7 +64,7 @@ export function getProviderStatuses(): ProviderConfigStatus[] {
         ...(!googleSecret ? ["GOOGLE_CLIENT_SECRET"] : []),
       ],
       setupHint: "Google connections are not available yet.",
-      oauthSupported: true,
+      oauthSupported: false,
     },
     {
       provider: "slack",
@@ -97,7 +97,6 @@ export function getProviderStatuses(): ProviderConfigStatus[] {
         ...(!process.env.GITHUB_CLIENT_ID ? ["GITHUB_CLIENT_ID"] : []),
         ...(!process.env.GITHUB_CLIENT_SECRET ? ["GITHUB_CLIENT_SECRET"] : []),
       ],
-      setupHint: "GitHub OAuth app env reserved; flow not fully wired yet.",
       setupHint: "GitHub connections are not available yet.",
       oauthSupported: false,
     },
