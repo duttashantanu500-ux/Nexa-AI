@@ -124,3 +124,18 @@ test("scheduled mission status never exposes internal database setup instruction
   assert.doesNotMatch(route, /SUPABASE_SERVICE_ROLE_KEY|missions_schema\.sql/);
   assert.match(route, /Scheduled tasks are temporarily unavailable/);
 });
+
+
+test("MCP discovery and connectivity probes fail closed until safe outbound egress exists", async () => {
+  const paths = [
+    "src/app/api/connections/mcp/connect/route.ts",
+    "src/app/api/connections/mcp/test/route.ts",
+    "src/app/api/mcp/discover/route.ts",
+  ];
+  for (const path of paths) {
+    const route = await source(path);
+    assert.match(route, /requireAuthUser/);
+    assert.match(route, /status: 503/);
+    assert.doesNotMatch(route, /discoverMcpTools|connectAndDiscover|testMcpConnection/);
+  }
+});
