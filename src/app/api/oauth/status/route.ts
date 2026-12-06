@@ -11,12 +11,8 @@ export async function GET() {
   const notion = Boolean(
     process.env.NOTION_CLIENT_ID && process.env.NOTION_CLIENT_SECRET
   );
-  const github = Boolean(
-    process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
-  );
-  const google = Boolean(
-    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
-  );
+  const github = false;
+  const google = false;
 
   return NextResponse.json({
     providers: {
