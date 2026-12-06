@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { requireAuthUser } from "@/lib/apiAuth";
 import { composioApiKey, composioConfigured } from "@/lib/composio/client";
 
 export const runtime = "nodejs";
@@ -13,7 +14,14 @@ function keyKind(key: string): string {
 }
 
 /** GET — connectivity probe (never returns the API key). */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) {
+    return NextResponse.json(
+      { ok: false, message: "Please sign in to check app connections." },
+      { status: 401, headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
+  }
   if (!composioConfigured()) {
     return NextResponse.json({
       ok: false,
@@ -69,9 +77,7 @@ export async function GET() {
         httpStatus: lastStatus,
         keyKind: kind,
         message:
-          kind === "user"
-            ? "A user key is set. Use a Project API key from Settings → Project Settings → API Keys."
-            : "The server key was rejected. Use a Project API key (not a user key), paste without quotes, save for Production, and redeploy.",
+          "App connections are temporarily unavailable. Please try again later.",
       });
     }
 
