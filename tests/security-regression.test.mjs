@@ -79,3 +79,15 @@ test("team UI and task API do not expose database setup instructions", async () 
     assert.doesNotMatch(text, /schema_teams\.sql|Supabase schema missing/i);
   }
 });
+
+test("connector tokens fail closed without a dedicated secret and never fall back to memory after database errors", async () => {
+  const store = await source("src/lib/connectors/tokenStore.ts");
+  assert.match(store, /CONNECTOR_TOKEN_SECRET/);
+  assert.match(store, /at least 32 characters/);
+  assert.doesNotMatch(store, /nexa-dev-only-change-me|NOTION_CLIENT_SECRET \|\|\s*process\.env\.SLACK_CLIENT_SECRET/);
+  assert.match(store, /createHmac\("sha256", secret\)/);
+  assert.match(store, /timingSafeEqual/);
+  assert.match(store, /if \(error\) \{[\s\S]*?return null;/);
+  assert.match(store, /if \(!admin\) for \(const \[k, ciphertext\] of memory\.entries\(\)\)/);
+  assert.match(store, /Could not securely save this connection/);
+});
