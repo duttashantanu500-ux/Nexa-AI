@@ -91,3 +91,15 @@ test("connector tokens fail closed without a dedicated secret and never fall bac
   assert.match(store, /if \(!admin\) for \(const \[k, ciphertext\] of memory\.entries\(\)\)/);
   assert.match(store, /Could not securely save this connection/);
 });
+
+
+test("custom MCP HTTP client rejects production insecure URLs and redirects and bounds streamed responses", async () => {
+  const client = await source("src/lib/mcp/client.ts");
+  assert.match(client, /process\.env\.NODE_ENV !== "production"/);
+  assert.match(client, /u\.username \|\| u\.password/);
+  assert.match(client, /redirect: "manual"/);
+  assert.match(client, /MCP server redirects are not allowed/);
+  assert.match(client, /readBoundedBody/);
+  assert.match(client, /reader\.cancel\(\)/);
+  assert.match(client, /total > MAX_BODY/);
+});
