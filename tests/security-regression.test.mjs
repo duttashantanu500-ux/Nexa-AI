@@ -103,3 +103,11 @@ test("custom MCP HTTP client rejects production insecure URLs and redirects and 
   assert.match(client, /reader\.cancel\(\)/);
   assert.match(client, /total > MAX_BODY/);
 });
+
+
+test("search provider status requires authentication and never triggers billable provider probes", async () => {
+  const route = await source("src/app/api/tools/search-status/route.ts");
+  assert.match(route, /requireAuthUser/);
+  assert.match(route, /Cache-Control.*no-store/);
+  assert.doesNotMatch(route, /generateContent|google_search|AbortSignal\.timeout|fetch\(/);
+});
