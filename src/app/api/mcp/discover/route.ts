@@ -1,46 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { discoverMcpTools } from "@/lib/mcp/client";
-import { requireAuthUser, isSafeOutboundUrl } from "@/lib/apiAuth";
+import { requireAuthUser } from "@/lib/apiAuth";
 
+/** Discovery is disabled until DNS-pinned, private-network-blocking egress is available. */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
-  try {
-    const body = await req.json();
-    const endpoint = String(body.endpoint || "").trim();
-    if (!endpoint) {
-      return NextResponse.json({ ok: false, error: "Server address required." }, { status: 400 });
-    }
-    const safe = isSafeOutboundUrl(endpoint);
-    if (!safe.ok) return NextResponse.json({ ok: false, error: safe.message }, { status: 400 });
 
-    // Never accept long-lived secrets in body for storage — optional one-shot auth header only
-    const authHeader =
-      typeof body.authorization === "string" && body.authorization.length < 500
-        ? body.authorization
-        : undefined;
-
-    const result = await discoverMcpTools(safe.url, authHeader);
-
-    if (!result.ok) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: result.error || "Connection failed",
-        },
-        { status: 200 }
-      );
-    }
-
-    return NextResponse.json({
-      ok: true,
-      tools: result.tools || [],
-      serverInfo: result.serverInfo,
-    });
-  } catch (err: any) {
-    return NextResponse.json(
-      { ok: false, error: err?.message || "Discover failed" },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json(
+    {
+      ok: false,
+      message: "Custom server discovery is temporarily unavailable while we improve connection security.",
+    },
+    { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
 }
