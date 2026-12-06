@@ -147,3 +147,26 @@ test("Composio toolkit catalogue requires a verified session", async () => {
   assert.match(route, /status: 401/);
   assert.match(route, /Cache-Control.*no-store/);
 });
+
+
+test("incomplete Google and GitHub OAuth flows are disabled until state-bound encrypted storage exists", async () => {
+  for (const path of [
+    "src/app/api/oauth/google/start/route.ts",
+    "src/app/api/oauth/github/start/route.ts",
+  ]) {
+    const route = await source(path);
+    assert.match(route, /status: 503/);
+    assert.doesNotMatch(route, /accounts\.google\.com|github\.com\/login\/oauth/);
+  }
+  for (const path of [
+    "src/app/api/oauth/google/callback/route.ts",
+    "src/app/api/oauth/github/callback/route.ts",
+  ]) {
+    const route = await source(path);
+    assert.match(route, /NextResponse\.redirect/);
+    assert.doesNotMatch(route, /access_token|client_secret|saveConnection/);
+  }
+  const config = await source("src/lib/connections/config.ts");
+  assert.match(config, /provider: "github",[\s\S]*?configured: false/);
+  assert.match(config, /provider: "gmail",[\s\S]*?configured: googleOk[\s\S]*?oauthSupported: false/);
+});
