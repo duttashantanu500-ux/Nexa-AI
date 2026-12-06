@@ -139,3 +139,11 @@ test("MCP discovery and connectivity probes fail closed until safe outbound egre
     assert.doesNotMatch(route, /discoverMcpTools|connectAndDiscover|testMcpConnection/);
   }
 });
+
+
+test("Composio toolkit catalogue requires a verified session", async () => {
+  const route = await source("src/app/api/composio/toolkits/route.ts");
+  assert.match(route, /requireAuthUser/);
+  assert.match(route, /status: 401/);
+  assert.match(route, /Cache-Control.*no-store/);
+});
