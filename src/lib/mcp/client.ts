@@ -28,13 +28,47 @@ const MAX_BODY = 512_000;
 function assertHttps(url: string): string | null {
   try {
     const u = new URL(url);
-    if (u.protocol !== "https:" && u.hostname !== "localhost" && u.hostname !== "127.0.0.1") {
-      return "MCP endpoint must use HTTPS (or localhost for development)";
+    const localDevelopmentHost =
+      process.env.NODE_ENV !== "production" &&
+      (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]");
+    if (u.username || u.password) return "MCP endpoint URL must not contain credentials";
+    if (u.protocol !== "https:" && !localDevelopmentHost) {
+      return "MCP endpoint must use HTTPS";
     }
     return null;
   } catch {
     return "Invalid MCP URL";
   }
+}
+
+async function readBoundedBody(response: Response): Promise<string | null> {
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > MAX_BODY) return null;
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const joined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(joined);
 }
 
 async function rpc(
@@ -60,10 +94,15 @@ async function rpc(
         params: params || {},
       }),
       signal: ctrl.signal,
+      redirect: "manual",
     });
 
-    const text = await res.text();
-    if (text.length > MAX_BODY) {
+    if (res.status >= 300 && res.status < 400) {
+      return { ok: false, error: "MCP server redirects are not allowed" };
+    }
+
+    const text = await readBoundedBody(res);
+    if (text === null) {
       return { ok: false, error: "MCP response too large" };
     }
 
