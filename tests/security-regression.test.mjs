@@ -111,3 +111,16 @@ test("search provider status requires authentication and never triggers billable
   assert.match(route, /Cache-Control.*no-store/);
   assert.doesNotMatch(route, /generateContent|google_search|AbortSignal\.timeout|fetch\(/);
 });
+
+
+test("Composio health diagnostics require a verified session", async () => {
+  const route = await source("src/app/api/composio/health/route.ts");
+  assert.match(route, /requireAuthUser/);
+  assert.match(route, /status: 401/);
+});
+
+test("scheduled mission status never exposes internal database setup instructions", async () => {
+  const route = await source("src/app/api/cron/schedules/route.ts");
+  assert.doesNotMatch(route, /SUPABASE_SERVICE_ROLE_KEY|missions_schema\.sql/);
+  assert.match(route, /Scheduled tasks are temporarily unavailable/);
+});
