@@ -6,7 +6,7 @@
  * In-memory storage is only used when Supabase is not configured (local dev).
  */
 
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { createClient } from "@supabase/supabase-js";
 
 export type ConnectorId =
@@ -32,15 +32,16 @@ export interface StoredConnection {
   lastVerifiedAt?: string;
 }
 
+function connectorSecret(): string {
+  const secret = process.env.CONNECTOR_TOKEN_SECRET?.trim();
+  if (!secret || secret.length < 32) {
+    throw new Error("CONNECTOR_TOKEN_SECRET must be configured with at least 32 characters.");
+  }
+  return secret;
+}
+
 function encryptionKey(): Buffer {
-  const secret =
-    process.env.CONNECTOR_TOKEN_SECRET ||
-    process.env.NOTION_CLIENT_SECRET ||
-    process.env.SLACK_CLIENT_SECRET ||
-    process.env.BUFFER_CLIENT_SECRET ||
-    process.env.HUBSPOT_CLIENT_SECRET ||
-    "nexa-dev-only-change-me";
-  return createHash("sha256").update(secret).digest();
+  return createHash("sha256").update(connectorSecret()).digest();
 }
 
 export function encryptSecret(plain: string): string {
@@ -190,8 +191,7 @@ export async function saveConnection(
     );
     if (error) {
       console.error("[tokenStore] saveConnection failed", error.message);
-      memory.set(memKey(conn.userId, conn.connectorId), encrypted);
-      return { ok: false, error: error.message };
+      return { ok: false, error: "Could not securely save this connection." };
     }
     memory.set(memKey(conn.userId, conn.connectorId), encrypted);
     return { ok: true };
@@ -217,12 +217,12 @@ export async function loadConnection(
       .maybeSingle();
     if (error) {
       console.error("[tokenStore] loadConnection failed", error.message);
-    } else if (data?.ciphertext) {
-      encrypted = data.ciphertext as string;
+      return null;
     }
+    if (data?.ciphertext) encrypted = data.ciphertext as string;
+  } else {
+    encrypted = memory.get(memKey(userId, connectorId));
   }
-
-  if (!encrypted) encrypted = memory.get(memKey(userId, connectorId));
   if (!encrypted) return null;
 
   try {
@@ -306,8 +306,8 @@ export async function loadAllConnectionsForUser(
     }
   }
 
-  // Merge any in-memory-only entries (dev / fallback)
-  for (const [k, ciphertext] of memory.entries()) {
+  // In-memory storage is strictly for environments without Supabase.
+  if (!admin) for (const [k, ciphertext] of memory.entries()) {
     if (!k.startsWith(`${userId}::`)) continue;
     const connectorId = k.slice(userId.length + 2);
     if (out.has(connectorId)) continue;
@@ -364,13 +364,7 @@ export async function touchVerified(userId: string, connectorId: ConnectorId): P
 // ---------------------------------------------------------------------------
 
 function stateSigningSecret(): string {
-  return (
-    process.env.CONNECTOR_TOKEN_SECRET ||
-    process.env.HUBSPOT_CLIENT_SECRET ||
-    process.env.SLACK_CLIENT_SECRET ||
-    process.env.NOTION_CLIENT_SECRET ||
-    "nexa-dev-only-change-me"
-  );
+  return connectorSecret();
 }
 
 /** Sign a short-lived OAuth state containing the Nexa userId. */
@@ -379,10 +373,10 @@ export function signOAuthState(userId: string): string {
   const uid = Buffer.from(userId, "utf8").toString("base64url");
   const payload = `${uid}.${ts}`;
   const secret = stateSigningSecret();
-  const sig = createHash("sha256")
-    .update(payload + createHash("sha256").update(secret).digest("hex"))
+  const sig = createHmac("sha256", secret)
+    .update(payload)
     .digest("base64url")
-    .slice(0, 16);
+    .slice(0, 32);
   return `${payload}.${sig}`;
 }
 
@@ -394,11 +388,13 @@ export function verifyOAuthState(state: string | null): string | null {
   const [uidB64, ts, sig] = parts;
   const payload = `${uidB64}.${ts}`;
   const secret = stateSigningSecret();
-  const expected = createHash("sha256")
-    .update(payload + createHash("sha256").update(secret).digest("hex"))
+  const expected = createHmac("sha256", secret)
+    .update(payload)
     .digest("base64url")
-    .slice(0, 16);
-  if (sig !== expected) return null;
+    .slice(0, 32);
+  const supplied = Buffer.from(sig);
+  const calculated = Buffer.from(expected);
+  if (supplied.length !== calculated.length || !timingSafeEqual(supplied, calculated)) return null;
   const age = Date.now() - parseInt(ts, 36);
   if (Number.isNaN(age) || age > 15 * 60 * 1000) return null;
   try {
