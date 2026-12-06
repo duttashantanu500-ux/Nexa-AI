@@ -26,7 +26,7 @@ export interface ProviderConfigStatus {
 export function getProviderStatuses(): ProviderConfigStatus[] {
   const googleId = process.env.GOOGLE_CLIENT_ID;
   const googleSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const googleOk = Boolean(googleId && googleSecret);
+  const googleOk = false; // Disabled until signed OAuth state and encrypted account storage are implemented;
 
   const slackId = process.env.SLACK_CLIENT_ID;
   const slackSecret = process.env.SLACK_CLIENT_SECRET;
@@ -41,9 +41,8 @@ export function getProviderStatuses(): ProviderConfigStatus[] {
         ...(!googleId ? ["GOOGLE_CLIENT_ID"] : []),
         ...(!googleSecret ? ["GOOGLE_CLIENT_SECRET"] : []),
       ],
-      setupHint:
-        "Create a Google Cloud OAuth client (Web) with Gmail scopes, set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on Vercel, redeploy.",
-      oauthSupported: true,
+      setupHint: "Google connections are not available yet.",
+      oauthSupported: false,
     },
     {
       provider: "gdrive",
@@ -53,8 +52,7 @@ export function getProviderStatuses(): ProviderConfigStatus[] {
         ...(!googleId ? ["GOOGLE_CLIENT_ID"] : []),
         ...(!googleSecret ? ["GOOGLE_CLIENT_SECRET"] : []),
       ],
-      setupHint:
-        "Same Google OAuth client as Gmail; enable Drive API and Drive scopes.",
+      setupHint: "Google connections are not available yet.",
       oauthSupported: true,
     },
     {
@@ -65,7 +63,7 @@ export function getProviderStatuses(): ProviderConfigStatus[] {
         ...(!googleId ? ["GOOGLE_CLIENT_ID"] : []),
         ...(!googleSecret ? ["GOOGLE_CLIENT_SECRET"] : []),
       ],
-      setupHint: "Same Google OAuth client; enable Calendar API.",
+      setupHint: "Google connections are not available yet.",
       oauthSupported: true,
     },
     {
@@ -94,12 +92,13 @@ export function getProviderStatuses(): ProviderConfigStatus[] {
     {
       provider: "github",
       name: "GitHub",
-      configured: Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET),
+      configured: false,
       missingEnv: [
         ...(!process.env.GITHUB_CLIENT_ID ? ["GITHUB_CLIENT_ID"] : []),
         ...(!process.env.GITHUB_CLIENT_SECRET ? ["GITHUB_CLIENT_SECRET"] : []),
       ],
       setupHint: "GitHub OAuth app env reserved; flow not fully wired yet.",
+      setupHint: "GitHub connections are not available yet.",
       oauthSupported: false,
     },
     {
