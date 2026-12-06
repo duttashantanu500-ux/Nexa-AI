@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { composioConfigured, composioApiKey } from "@/lib/composio/client";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -151,6 +152,14 @@ async function loadViaRest(
 
 /** GET — full app catalogue for Connections. */
 export async function GET(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) {
+    return NextResponse.json(
+      { ok: false, error: "Please sign in to view available app connections.", toolkits: [] },
+      { status: 401, headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
+  }
+
   if (!composioConfigured()) {
     return NextResponse.json(
       {
