@@ -244,7 +244,7 @@ test("service-role credentials are never accepted from NEXT_PUBLIC environment v
 
 test("employee schedule outcomes use atomic database counters and timezone-aware next runs", async () => {
   const store = await source("src/lib/serverAgents.ts");
-  const migration = await source("supabase/migrations/20261207105000_record_schedule_outcomes_atomically.sql");
+  const migration = await source("supabase/migrations/20261207105005_record_schedule_outcomes_atomically.sql");
   assert.match(store, /rpc\("record_nexa_schedule_failure"/);
   assert.match(store, /rpc\("record_nexa_schedule_success"/);
   assert.match(store, /new Intl\.DateTimeFormat/);
