@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { requiresApprovedTaskExecution } from "@/lib/connectors/approvalGuard";
 import {
   notionAppendBlocks,
   notionCreatePage,
@@ -54,6 +55,16 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const actionId = String((body as { actionId?: string }).actionId || "").trim();
+    if (requiresApprovedTaskExecution(actionId)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "APPROVAL_REQUIRED",
+          message: "This action needs approval in the work review before it can run.",
+        },
+        { status: 409 }
+      );
+    }
     const input = ((body as { input?: Record<string, string> }).input || {}) as Record<
       string,
       string
