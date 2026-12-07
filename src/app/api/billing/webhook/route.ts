@@ -47,33 +47,53 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "invalid body" }, { status: 400 });
   }
 
+  if (!webhookId) {
+    return NextResponse.json({ error: "invalid webhook" }, { status: 400 });
+  }
+
   const sb = adminDb();
-  if (sb && webhookId) {
-    const { data: seen } = await sb
-      .from("nexa_webhook_events")
-      .select("webhook_id")
-      .eq("webhook_id", webhookId)
-      .maybeSingle();
-    if (seen) {
-      return NextResponse.json({ received: true, duplicate: true });
-    }
+  if (!sb) {
+    return NextResponse.json({ error: "temporarily unavailable" }, { status: 503 });
+  }
+
+  const { data: claim, error: claimError } = await sb.rpc(
+    "claim_nexa_webhook_event",
+    { p_webhook_id: webhookId, p_event_type: event.type || "" }
+  );
+
+  if (claimError) {
+    console.error("billing webhook claim failed", claimError);
+    return NextResponse.json({ error: "temporarily unavailable" }, { status: 503 });
+  }
+
+  if (claim === "processed") {
+    return NextResponse.json({ received: true, duplicate: true });
+  }
+  if (claim !== "processing") {
+    return NextResponse.json({ error: "temporarily unavailable" }, { status: 503 });
   }
 
   const type = event.type || "";
   const data = (event.data || {}) as Record<string, unknown>;
 
   try {
-    await handleEvent(type, data);
-    if (sb && webhookId) {
-      await sb.from("nexa_webhook_events").upsert({
-        webhook_id: webhookId,
-        event_type: type,
-        processed_at: new Date().toISOString(),
-      });
+    const handled = await handleEvent(type, data);
+    const { data: finished, error: finishError } = await sb.rpc(
+      "finish_nexa_webhook_event",
+      { p_webhook_id: webhookId, p_status: handled ? "processed" : "failed" }
+    );
+
+    if (finishError || !finished || !handled) {
+      console.error("billing webhook was not fully processed", type, finishError);
+      return NextResponse.json({ error: "processing failed" }, { status: 500 });
     }
   } catch (e) {
+    await sb.rpc("finish_nexa_webhook_event", {
+      p_webhook_id: webhookId,
+      p_status: "failed",
+    });
     console.error("billing webhook handler", type, e);
-    return NextResponse.json({ received: true, handled: false });
+    return NextResponse.json({ error: "processing failed" }, { status: 500 });
   }
 
   return NextResponse.json({ received: true });
@@ -129,11 +149,11 @@ function periodFields(data: Record<string, unknown>) {
   return { start, end };
 }
 
-async function handleEvent(type: string, data: Record<string, unknown>) {
+async function handleEvent(type: string, data: Record<string, unknown>): Promise<boolean> {
   const userId = await resolveUserId(data);
   if (!userId) {
     console.warn("billing webhook: no user for event", type);
-    return;
+    return false;
   }
 
   const subId =
@@ -203,4 +223,5 @@ async function handleEvent(type: string, data: Record<string, unknown>) {
     default:
       break;
   }
+  return true;
 }
