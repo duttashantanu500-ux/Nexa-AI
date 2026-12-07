@@ -6,6 +6,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { isWriteToolSlug } from "@/lib/nexa/taskStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -89,6 +90,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { ok: false, error: "Choose an action to run." },
         { status: 400 }
+      );
+    }
+
+    // This legacy endpoint has no owner-approved task-step claim. Never allow
+    // it to execute writes; writes must use the atomic approval-gated executor.
+    if (isWriteToolSlug(toolSlug)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "APPROVAL_REQUIRED",
+          error: "This action needs approval in the work review before it can run.",
+        },
+        { status: 409 }
       );
     }
 
