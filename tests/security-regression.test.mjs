@@ -306,3 +306,33 @@ test("legacy Composio execution endpoint cannot bypass approval for write tools"
   assert.match(store, /step\.status !== "approved"/);
   assert.match(store, /\.eq\("status", expectedStatus\)/);
 });
+
+
+test("legacy native connector routes reject direct write actions", async () => {
+  const guard = await source("src/lib/connectors/approvalGuard.ts");
+  assert.match(guard, /buffer\\.create_post/);
+  assert.match(guard, /notion\\.create_page/);
+  assert.match(guard, /notion\\.append_blocks/);
+  assert.match(guard, /slack\\.post_message/);
+  assert.match(guard, /ideogram\\.generate_image/);
+
+  for (const path of [
+    "src/app/api/connections/buffer/execute/route.ts",
+    "src/app/api/connections/ideogram/execute/route.ts",
+    "src/app/api/connections/notion/execute/route.ts",
+    "src/app/api/connections/slack/execute/route.ts",
+  ]) {
+    const route = await source(path);
+    assert.match(route, /requiresApprovedTaskExecution\\(actionId\\)/, path);
+    assert.match(route, /code: "APPROVAL_REQUIRED"/, path);
+    assert.match(route, /status: 409/, path);
+  }
+});
+
+test("legacy workflow runner cannot bypass persisted approval with client flags", async () => {
+  const route = await source("src/app/api/workflows/run/route.ts");
+  assert.match(route, /isWriteToolSlug\\(String\\(step\\.actionId \\|\\| ""\\)\\)/);
+  assert.match(route, /config\\.toolSlug \\|\\| config\\.tool_slug/);
+  assert.match(route, /code: "APPROVAL_REQUIRED"/);
+  assert.match(route, /status: 409/);
+});
