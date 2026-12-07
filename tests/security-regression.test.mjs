@@ -272,3 +272,10 @@ test("background Composio execution enforces connected-account ownership", async
   assert.match(route, /!a\.isDisabled/);
   assert.match(route, /active\.find\(\(a\) => a\.id === connectedAccountId\)/);
 });
+
+
+test("saving an inactive employee cannot leave a recurring schedule enabled", async () => {
+  const migration = await source("supabase/migrations/20261207105402_disable_schedules_for_inactive_employees.sql");
+  assert.match(migration, /p_status in \('active', 'ready'\)/);
+  assert.match(migration, /elsif p_status not in \('active', 'ready'\)[\s\S]*?enabled = false[\s\S]*?next_run_at = null/);
+});
