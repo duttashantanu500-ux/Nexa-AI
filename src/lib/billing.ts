@@ -135,20 +135,17 @@ export async function incrementRunCount(
   periodStart?: string | null
 ): Promise<number> {
   const sb = adminDb();
-  if (!sb || !userId) return 0;
+  if (!sb || !userId) throw new Error("Usage storage is unavailable.");
   const key = currentPeriodKey(periodStart);
-  const existing = await getRunsUsed(userId, periodStart);
-  const next = existing + 1;
-  await sb.from("nexa_usage_monthly").upsert(
-    {
-      user_id: userId,
-      period_key: key,
-      runs_count: next,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,period_key" }
-  );
-  return next;
+  const { data, error } = await sb.rpc("increment_nexa_run_count", {
+    p_user_id: userId,
+    p_period_key: key,
+  });
+  if (error || data == null) {
+    console.error("incrementRunCount failed", error);
+    throw new Error("Could not record usage.");
+  }
+  return Number(data);
 }
 
 /** Count chat turns (user and/or assistant) for this user this month. */
