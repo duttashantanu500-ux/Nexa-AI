@@ -205,3 +205,16 @@ test("webhook claim ownership and run counters are concurrency-safe", async () =
   assert.ok(billing.includes('rpc("increment_nexa_run_count"'));
   assert.ok(!billing.includes("const existing = await getRunsUsed(userId, periodStart);"));
 });
+
+
+test("monthly run quota is enforced atomically under concurrent requests", async () => {
+  const migration = await source("supabase/migrations/20261207104142_enforce_monthly_run_limit_atomically.sql");
+  const billing = await source("src/lib/billing.ts");
+  const route = await source("src/app/api/billing/record-run/route.ts");
+  assert.ok(migration.includes("p_max_runs integer"));
+  assert.ok(migration.includes("runs_count, 0) < p_max_runs"));
+  assert.ok(migration.includes("return null"));
+  assert.ok(billing.includes("p_max_runs: maxRuns"));
+  assert.ok(route.includes("if (next == null)"));
+  assert.ok(route.includes("status: 403"));
+});
