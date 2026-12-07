@@ -60,7 +60,23 @@ export async function POST(req: NextRequest) {
     }
 
     const sub = await getUserSubscription(userId);
-    const next = await incrementRunCount(userId, sub?.current_period_start);
+    const next = await incrementRunCount(
+      userId,
+      sub?.current_period_start,
+      snap.limits.maxRunsPerMonth
+    );
+    if (next == null) {
+      return NextResponse.json(
+        {
+          ok: false,
+          limitReached: true,
+          message: LIMIT_MESSAGES.runs,
+          runsUsedThisPeriod: snap.runsUsedThisPeriod,
+          maxRunsPerMonth: snap.limits.maxRunsPerMonth,
+        },
+        { status: 403 }
+      );
+    }
 
     return NextResponse.json({
       ok: true,
