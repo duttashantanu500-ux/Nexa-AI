@@ -146,6 +146,9 @@ test("Composio toolkit catalogue requires a verified session", async () => {
   assert.match(route, /requireAuthUser/);
   assert.match(route, /status: 401/);
   assert.match(route, /Cache-Control.*no-store/);
+  const page = await source("src/app/connections/page.tsx");
+  assert.match(page, /const headers = await authHeaders\(\)/);
+  assert.match(page, /cache: "no-store", headers/);
 });
 
 
