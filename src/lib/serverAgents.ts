@@ -140,7 +140,7 @@ export function computeNextRunIso(params: {
 
   const now = new Date();
   const localNow = zonedParts(now, timezone);
-  let calendar = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day));
+  const calendar = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day));
   let candidate = zonedDateTimeToUtc(
     localNow.year, localNow.month, localNow.day, hh, mm, timezone
   );
