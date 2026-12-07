@@ -285,3 +285,15 @@ test("employee creation uses an unambiguous database return column", async () =>
   const migration = await source("supabase/migrations/20261207105507_qualify_employee_insert_returning_column.sql");
   assert.match(migration, /returning public\.nexa_agents\.id into v_agent_id/);
 });
+
+
+test("no MCP helper can make outbound discovery or tool calls before safe egress exists", async () => {
+  const client = await source("src/lib/mcp/client.ts");
+  const auth = await source("src/lib/connectors/mcpAuth.ts");
+  assert.doesNotMatch(client, /fetch\(|new URL\(|AbortController/);
+  assert.match(client, /return \{ ok: false, error: DISCOVERY_DISABLED \}/);
+  assert.match(client, /return \{ ok: false, error: EXECUTION_DISABLED \}/);
+  assert.match(auth, /Custom server checks are temporarily unavailable/);
+  assert.match(auth, /Custom server connections are temporarily unavailable/);
+  assert.match(auth, /Run this tool from the browser while signed in/);
+});
