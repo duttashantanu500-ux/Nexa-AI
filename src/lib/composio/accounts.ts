@@ -92,6 +92,9 @@ export async function listUserAccounts(
   const res = await composioFetch(
     `/connected_accounts?user_ids=${encodeURIComponent(userId)}&limit=50`
   );
+  if (!res.ok) {
+    throw new Error("Could not load connected apps.");
+  }
   const items =
     res.data?.items ||
     res.data?.data ||
@@ -122,18 +125,26 @@ export async function assertCanAddConnection(
   maxAllowed: number = MAX_FREE_CONNECTIONS
 ): Promise<
   | { ok: true; used: number; limit: number }
-  | { ok: false; message: string; used: number; limit: number }
+  | { ok: false; reason: "limit" | "unavailable"; message: string; used: number; limit: number }
 > {
   let used = 0;
   try {
     used = await countActiveConnections(nexaUserId);
   } catch {
-    used = 0;
+    const limit = Number.isFinite(maxAllowed) ? maxAllowed : Number.POSITIVE_INFINITY;
+    return {
+      ok: false,
+      reason: "unavailable",
+      used: 0,
+      limit,
+      message: "Could not verify your connected apps. Please try again.",
+    };
   }
   const limit = Number.isFinite(maxAllowed) ? maxAllowed : Number.POSITIVE_INFINITY;
   if (Number.isFinite(limit) && used >= limit) {
     return {
       ok: false,
+      reason: "limit",
       used,
       limit,
       message: LIMIT_MESSAGES.connections,
