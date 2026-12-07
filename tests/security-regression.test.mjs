@@ -279,3 +279,9 @@ test("saving an inactive employee cannot leave a recurring schedule enabled", as
   assert.match(migration, /p_status in \('active', 'ready'\)/);
   assert.match(migration, /elsif p_status not in \('active', 'ready'\)[\s\S]*?enabled = false[\s\S]*?next_run_at = null/);
 });
+
+
+test("employee creation uses an unambiguous database return column", async () => {
+  const migration = await source("supabase/migrations/20261207105507_qualify_employee_insert_returning_column.sql");
+  assert.match(migration, /returning public\.nexa_agents\.id into v_agent_id/);
+});
