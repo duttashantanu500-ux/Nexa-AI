@@ -35,22 +35,15 @@ export async function getMcpConnection(
   return loadConnection(userId, "mcp");
 }
 
-export async function testMcpConnection(params: {
+export async function testMcpConnection(_params: {
   userId?: string;
   endpoint?: string;
   authHeader?: string;
 }): Promise<{ ok: boolean; message: string; tools?: McpToolInfo[] }> {
-  const saved = !params.endpoint && params.userId
-    ? await loadConnection(params.userId, "mcp")
-    : null;
-  const endpoint = params.endpoint || saved?.accessToken || "";
-  const authHeader = params.authHeader || saved?.refreshToken || undefined;
-  if (!endpoint) {
-    return { ok: false, message: "No custom tools endpoint configured." };
-  }
-  const result = await discoverMcpTools(endpoint, authHeader);
-  if (!result.ok) return { ok: false, message: result.error || "Could not reach your custom tools server." };
-  return { ok: true, message: "Custom tools server is reachable.", tools: result.tools || [] };
+  return {
+    ok: false,
+    message: "Custom server checks are temporarily unavailable while we improve connection security.",
+  };
 }
 
 export async function saveMcpConnection(params: {
@@ -61,7 +54,7 @@ export async function saveMcpConnection(params: {
   discoveredTools?: McpToolInfo[];
 }): Promise<{ ok: boolean; message?: string }> {
   try {
-    await saveConnection({
+    const saved = await saveConnection({
       userId: params.userId,
       connectorId: "mcp",
       accessToken: params.endpoint,
@@ -71,6 +64,7 @@ export async function saveMcpConnection(params: {
       connectedAt: new Date().toISOString(),
       lastVerifiedAt: new Date().toISOString(),
     });
+    if (!saved.ok) return { ok: false, message: saved.error };
     return { ok: true };
   } catch {
     return { ok: false, message: "Could not save your custom tools connection." };
@@ -104,11 +98,12 @@ export async function setApprovedTools(
   const conn = await loadConnection(userId, "mcp");
   if (!conn) return { ok: false, message: "Connect custom tools first." };
   try {
-    await saveConnection({
+    const saved = await saveConnection({
       ...conn,
       scopes: tools,
       lastVerifiedAt: new Date().toISOString(),
     });
+    if (!saved.ok) return { ok: false, message: saved.error };
     return { ok: true };
   } catch {
     return { ok: false, message: "Could not save tool approvals." };
@@ -145,12 +140,16 @@ export async function executeApprovedMcpTool(params: {
 }
 
 
-export async function connectAndDiscover(params: { userId: string; endpoint: string; authorization?: string; label?: string }): Promise<{ ok: boolean; message?: string; tools?: McpToolInfo[] }> {
-  const discovered = await discoverMcpTools(params.endpoint, params.authorization);
-  if (!discovered.ok) return { ok: false, message: discovered.error || "Could not connect to this server." };
-  const saved = await saveMcpConnection({ userId: params.userId, endpoint: params.endpoint, authHeader: params.authorization, workspaceName: params.label, discoveredTools: discovered.tools || [] });
-  if (!saved.ok) return { ok: false, message: saved.message || "Could not save this connection." };
-  return { ok: true, tools: discovered.tools || [] };
+export async function connectAndDiscover(_params: {
+  userId: string;
+  endpoint: string;
+  authorization?: string;
+  label?: string;
+}): Promise<{ ok: boolean; message?: string; tools?: McpToolInfo[] }> {
+  return {
+    ok: false,
+    message: "Custom server connections are temporarily unavailable while we improve connection security.",
+  };
 }
 
 export async function deleteMcpConnection(userId: string): Promise<void> {
