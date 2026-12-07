@@ -132,20 +132,22 @@ export async function getChatMessagesUsed(
 
 export async function incrementRunCount(
   userId: string,
-  periodStart?: string | null
-): Promise<number> {
+  periodStart: string | null | undefined,
+  maxRuns: number
+): Promise<number | null> {
   const sb = adminDb();
   if (!sb || !userId) throw new Error("Usage storage is unavailable.");
   const key = currentPeriodKey(periodStart);
   const { data, error } = await sb.rpc("increment_nexa_run_count", {
     p_user_id: userId,
     p_period_key: key,
+    p_max_runs: maxRuns,
   });
-  if (error || data == null) {
+  if (error) {
     console.error("incrementRunCount failed", error);
     throw new Error("Could not record usage.");
   }
-  return Number(data);
+  return data == null ? null : Number(data);
 }
 
 /** Count chat turns (user and/or assistant) for this user this month. */
