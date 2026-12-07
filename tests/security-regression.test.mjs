@@ -95,9 +95,9 @@ test("connector tokens fail closed without a dedicated secret and never fall bac
 
 test("custom MCP client has no outbound network path until safe egress is deployed", async () => {
   const client = await source("src/lib/mcp/client.ts");
-  assert.doesNotMatch(client, /fetch\\(|new URL\\(|AbortController/);
-  assert.match(client, /return \\{ ok: false, error: DISCOVERY_DISABLED \\}/);
-  assert.match(client, /return \\{ ok: false, error: EXECUTION_DISABLED \\}/);
+  assert.doesNotMatch(client, /fetch\(|new URL\(|AbortController/);
+  assert.match(client, /return \{ ok: false, error: DISCOVERY_DISABLED \}/);
+  assert.match(client, /return \{ ok: false, error: EXECUTION_DISABLED \}/);
 });
 
 test("search provider status requires authentication and never triggers billable provider probes", async () => {
