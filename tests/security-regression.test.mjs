@@ -240,3 +240,35 @@ test("service-role credentials are never accepted from NEXT_PUBLIC environment v
   assert.match(store, /process\.env\.SUPABASE_SERVICE_ROLE_KEY\?\.trim\(\)/);
   assert.doesNotMatch(store, /NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/);
 });
+
+
+test("employee schedule outcomes use atomic database counters and timezone-aware next runs", async () => {
+  const store = await source("src/lib/serverAgents.ts");
+  const migration = await source("supabase/migrations/20261207105000_record_schedule_outcomes_atomically.sql");
+  assert.match(store, /rpc\("record_nexa_schedule_failure"/);
+  assert.match(store, /rpc\("record_nexa_schedule_success"/);
+  assert.match(store, /new Intl\.DateTimeFormat/);
+  assert.match(store, /timeZone: timezone/);
+  assert.match(store, /timezone: String\(sch\.timezone \|\| "UTC"\)/);
+  assert.match(migration, /consecutive_failures = coalesce\(consecutive_failures, 0\) \+ 1/);
+  assert.match(migration, /revoke all on function public\.record_nexa_schedule_failure/);
+  assert.match(migration, /grant execute on function public\.record_nexa_schedule_success\(uuid\) to service_role/);
+});
+
+test("Composio connection limits fail closed when provider account lookup fails", async () => {
+  const accounts = await source("src/lib/composio/accounts.ts");
+  const connect = await source("src/app/api/composio/connect/route.ts");
+  assert.match(accounts, /if \(!res\.ok\)[\s\S]*?throw new Error/);
+  assert.match(accounts, /reason: "unavailable"/);
+  assert.doesNotMatch(connect, /assertCanAddConnection\(userId, maxConnections\)\.catch/);
+  assert.match(connect, /gate\.reason === "unavailable" \? 503 : 403/);
+});
+
+test("background Composio execution enforces connected-account ownership", async () => {
+  const server = await source("src/lib/connectors/executeServerAction.ts");
+  const route = await source("src/app/api/composio/execute/route.ts");
+  assert.match(server, /active\.find\(\(account\) => account\.id === params\.connectedAccountId\)/);
+  assert.match(server, /That connection is not available on your account/);
+  assert.match(route, /!a\.isDisabled/);
+  assert.match(route, /active\.find\(\(a\) => a\.id === connectedAccountId\)/);
+});
