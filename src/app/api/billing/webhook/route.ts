@@ -150,6 +150,22 @@ function periodFields(data: Record<string, unknown>) {
 }
 
 async function handleEvent(type: string, data: Record<string, unknown>): Promise<boolean> {
+  const supportedEvents = new Set([
+    "subscription.active",
+    "subscription.renewed",
+    "subscription.updated",
+    "subscription.plan_changed",
+    "subscription.past_due",
+    "subscription.on_hold",
+    "subscription.cancelled",
+    "subscription.expired",
+    "subscription.failed",
+    "subscription.paused",
+    "subscription.unpaused",
+    "payment.succeeded",
+  ]);
+  if (!supportedEvents.has(type)) return true;
+
   const userId = await resolveUserId(data);
   if (!userId) {
     console.warn("billing webhook: no user for event", type);
