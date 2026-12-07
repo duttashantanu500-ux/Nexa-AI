@@ -389,9 +389,7 @@ export async function POST(req: NextRequest) {
     }
 
     const maxConnections = await resolveConnectionLimit(userId);
-    const gate = await assertCanAddConnection(userId, maxConnections).catch(
-      () => ({ ok: true as const, used: 0, limit: maxConnections })
-    );
+    const gate = await assertCanAddConnection(userId, maxConnections);
     if (!gate.ok) {
       return NextResponse.json(
         {
@@ -402,7 +400,7 @@ export async function POST(req: NextRequest) {
           sessionId,
           lifecycle: "failed",
         },
-        { status: 403 }
+        { status: gate.reason === "unavailable" ? 503 : 403 }
       );
     }
 
