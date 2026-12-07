@@ -143,6 +143,8 @@ export async function discoverMcpTools(
   endpoint: string,
   authHeader?: string
 ): Promise<McpDiscoverResult> {
+  // Fail closed: no custom-server network calls until DNS-pinned egress is deployed.
+  return { ok: false, error: "Custom server checks are temporarily unavailable while we improve connection security." };
   const httpsErr = assertHttps(endpoint);
   if (httpsErr) return { ok: false, error: httpsErr };
 
@@ -204,6 +206,8 @@ export async function callMcpTool(
   args: Record<string, unknown>,
   authHeader?: string
 ): Promise<McpCallResult> {
+  // Fail closed: no custom-server tool execution until DNS-pinned egress is deployed.
+  return { ok: false, error: "Custom server execution is temporarily unavailable while we improve connection security." };
   const httpsErr = assertHttps(endpoint);
   if (httpsErr) return { ok: false, error: httpsErr };
 
