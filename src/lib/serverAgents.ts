@@ -56,34 +56,74 @@ export async function claimSchedule(id: string, oldNext: string | null, newNext:
 
 export async function recordScheduleFailure(id: string, status: string) {
   const sb = adminClient();
-  if (!sb) return;
-  const { data } = await sb
-    .from("nexa_schedules")
-    .select("consecutive_failures")
-    .eq("id", id)
-    .maybeSingle();
-  const n = (data?.consecutive_failures || 0) + 1;
-  await sb
-    .from("nexa_schedules")
-    .update({
-      last_run_status: status,
-      consecutive_failures: n,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id);
+  if (!sb) return false;
+  const { data, error } = await sb.rpc("record_nexa_schedule_failure", {
+    p_schedule_id: id,
+    p_status: status,
+  });
+  if (error) {
+    console.error("[serverAgents] could not record schedule failure", error.message);
+    return false;
+  }
+  return data === true;
 }
 
 export async function recordScheduleSuccess(id: string) {
   const sb = adminClient();
-  if (!sb) return;
-  await sb
-    .from("nexa_schedules")
-    .update({
-      last_run_status: "succeeded",
-      consecutive_failures: 0,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id);
+  if (!sb) return false;
+  const { data, error } = await sb.rpc("record_nexa_schedule_success", {
+    p_schedule_id: id,
+  });
+  if (error) {
+    console.error("[serverAgents] could not record schedule success", error.message);
+    return false;
+  }
+  return data === true;
+}
+
+function zonedParts(date: Date, timezone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return {
+    year: Number(values.year),
+    month: Number(values.month),
+    day: Number(values.day),
+    hour: Number(values.hour),
+    minute: Number(values.minute),
+    second: Number(values.second),
+  };
+}
+
+function zonedDateTimeToUtc(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timezone: string
+): Date {
+  const desired = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  let candidate = desired;
+  for (let i = 0; i < 4; i += 1) {
+    const local = zonedParts(new Date(candidate), timezone);
+    const represented = Date.UTC(
+      local.year, local.month - 1, local.day,
+      local.hour, local.minute, local.second, 0
+    );
+    const adjustment = desired - represented;
+    candidate += adjustment;
+    if (adjustment === 0) break;
+  }
+  return new Date(candidate);
 }
 
 export function computeNextRunIso(params: {
@@ -94,28 +134,68 @@ export function computeNextRunIso(params: {
   day_of_month?: number | null;
 }): string | null {
   if (params.type === "one_time") return null;
-  const now = new Date();
+  const timezone = params.timezone || "UTC";
   const [hh, mm] = (params.time_of_day || "09:00").split(":").map((x) => parseInt(x, 10) || 0);
-  const next = new Date(now);
-  next.setSeconds(0, 0);
-  next.setHours(hh, mm, 0, 0);
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+
+  const now = new Date();
+  const localNow = zonedParts(now, timezone);
+  let calendar = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day));
+  let candidate = zonedDateTimeToUtc(
+    localNow.year, localNow.month, localNow.day, hh, mm, timezone
+  );
 
   if (params.type === "daily") {
-    if (next <= now) next.setDate(next.getDate() + 1);
-    return next.toISOString();
+    if (candidate <= now) calendar.setUTCDate(calendar.getUTCDate() + 1);
+  } else if (params.type === "weekly") {
+    const target = Number.isInteger(params.day_of_week) ? Number(params.day_of_week) : 1;
+    const daysAhead = (target - calendar.getUTCDay() + 7) % 7;
+    calendar.setUTCDate(calendar.getUTCDate() + daysAhead);
+    candidate = zonedDateTimeToUtc(
+      calendar.getUTCFullYear(), calendar.getUTCMonth() + 1,
+      calendar.getUTCDate(), hh, mm, timezone
+    );
+    if (candidate <= now) {
+      calendar.setUTCDate(calendar.getUTCDate() + 7);
+    }
+  } else if (params.type === "monthly") {
+    const day = Math.max(1, Math.min(31, Number(params.day_of_month) || 1));
+    const lastDay = new Date(Date.UTC(
+      calendar.getUTCFullYear(), calendar.getUTCMonth() + 1, 0
+    )).getUTCDate();
+    calendar.setUTCDate(Math.min(day, lastDay));
+    candidate = zonedDateTimeToUtc(
+      calendar.getUTCFullYear(), calendar.getUTCMonth() + 1,
+      calendar.getUTCDate(), hh, mm, timezone
+    );
+    if (candidate <= now) {
+      calendar.setUTCMonth(calendar.getUTCMonth() + 1, 1);
+      const nextLastDay = new Date(Date.UTC(
+        calendar.getUTCFullYear(), calendar.getUTCMonth() + 1, 0
+      )).getUTCDate();
+      calendar.setUTCDate(Math.min(day, nextLastDay));
+    }
+  } else {
+    return null;
   }
-  if (params.type === "weekly") {
-    const target = params.day_of_week ?? 1;
-    while (next.getDay() !== target || next <= now) next.setDate(next.getDate() + 1);
-    return next.toISOString();
+
+  if (params.type === "daily" && candidate <= now) {
+    candidate = zonedDateTimeToUtc(
+      calendar.getUTCFullYear(), calendar.getUTCMonth() + 1,
+      calendar.getUTCDate(), hh, mm, timezone
+    );
+  } else if (params.type === "weekly" && candidate <= now) {
+    candidate = zonedDateTimeToUtc(
+      calendar.getUTCFullYear(), calendar.getUTCMonth() + 1,
+      calendar.getUTCDate(), hh, mm, timezone
+    );
+  } else if (params.type === "monthly" && candidate <= now) {
+    candidate = zonedDateTimeToUtc(
+      calendar.getUTCFullYear(), calendar.getUTCMonth() + 1,
+      calendar.getUTCDate(), hh, mm, timezone
+    );
   }
-  if (params.type === "monthly") {
-    const day = Math.min(params.day_of_month || 1, 28);
-    next.setDate(day);
-    if (next <= now) next.setMonth(next.getMonth() + 1);
-    return next.toISOString();
-  }
-  return null;
+  return candidate.toISOString();
 }
 
 export async function listAgentsForUser(userId: string): Promise<any[]> {
@@ -172,7 +252,9 @@ function mapScheduleRow(sch: any | null) {
   return {
     frequency,
     time: String(sch.time_of_day || "09:00").slice(0, 5),
-    timezone: "UTC",
+    timezone: String(sch.timezone || "UTC"),
+    day_of_week: sch.day_of_week ?? null,
+    day_of_month: sch.day_of_month ?? null,
     enabled: Boolean(sch.enabled),
   };
 }
