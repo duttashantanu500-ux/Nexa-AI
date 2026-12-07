@@ -292,3 +292,17 @@ test("no MCP helper can make outbound discovery or tool calls before safe egress
   assert.match(auth, /Custom server connections are temporarily unavailable/);
   assert.match(auth, /Run this tool from the browser while signed in/);
 });
+
+
+test("legacy Composio execution endpoint cannot bypass approval for write tools", async () => {
+  const route = await source("src/app/api/composio/execute/route.ts");
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.match(route, /import \{ isWriteToolSlug \} from "@\/lib\/nexa\/taskStore"/);
+  assert.match(route, /if \(isWriteToolSlug\(toolSlug\)\)/);
+  assert.match(route, /code: "APPROVAL_REQUIRED"/);
+  assert.match(route, /status: 409/);
+  assert.match(route, /executeComposioTool\(/);
+  assert.match(store, /async function claimTaskStep|export async function claimTaskStep/);
+  assert.match(store, /step\.status !== "approved"/);
+  assert.match(store, /\.eq\("status", expectedStatus\)/);
+});
