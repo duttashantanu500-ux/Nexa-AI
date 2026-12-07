@@ -61,7 +61,7 @@ export async function saveEmployeeChat(params: {
   agentId?: string | null;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const sb = adminClient();
-  if (!sb) return { ok: false, error: "Server chat storage is not configured." };
+  if (!sb) return { ok: false, error: "Chat is temporarily unavailable. Please try again later." };
   if (!params.userId || !params.scopeId) {
     return { ok: false, error: "Missing user or conversation." };
   }
