@@ -174,7 +174,7 @@ test("incomplete Google and GitHub OAuth flows are disabled until state-bound en
 
 test("Dodo webhook delivery claims are atomic, retryable, and fail closed", async () => {
   const route = await source("src/app/api/billing/webhook/route.ts");
-  const migration = await source("supabase/migrations/20261207120000_make_dodo_webhook_claims_atomic.sql").catch(() => "");
+  const migration = await source("supabase/migrations/20261207103231_make_dodo_webhook_claims_atomic.sql").catch(() => "");
   assert.match(route, /claim_nexa_webhook_event/);
   assert.match(route, /finish_nexa_webhook_event/);
   assert.match(route, /claim === "processed"/);
