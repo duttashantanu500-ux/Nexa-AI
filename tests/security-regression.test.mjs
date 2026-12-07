@@ -93,17 +93,12 @@ test("connector tokens fail closed without a dedicated secret and never fall bac
 });
 
 
-test("custom MCP HTTP client rejects production insecure URLs and redirects and bounds streamed responses", async () => {
+test("custom MCP client has no outbound network path until safe egress is deployed", async () => {
   const client = await source("src/lib/mcp/client.ts");
-  assert.match(client, /process\.env\.NODE_ENV !== "production"/);
-  assert.match(client, /u\.username \|\| u\.password/);
-  assert.match(client, /redirect: "manual"/);
-  assert.match(client, /MCP server redirects are not allowed/);
-  assert.match(client, /readBoundedBody/);
-  assert.match(client, /reader\.cancel\(\)/);
-  assert.match(client, /total > MAX_BODY/);
+  assert.doesNotMatch(client, /fetch\\(|new URL\\(|AbortController/);
+  assert.match(client, /return \\{ ok: false, error: DISCOVERY_DISABLED \\}/);
+  assert.match(client, /return \\{ ok: false, error: EXECUTION_DISABLED \\}/);
 });
-
 
 test("search provider status requires authentication and never triggers billable provider probes", async () => {
   const route = await source("src/app/api/tools/search-status/route.ts");
