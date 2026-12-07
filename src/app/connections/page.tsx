@@ -133,9 +133,10 @@ export default function ConnectionsPage() {
   const loadCatalogue = useCallback(async (query: string) => {
     setLoadingCat(true);
     try {
+      const headers = await authHeaders();
       const res = await fetch(
         `/api/composio/toolkits?limit=2000&q=${encodeURIComponent(query)}`,
-        { cache: "no-store" }
+        { cache: "no-store", headers }
       );
       const data = await res.json().catch(() => ({}));
       if (!data.ok) {
