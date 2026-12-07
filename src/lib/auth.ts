@@ -82,6 +82,7 @@ export async function signUpWithEmail(params: {
     return { userId: data.user.id };
   }
 
+  // New signups may still need email confirmation (Supabase project setting).
   return {
     needsConfirmation: true,
     userId: data.user.id,
@@ -104,6 +105,11 @@ export async function resendSignupEmail(
   return {};
 }
 
+/**
+ * Existing accounts that are blocked only by "email not confirmed"
+ * are activated server-side, then login is retried once.
+ * New signups still use the signup confirmation flow.
+ */
 export async function signInWithEmail(params: {
   email: string;
   password: string;
@@ -111,31 +117,52 @@ export async function signInWithEmail(params: {
   const sb = getSupabase();
   if (!sb) return { error: "Account service is not available." };
 
-  const { data, error } = await sb.auth.signInWithPassword({
-    email: params.email.trim().toLowerCase(),
-    password: params.password,
-  });
+  const email = params.email.trim().toLowerCase();
+  const password = params.password;
 
-  if (error) {
-    const msg = error.message || "Login failed.";
-    // Only when Supabase explicitly says the email is unconfirmed
-    if (/email not confirmed|not confirmed|confirm your email/i.test(msg)) {
-      return {
-        needsEmailConfirm: true,
-        error:
-          "This account still needs email verification. Check your inbox (and spam) for the link, or use Resend below.",
-      };
-    }
-    if (/invalid login credentials|invalid email or password|invalid/i.test(msg)) {
-      return { error: "Invalid email or password." };
-    }
-    // Never show confirmation-link copy for generic auth errors
-    return { error: msg };
+  const first = await sb.auth.signInWithPassword({ email, password });
+
+  if (!first.error && first.data.user) {
+    await hydrateLocalFromCloud(first.data.user.id);
+    return {};
   }
-  if (!data.user) return { error: "Login failed." };
 
-  await hydrateLocalFromCloud(data.user.id);
-  return {};
+  const msg = first.error?.message || "Login failed.";
+  const needsConfirm = /email not confirmed|not confirmed|confirm your email/i.test(
+    msg
+  );
+
+  if (needsConfirm) {
+    // Existing user with valid password — confirm account and retry login.
+    try {
+      const res = await fetch("/api/auth/ensure-confirmed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (body?.ok) {
+        const second = await sb.auth.signInWithPassword({ email, password });
+        if (!second.error && second.data.user) {
+          await hydrateLocalFromCloud(second.data.user.id);
+          return {};
+        }
+      }
+    } catch {
+      /* fall through */
+    }
+    // Fallback only if auto-confirm is unavailable
+    return {
+      needsEmailConfirm: true,
+      error:
+        "Could not finish sign-in automatically. Please try again in a moment.",
+    };
+  }
+
+  if (/invalid login credentials|invalid email or password|invalid/i.test(msg)) {
+    return { error: "Invalid email or password." };
+  }
+  return { error: msg };
 }
 
 /** Google authentication is disabled (no OAuth credentials). */
@@ -214,7 +241,6 @@ export async function hydrateLocalFromCloud(userId: string): Promise<void> {
   let onboardingCompleted = Boolean(profile?.onboarding_completed);
 
   // Returning users must not see Name/Age again after password reset or new device.
-  // If the profile already has a name and the account is not brand-new, mark complete.
   if (!onboardingCompleted && profile?.name && String(profile.name).trim()) {
     const createdMs = profile.created_at
       ? new Date(profile.created_at).getTime()
