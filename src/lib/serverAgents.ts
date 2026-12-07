@@ -7,9 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -19,8 +17,7 @@ function adminClient() {
 export function hasServerAgents(): boolean {
   return Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      (process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+      process.env.SUPABASE_SERVICE_ROLE_KEY
   );
 }
 
@@ -219,59 +216,10 @@ export async function upsertServerAgent(params: {
   if (!sb) return { ok: false, error: "Employee services are temporarily unavailable. Please try again later." };
   if (!params.userId || !params.name?.trim()) return { ok: false, error: "Name is required." };
 
-  const status = params.status || "active";
-  const description = params.description || params.purpose || "";
-  let agentId = params.agentId || "";
-  let version = 1;
-
   const looksUuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      agentId
+      params.agentId || ""
     );
-
-  // Client ids look like agent_123_abc — not UUIDs. Treat unknown/non-UUID as create.
-  let existing: { id: string; current_version?: number; owner_user_id?: string } | null = null;
-  if (agentId && looksUuid) {
-    const { data } = await sb
-      .from("nexa_agents")
-      .select("id, current_version, owner_user_id")
-      .eq("id", agentId)
-      .maybeSingle();
-    if (data && data.owner_user_id === params.userId) existing = data;
-  }
-
-  if (existing) {
-    version = (existing.current_version || 1) + 1;
-    const { error } = await sb
-      .from("nexa_agents")
-      .update({
-        name: params.name.trim().slice(0, 120),
-        description: description.slice(0, 500),
-        status,
-        current_version: version,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", existing.id)
-      .eq("owner_user_id", params.userId);
-    if (error) return { ok: false, error: "Could not update employee." };
-    agentId = existing.id;
-  } else {
-    const { data: created, error } = await sb
-      .from("nexa_agents")
-      .insert({
-        owner_user_id: params.userId,
-        name: params.name.trim().slice(0, 120),
-        description: description.slice(0, 500),
-        status,
-        current_version: 1,
-      })
-      .select("id")
-      .maybeSingle();
-    if (error || !created?.id) return { ok: false, error: "Could not create employee." };
-    agentId = created.id;
-    version = 1;
-  }
-
   const stepsJson = (params.steps || []).map((s: any, i: number) => ({
     id: String(s.id || `step_${i}`),
     actionId: String(s.actionId || ""),
@@ -281,57 +229,72 @@ export async function upsertServerAgent(params: {
     onError: s.onError === "continue" || s.onError === "retry" ? s.onError : "stop",
   }));
 
-  await sb.from("nexa_agent_versions").insert({
-    agent_id: agentId,
-    version,
-    steps: stepsJson,
-    created_by: params.userId,
-  });
-
-  const freq = params.schedule?.frequency || "once";
-  const enabled = Boolean(params.schedule?.enabled) && freq !== "once";
-  const type =
-    freq === "daily"
-      ? "daily"
-      : freq === "weekly"
-        ? "weekly"
-        : freq === "monthly"
-          ? "monthly"
-          : "one_time";
-  const timeOfDay = String(params.schedule?.time || "09:00").slice(0, 5);
-  const nextRun = enabled
-    ? computeNextRunIso({ type, time_of_day: timeOfDay })
-    : null;
-
-  const { data: existingSch } = await sb
-    .from("nexa_schedules")
-    .select("id")
-    .eq("agent_id", agentId)
-    .limit(1)
-    .maybeSingle();
-
-  if (existingSch?.id) {
-    await sb
-      .from("nexa_schedules")
-      .update({
-        type,
-        time_of_day: timeOfDay,
-        enabled,
-        next_run_at: nextRun,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", existingSch.id);
-  } else if (enabled) {
-    await sb.from("nexa_schedules").insert({
-      agent_id: agentId,
-      type,
-      time_of_day: timeOfDay,
+  const schedulePresent = params.schedule !== undefined && params.schedule !== null;
+  let schedulePayload: Record<string, unknown> | null = null;
+  if (schedulePresent) {
+    const frequency = ["daily", "weekly", "monthly"].includes(params.schedule?.frequency)
+      ? params.schedule.frequency
+      : "once";
+    const type =
+      frequency === "daily" ? "daily" :
+      frequency === "weekly" ? "weekly" :
+      frequency === "monthly" ? "monthly" : "one_time";
+    const enabled = Boolean(params.schedule?.enabled) && frequency !== "once";
+    const time = String(params.schedule?.time || "09:00").slice(0, 5);
+    schedulePayload = {
+      frequency,
       enabled,
-      next_run_at: nextRun,
-    });
+      time,
+      timezone: String(params.schedule?.timezone || "UTC"),
+      day_of_week: Number.isInteger(params.schedule?.day_of_week)
+        ? params.schedule.day_of_week
+        : 1,
+      day_of_month: Number.isInteger(params.schedule?.day_of_month)
+        ? params.schedule.day_of_month
+        : 1,
+      next_run_at: enabled
+        ? computeNextRunIso({
+            type,
+            timezone: String(params.schedule?.timezone || "UTC"),
+            time_of_day: time,
+            day_of_week: Number.isInteger(params.schedule?.day_of_week)
+              ? params.schedule.day_of_week
+              : 1,
+            day_of_month: Number.isInteger(params.schedule?.day_of_month)
+              ? params.schedule.day_of_month
+              : 1,
+          })
+        : null,
+    };
   }
 
-  return { ok: true, id: agentId, version };
+  try {
+    const { data, error } = await sb.rpc("save_nexa_agent", {
+      p_user_id: params.userId,
+      p_agent_id: looksUuid ? params.agentId : null,
+      p_name: params.name.trim().slice(0, 120),
+      p_description: String(params.description || params.purpose || "").slice(0, 500),
+      p_status: params.status || "active",
+      p_steps: stepsJson,
+      p_schedule: schedulePayload,
+      p_schedule_present: schedulePresent,
+    });
+    if (error) {
+      console.error("[serverAgents] atomic employee save failed", error.message);
+      if (error.message?.includes("employee_not_found")) {
+        return { ok: false, error: "Employee not found or you no longer have access." };
+      }
+      return { ok: false, error: "Could not save employee and schedule. No changes were saved. Please try again." };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.id || !Number.isInteger(Number(row.version))) {
+      return { ok: false, error: "Could not confirm the employee save. Please refresh and try again." };
+    }
+    return { ok: true, id: String(row.id), version: Number(row.version) };
+  } catch (error) {
+    console.error("[serverAgents] atomic employee save request failed", error);
+    return { ok: false, error: "Could not save employee and schedule. No changes were saved. Please try again." };
+  }
 }
 
 export async function setAgentStatusForUser(
@@ -341,24 +304,21 @@ export async function setAgentStatusForUser(
 ): Promise<boolean> {
   const sb = adminClient();
   if (!sb) return false;
-  const { data, error } = await sb
-    .from("nexa_agents")
-    .update({ status, updated_at: new Date().toISOString() })
-    .eq("id", agentId)
-    .eq("owner_user_id", userId)
-    .select("id")
-    .maybeSingle();
-  if (error || !data) return false;
-  const enabled = status === "active" || status === "ready";
-  await sb
-    .from("nexa_schedules")
-    .update({
-      enabled,
-      updated_at: new Date().toISOString(),
-      ...(enabled ? {} : { next_run_at: null }),
-    })
-    .eq("agent_id", agentId);
-  return true;
+  try {
+    const { data, error } = await sb.rpc("set_nexa_agent_status", {
+      p_user_id: userId,
+      p_agent_id: agentId,
+      p_status: status,
+    });
+    if (error) {
+      console.error("[serverAgents] atomic employee status update failed", error.message);
+      return false;
+    }
+    return data === true;
+  } catch (error) {
+    console.error("[serverAgents] atomic employee status update request failed", error);
+    return false;
+  }
 }
 
 export async function archiveAgentForUser(agentId: string, userId: string): Promise<boolean> {
