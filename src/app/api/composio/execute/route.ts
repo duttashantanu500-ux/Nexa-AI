@@ -93,8 +93,10 @@ export async function POST(req: NextRequest) {
     }
 
     const accounts = await listUserAccounts(userId);
-    const active = accounts.filter((a) =>
-      /ACTIVE|CONNECTED|SUCCESS/i.test(String(a.status || ""))
+    const active = accounts.filter(
+      (a) =>
+        !a.isDisabled &&
+        /ACTIVE|CONNECTED|SUCCESS/i.test(String(a.status || ""))
     );
     if (!active.length) {
       return NextResponse.json(
