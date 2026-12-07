@@ -69,7 +69,10 @@ export async function POST(req: NextRequest) {
   if (claim === "processed") {
     return NextResponse.json({ received: true, duplicate: true });
   }
-  if (claim !== "processing") {
+  if (claim === "processing") {
+    return NextResponse.json({ error: "event is already being processed" }, { status: 503 });
+  }
+  if (claim !== "claimed") {
     return NextResponse.json({ error: "temporarily unavailable" }, { status: 503 });
   }
 
