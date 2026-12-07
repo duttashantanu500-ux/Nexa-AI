@@ -181,6 +181,8 @@ test("Dodo webhook delivery claims are atomic, retryable, and fail closed", asyn
   assert.match(route, /claim_nexa_webhook_event/);
   assert.match(route, /finish_nexa_webhook_event/);
   assert.match(route, /claim === "processed"/);
+  assert.match(route, /claim === "processing"/);
+  assert.match(route, /claim !== "claimed"/);
   assert.match(route, /status: 503/);
   assert.match(route, /status: 500/);
   assert.match(route, /return false/);
@@ -188,4 +190,18 @@ test("Dodo webhook delivery claims are atomic, retryable, and fail closed", asyn
   assert.match(migration, /on conflict \(webhook_id\) do update/);
   assert.match(migration, /interval '5 minutes'/);
   assert.match(migration, /revoke all on function public\.claim_nexa_webhook_event/);
+});
+
+
+test("webhook claim ownership and run counters are concurrency-safe", async () => {
+  const migration = await source("supabase/migrations/20261207110000_fix_webhook_claim_ownership_and_atomic_usage.sql");
+  const route = await source("src/app/api/billing/webhook/route.ts");
+  const billing = await source("src/lib/billing.ts");
+  assert.match(migration, /return 'claimed'/);
+  assert.match(migration, /on conflict \\(webhook_id\\) do update/);
+  assert.match(migration, /create or replace function public\\.increment_nexa_run_count/);
+  assert.match(migration, /runs_count = coalesce\\(public\\.nexa_usage_monthly\\.runs_count, 0\\) \\+ 1/);
+  assert.match(route, /claim !== "claimed"/);
+  assert.match(billing, /rpc\\("increment_nexa_run_count"/);
+  assert.doesNotMatch(billing, /const existing = await getRunsUsed\\(userId, periodStart\\);[\\s\\S]{0,150}const next = existing \\+ 1/);
 });
