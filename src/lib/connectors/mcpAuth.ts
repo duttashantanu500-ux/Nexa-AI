@@ -2,7 +2,6 @@
  * Custom tools connection storage + execute helpers.
  */
 
-import { discoverMcpTools } from "@/lib/mcp/client";
 import {
   loadConnection,
   saveConnection,
