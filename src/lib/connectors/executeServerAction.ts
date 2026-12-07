@@ -119,8 +119,17 @@ export async function executeServerAction(params: {
       return notConnected(provider);
     }
 
-    const connectedAccountId =
-      params.connectedAccountId || active[0]?.id || undefined;
+    const selectedAccount = params.connectedAccountId
+      ? active.find((account) => account.id === params.connectedAccountId)
+      : active[0];
+    if (!selectedAccount) {
+      return {
+        ok: false,
+        message: "That connection is not available on your account.",
+        error: { category: "auth" },
+      };
+    }
+    const connectedAccountId = selectedAccount.id;
     const toolSlug = params.composioToolSlug || toComposioSlug(actionId);
 
     const args: Record<string, unknown> = { ...input };
