@@ -218,3 +218,25 @@ test("monthly run quota is enforced atomically under concurrent requests", async
   assert.ok(route.includes("if (next == null)"));
   assert.ok(route.includes("status: 403"));
 });
+
+
+test("employee versions and schedules are saved in one owner-checked database transaction", async () => {
+  const store = await source("src/lib/serverAgents.ts");
+  const migration = await source("supabase/migrations/20261207104642_atomic_employee_version_and_schedule_persistence.sql");
+  assert.match(store, /rpc\("save_nexa_agent"/);
+  assert.match(store, /rpc\("set_nexa_agent_status"/);
+  assert.match(store, /if \(error\)[\s\S]*?No changes were saved/);
+  assert.match(store, /process\.env\.SUPABASE_SERVICE_ROLE_KEY/);
+  assert.doesNotMatch(store, /NEXT_PUBLIC_SUPABASE_ANON_KEY/);
+  assert.match(migration, /for update/);
+  assert.match(migration, /insert into public\.nexa_agent_versions/);
+  assert.match(migration, /update public\.nexa_schedules/);
+  assert.match(migration, /revoke all on function public\.save_nexa_agent[\s\S]*?from public, anon, authenticated/);
+  assert.match(migration, /grant execute on function public\.save_nexa_agent[\s\S]*?to service_role/);
+});
+
+test("service-role credentials are never accepted from NEXT_PUBLIC environment variables", async () => {
+  const store = await source("src/lib/connectors/tokenStore.ts");
+  assert.match(store, /process\.env\.SUPABASE_SERVICE_ROLE_KEY\?\.trim\(\)/);
+  assert.doesNotMatch(store, /NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/);
+});
