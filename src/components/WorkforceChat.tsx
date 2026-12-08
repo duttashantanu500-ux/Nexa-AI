@@ -663,7 +663,7 @@ export function WorkforceChat({
     setLines((prev) => [...prev, { role: "user", content: text }]);
 
     if (
-      /^(run it|run the plan|execute plan|go ahead|do it|approve|yes|confirm)$/i.test(
+      /^(run it|run the plan|execute plan|go ahead|do it|approve|approve and run it|approve and execute|approve then run|yes|confirm)$/i.test(
         text.trim()
       )
     ) {
