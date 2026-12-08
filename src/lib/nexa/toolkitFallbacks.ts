@@ -76,8 +76,8 @@ const FALLBACKS: ToolkitFallback[] = [
     toolkit: "airtable",
     readSlug: "AIRTABLE_LIST_BASES",
     readName: "List bases",
-    writeSlug: "AIRTABLE_CREATE_BASE",
-    writeName: "Create base",
+    writeSlug: "AIRTABLE_CREATE_RECORD",
+    writeName: "Create record",
   },
   {
     toolkit: "linear",
