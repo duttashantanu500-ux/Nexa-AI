@@ -114,6 +114,10 @@ async function fetchPageRest(
         cache: "no-store",
       });
       if (!res.ok) {
+        // The provider may expose only one API version for a given account.
+        // Try the next supported base on route-version misses, but preserve
+        // auth/rate-limit/server errors rather than masking them with a fallback.
+        if (res.status === 404 || res.status === 405) continue;
         return { items: [], cursor: null, httpStatus: res.status };
       }
       const raw = await res.json().catch(() => null);
