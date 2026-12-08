@@ -132,22 +132,37 @@ async function fetchPageRest(
 
 async function loadViaRest(
   key: string
-): Promise<{ items: ToolkitRow[]; authFailed: boolean }> {
+): Promise<{ items: ToolkitRow[]; authFailed: boolean; incomplete: boolean }> {
   const all: any[] = [];
+  const seenCursors = new Set<string>();
   let cursor: string | null = null;
   let authFailed = false;
+  let incomplete = false;
 
-  for (let i = 0; i < 8; i++) {
+  // Follow the provider cursor until exhaustion. The high safety ceiling prevents
+  // runaway pagination without silently presenting a partial catalogue as complete.
+  const MAX_PAGES = 50;
+  for (let i = 0; i < MAX_PAGES; i++) {
     const page = await fetchPageRest(key, 1000, cursor);
     if (page.httpStatus === 401 || page.httpStatus === 403) {
       authFailed = true;
       break;
     }
+    if (page.httpStatus < 200 || page.httpStatus >= 300) {
+      incomplete = true;
+      break;
+    }
     all.push(...page.items);
-    if (!page.cursor || page.items.length === 0) break;
+    if (!page.cursor) break;
+    if (page.items.length === 0 || seenCursors.has(page.cursor)) {
+      incomplete = true;
+      break;
+    }
+    seenCursors.add(page.cursor);
     cursor = page.cursor;
+    if (i === MAX_PAGES - 1) incomplete = true;
   }
-  return { items: dedupeMap(all), authFailed };
+  return { items: dedupeMap(all), authFailed, incomplete };
 }
 
 /** GET — full app catalogue for Connections. */
@@ -217,6 +232,18 @@ export async function GET(req: NextRequest) {
             "App connections couldn’t be authorized. Update the server key and redeploy.",
         },
         { status: 401 }
+      );
+    }
+
+    if (loaded.incomplete) {
+      return NextResponse.json(
+        {
+          ok: false,
+          toolkits: [],
+          total: 0,
+          error: "The app catalogue could not be fully loaded. Please retry.",
+        },
+        { status: 502, headers: { "Cache-Control": "no-store, max-age=0" } }
       );
     }
 
