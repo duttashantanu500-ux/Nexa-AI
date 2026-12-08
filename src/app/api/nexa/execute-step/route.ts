@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug } from "@/lib/nexa/taskStore";
+import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -38,6 +38,8 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const userId = composioUserId(auth.userId);
+    // Clear abandoned claims after a conservative timeout. Never replay writes automatically.
+    await recoverInterruptedTaskSteps({ userId: auth.userId, staleAfterMs: 10 * 60_000 });
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
     const taskId = String(body.taskId || "").trim();
