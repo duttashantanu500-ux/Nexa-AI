@@ -138,6 +138,68 @@ export async function updateStepResult(params: {
 }
 
 
+/**
+ * Recover stale running steps without replaying them.
+ *
+ * A provider may have completed a write before the server lost its response.
+ * Therefore stale executions are marked failed/needs-review, never retried
+ * automatically. The owner can inspect the destination before creating a new plan.
+ */
+export async function recoverInterruptedTaskSteps(params: {
+  userId: string;
+  staleAfterMs?: number;
+}): Promise<{ recovered: number }> {
+  const sb = adminDb();
+  if (!sb || !params.userId) return { recovered: 0 };
+  const staleAfterMs = Math.max(5 * 60_000, params.staleAfterMs ?? 10 * 60_000);
+  const cutoff = new Date(Date.now() - staleAfterMs).toISOString();
+
+  try {
+    const { data: stale, error } = await sb
+      .from("nexa_task_steps")
+      .select("id, task_id, step_index")
+      .eq("user_id", params.userId)
+      .eq("status", "running")
+      .lt("started_at", cutoff)
+      .limit(100);
+    if (error || !stale?.length) return { recovered: 0 };
+
+    let recovered = 0;
+    for (const step of stale) {
+      const { data: changed, error: updateError } = await sb
+        .from("nexa_task_steps")
+        .update({
+          status: "failed",
+          error: "Execution was interrupted. Check the destination app before retrying; the previous action may already have completed.",
+          result_summary: "Interrupted — manual verification required",
+          verified: false,
+          finished_at: new Date().toISOString(),
+        })
+        .eq("id", step.id)
+        .eq("user_id", params.userId)
+        .eq("status", "running")
+        .select("id")
+        .maybeSingle();
+      if (!updateError && changed?.id) {
+        recovered += 1;
+        await sb
+          .from("nexa_tasks")
+          .update({
+            status: "partial",
+            error: "One or more steps were interrupted and require manual verification before retrying.",
+            updated_at: new Date().toISOString(),
+            finished_at: new Date().toISOString(),
+          })
+          .eq("id", step.task_id)
+          .eq("user_id", params.userId);
+      }
+    }
+    return { recovered };
+  } catch {
+    return { recovered: 0 };
+  }
+}
+
 /** Mark a planned write step approved by the authenticated task owner. */
 export async function approveTaskStep(params: {
   taskId: string;
