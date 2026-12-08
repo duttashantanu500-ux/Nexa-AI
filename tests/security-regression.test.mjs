@@ -337,3 +337,17 @@ test("legacy workflow runner cannot bypass persisted approval with client flags"
   assert.match(route, /code: "APPROVAL_REQUIRED"/);
   assert.match(route, /status: 409/);
 });
+
+
+test("interrupted executions are recovered for the owner without automatically replaying writes", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const executor = await source("src/app/api/nexa/execute-step/route.ts");
+  assert.match(store, /export async function recoverInterruptedTaskSteps/);
+  assert.match(store, /\.eq\("user_id", params\.userId\)/);
+  assert.match(store, /\.eq\("status", "running"\)/);
+  assert.match(store, /\.lt\("started_at", cutoff\)/);
+  assert.match(store, /manual verification required/i);
+  assert.match(store, /may already have completed/i);
+  assert.match(executor, /recoverInterruptedTaskSteps\(\{ userId: auth\.userId/);
+  assert.doesNotMatch(store, /status: "pending"[\s\S]{0,120}recoverInterruptedTaskSteps/);
+});
