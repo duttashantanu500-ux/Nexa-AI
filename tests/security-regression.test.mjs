@@ -351,3 +351,12 @@ test("interrupted executions are recovered for the owner without automatically r
   assert.match(executor, /recoverInterruptedTaskSteps\(\{ userId: auth\.userId/);
   assert.doesNotMatch(store, /status: "pending"[\s\S]{0,120}recoverInterruptedTaskSteps/);
 });
+
+
+test("AI chat model identifiers can be updated without code changes and retired defaults are removed", async () => {
+  const route = await source("src/app/api/nexa/chat/route.ts");
+  assert.match(route, /getApiKey\("GROQ_MODEL"\) \|\| "llama-3\.3-70b-versatile"/);
+  assert.match(route, /getApiKey\("GEMINI_MODEL"\) \|\| "gemini-3\.8-flash"/);
+  assert.match(route, /getApiKey\("OPENROUTER_MODEL"\) \|\| "google\/gemini-3\.8-flash"/);
+  assert.doesNotMatch(route, /llama-3\.1-8b-instant|gemini-2\.0-flash|google\/gemini-2\.5-flash/);
+});
