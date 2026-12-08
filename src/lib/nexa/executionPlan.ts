@@ -112,7 +112,8 @@ function scoreWriteTool(tool: DiscoveredTool, text: string): number {
   if (/send|email|mail/.test(t) && /send|email|mail/.test(blob)) score += 10;
   if (/post|slack|message/.test(t) && /send|message|post/.test(blob)) score += 10;
   if (/create|page|notion/.test(t) && /create|page/.test(blob)) score += 10;
-  if (/airtable|crm|base/.test(t) && /create|base|table/.test(blob)) score += 15;
+  if (/airtable|crm|base|record|row/.test(t) && /create.*record|record.*create|create.*row|row.*create/.test(blob)) score += 35;
+  if (/airtable|crm|base|table/.test(t) && /create.*base|create.*table/.test(blob)) score += 5;
   return score;
 }
 
@@ -340,7 +341,9 @@ export async function buildExecutionPlan(params: {
         toolSlug: tool?.slug,
         args,
         requiresConnection: true,
-        requiresApproval: !explicit,
+        // Every mutation requires an explicit, persisted owner approval.
+        // The executor atomically claims this approved step before calling the provider.
+        requiresApproval: true,
         readOnly: false,
         dependsOn: steps.length ? [steps[steps.length - 1].id] : [],
         status: "pending",
