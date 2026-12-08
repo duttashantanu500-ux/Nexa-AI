@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
       attempts.push(async () =>
         callOpenAICompat({
           baseUrl: "https://api.groq.com/openai/v1",
-          model: "llama-3.1-8b-instant",
+          model: getApiKey("GROQ_MODEL") || "llama-3.3-70b-versatile",
           apiKey: groqKey,
           messages,
           jsonMode: false,
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
       attempts.push(async () =>
         callGemini({
           apiKey: geminiKey,
-          model: "gemini-2.0-flash",
+          model: getApiKey("GEMINI_MODEL") || "gemini-3.8-flash",
           system,
           messages: [...history, { role: "user", content: message }],
         })
@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
       attempts.push(async () =>
         callOpenAICompat({
           baseUrl: "https://api.openai.com/v1",
-          model: "gpt-4o-mini",
+          model: getApiKey("OPENAI_MODEL") || "gpt-4o-mini",
           apiKey: openaiKey,
           messages,
           jsonMode: false,
@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
       attempts.push(async () =>
         callOpenAICompat({
           baseUrl: "https://api.deepseek.com",
-          model: "deepseek-chat",
+          model: getApiKey("DEEPSEEK_MODEL") || "deepseek-chat",
           apiKey: deepseekKey,
           messages,
           jsonMode: false,
@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
       attempts.push(async () =>
         callOpenAICompat({
           baseUrl: "https://openrouter.ai/api/v1",
-          model: "google/gemini-2.5-flash",
+          model: getApiKey("OPENROUTER_MODEL") || "google/gemini-3.8-flash",
           apiKey: openrouterKey,
           messages,
           jsonMode: false,
