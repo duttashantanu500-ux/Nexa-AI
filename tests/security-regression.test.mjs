@@ -435,3 +435,16 @@ test("server mission persistence requires a server credential, not the public an
   assert.match(configured, /SUPABASE_SERVICE_KEY/);
   assert.doesNotMatch(configured, /NEXT_PUBLIC_SUPABASE_ANON_KEY/);
 });
+
+
+test("account confirmation uses shared atomic rate limiting and fails closed", async () => {
+  const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
+  assert.match(route, /consume_auth_rate_limit/);
+  assert.match(route, /p_limit:\s*10/);
+  assert.match(route, /p_window_seconds:\s*900/);
+  assert.match(route, /status:\s*429/);
+  assert.match(route, /Retry-After/);
+  assert.match(route, /if \(rateError \|\| typeof allowed !== "boolean"\)/);
+  assert.match(route, /status:\s*503/);
+  assert.match(route, /createHash\("sha256"\)/);
+});
