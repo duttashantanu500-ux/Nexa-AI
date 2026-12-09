@@ -398,3 +398,16 @@ test("Slack and Notion OAuth state signs and verifies the same full HMAC digest"
   assert.doesNotMatch(verifier, /\.slice\(0, 32\)/);
   assert.match(verifier, /timingSafeEqual\(supplied, calculated\)/);
 });
+
+
+test("scheduled mission execution binds the queued job owner to the mission lookup", async () => {
+  const store = await source("src/lib/serverMissions.ts");
+  const route = await source("src/app/api/cron/schedules/route.ts");
+  const lookup = store.slice(store.indexOf("export async function getMissionRow"), store.indexOf("export async function listDueScheduledMissions"));
+  assert.match(lookup, /getMissionRow\(id: string, userId: string\)/);
+  assert.match(lookup, /\.eq\("id", id\)/);
+  assert.match(lookup, /\.eq\("user_id", userId\)/);
+  assert.match(route, /runMissionJob\(missionId: string, userId: string\)/);
+  assert.match(route, /getMissionRow\(missionId, userId\)/);
+  assert.match(route, /runMissionJob\(job\.mission_id, job\.user_id\)/);
+});
