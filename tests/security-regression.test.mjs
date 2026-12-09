@@ -411,3 +411,14 @@ test("scheduled mission execution binds the queued job owner to the mission look
   assert.match(route, /getMissionRow\(missionId, userId\)/);
   assert.match(route, /runMissionJob\(job\.mission_id, job\.user_id\)/);
 });
+
+
+test("scheduled job completion and failure updates are scoped to the queued owner", async () => {
+  const store = await source("src/lib/serverMissions.ts");
+  const route = await source("src/app/api/cron/schedules/route.ts");
+  assert.match(store, /completeJob\(id: string, userId: string\)/);
+  assert.match(store, /failJob\(id: string, userId: string, err: string/);
+  assert.match(store, /\.eq\("id", id\)[\s\S]*?\.eq\("user_id", userId\)/);
+  assert.match(route, /completeJob\(job\.id, job\.user_id\)/);
+  assert.match(route, /failJob\(job\.id, job\.user_id,/);
+});
