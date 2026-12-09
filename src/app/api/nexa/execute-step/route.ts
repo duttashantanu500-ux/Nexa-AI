@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     const accounts = await listUserAccounts(userId);
     const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
     if (!active.length) {
-      await updateStepResult({ taskId, stepIndex, status: "failed", error: "No connected apps." });
+      await updateStepResult({ taskId, userId: auth.userId, stepIndex, status: "failed", error: "No connected apps." });
       return NextResponse.json(
         { ok: false, error: "No connected apps. Open Connections first." },
         { status: 403 }
@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await updateTaskStatus({ taskId, status: "running" });
+    await updateTaskStatus({ taskId, userId: auth.userId, status: "running" });
 
     const result = await executeComposioTool({
       toolSlug,
@@ -132,6 +132,7 @@ export async function POST(req: NextRequest) {
 
     await updateStepResult({
       taskId,
+      userId: auth.userId,
       stepIndex,
       status: verified.status,
       result: result.data,
