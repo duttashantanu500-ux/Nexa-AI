@@ -186,10 +186,17 @@ export async function PATCH(req: NextRequest) {
       { status: 400 }
     );
   }
-  if (!ALLOWED.has(status)) {
+  // The browser can report that it started work, but it cannot attest
+  // that an employee run completed or failed. Terminal states must be
+  // written by the trusted execution path, not this client-facing endpoint.
+  if (status !== "running") {
     return NextResponse.json(
-      { ok: false, error: "Invalid status." },
-      { status: 400 }
+      {
+        ok: false,
+        code: "SERVER_VERIFIED_STATUS_REQUIRED",
+        error: "Task results are updated after the work run is verified.",
+      },
+      { status: 409 }
     );
   }
 
