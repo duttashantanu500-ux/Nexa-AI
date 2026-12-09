@@ -131,10 +131,19 @@ export async function failJob(id: string, err: string, retry = false) {
     .eq("id", id);
 }
 
-export async function getMissionRow(id: string) {
+export async function getMissionRow(id: string, userId: string) {
   const sb = adminClient();
-  if (!sb) return null;
-  const { data } = await sb.from("missions").select("*").eq("id", id).maybeSingle();
+  if (!sb || !id || !userId) return null;
+  const { data, error } = await sb
+    .from("missions")
+    .select("*")
+    .eq("id", id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) {
+    console.error("[serverMissions] owner-scoped mission lookup failed", error.message);
+    return null;
+  }
   return data;
 }
 
