@@ -360,3 +360,17 @@ test("AI chat model identifiers can be updated without code changes and retired 
   assert.match(route, /getApiKey\("OPENROUTER_MODEL"\) \|\| "google\/gemini-3\.8-flash"/);
   assert.doesNotMatch(route, /llama-3\.1-8b-instant|gemini-2\.0-flash|google\/gemini-2\.5-flash/);
 });
+
+
+test("task and step result mutations are scoped to the authenticated owner", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const executor = await source("src/app/api/nexa/execute-step/route.ts");
+  const taskUpdater = store.slice(store.indexOf("export async function updateTaskStatus"), store.indexOf("export async function updateStepResult"));
+  const stepUpdater = store.slice(store.indexOf("export async function updateStepResult"), store.indexOf("Recover stale running steps"));
+  assert.match(taskUpdater, /userId: string/);
+  assert.match(taskUpdater, /\.eq\("user_id", params\.userId\)/);
+  assert.match(stepUpdater, /userId: string/);
+  assert.match(stepUpdater, /\.eq\("user_id", params\.userId\)/);
+  assert.match(executor, /updateTaskStatus\(\{ taskId, userId: auth\.userId/);
+  assert.match(executor, /updateStepResult\(\{ taskId, userId: auth\.userId/);
+});
