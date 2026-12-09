@@ -107,16 +107,17 @@ export async function claimDueJobs(limit = 5) {
   return claimed;
 }
 
-export async function completeJob(id: string) {
+export async function completeJob(id: string, userId: string) {
   const sb = adminClient();
   if (!sb) return;
   await sb
     .from("job_queue")
     .update({ status: "done", updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", userId);
 }
 
-export async function failJob(id: string, err: string, retry = false) {
+export async function failJob(id: string, userId: string, err: string, retry = false) {
   const sb = adminClient();
   if (!sb) return;
   const runAfter = new Date(Date.now() + 60_000).toISOString();
@@ -128,7 +129,8 @@ export async function failJob(id: string, err: string, retry = false) {
       run_after: retry ? runAfter : undefined,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", userId);
 }
 
 export async function getMissionRow(id: string, userId: string) {
