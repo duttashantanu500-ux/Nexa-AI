@@ -71,12 +71,13 @@ export async function createTaskFromPlan(params: {
 
 export async function updateTaskStatus(params: {
   taskId: string;
+  userId: string;
   status: string;
   resultSummary?: string;
   error?: string;
 }): Promise<void> {
   const sb = adminDb();
-  if (!sb || !params.taskId) return;
+  if (!sb || !params.taskId || !params.userId) return;
   try {
     const patch: Record<string, unknown> = {
       status: params.status,
@@ -92,7 +93,7 @@ export async function updateTaskStatus(params: {
     ) {
       patch.finished_at = new Date().toISOString();
     }
-    await sb.from("nexa_tasks").update(patch).eq("id", params.taskId);
+    await sb.from("nexa_tasks").update(patch).eq("id", params.taskId).eq("user_id", params.userId);
   } catch {
     /* */
   }
@@ -100,6 +101,7 @@ export async function updateTaskStatus(params: {
 
 export async function updateStepResult(params: {
   taskId: string;
+  userId: string;
   stepIndex: number;
   status: string;
   result?: unknown;
@@ -108,7 +110,7 @@ export async function updateStepResult(params: {
   verified?: boolean;
 }): Promise<void> {
   const sb = adminDb();
-  if (!sb || !params.taskId) return;
+  if (!sb || !params.taskId || !params.userId) return;
   try {
     const patch: Record<string, unknown> = {
       status: params.status,
@@ -131,7 +133,8 @@ export async function updateStepResult(params: {
       .from("nexa_task_steps")
       .update(patch)
       .eq("task_id", params.taskId)
-      .eq("step_index", params.stepIndex);
+      .eq("step_index", params.stepIndex)
+      .eq("user_id", params.userId);
   } catch {
     /* */
   }
