@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
       ? active.find((a) => a.toolkit === toolkit || a.toolkit.includes(toolkit) || toolkit.includes(a.toolkit))
       : active[0];
     if (!match) {
-      await updateStepResult({ taskId, stepIndex, status: "failed", error: "App not connected." });
+      await updateStepResult({ taskId, userId: auth.userId, stepIndex, status: "failed", error: "App not connected." });
       return NextResponse.json({ ok: false, error: `${toolkit || "App"} isn’t connected.` }, { status: 403 });
     }
 
