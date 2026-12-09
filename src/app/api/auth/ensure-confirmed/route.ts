@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { createHash } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,6 +49,34 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Enforce a shared, atomic per-IP + per-account limit before password checks.
+  // Fail closed if the database limiter is unavailable.
+  const forwardedFor = req.headers.get("x-forwarded-for") || "";
+  const clientIp = forwardedFor.split(",")[0]?.trim() || "unknown";
+  const rateKey = createHash("sha256")
+    .update(`${clientIp.toLowerCase()}:${email}`)
+    .digest("hex");
+  const admin = createClient(url, service, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: allowed, error: rateError } = await admin.rpc(
+    "consume_auth_rate_limit",
+    { p_key_hash: rateKey, p_limit: 10, p_window_seconds: 900 }
+  );
+  if (rateError || typeof allowed !== "boolean") {
+    console.error("[ensure-confirmed] rate limiter unavailable", rateError?.message || "");
+    return NextResponse.json(
+      { ok: false, error: "Account service is temporarily unavailable. Please try again later." },
+      { status: 503 }
+    );
+  }
+  if (!allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many attempts. Please wait 15 minutes and try again." },
+      { status: 429, headers: { "Retry-After": "900" } }
+    );
+  }
+
   // Verify the password is correct first (anon client).
   const anonClient = createClient(url, anon, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -75,10 +104,6 @@ export async function POST(req: NextRequest) {
   }
 
   // Password is valid; only email confirmation is blocking.
-  const admin = createClient(url, service, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
   // Find user by email (paginate a few pages if needed)
   let userId: string | null = null;
   for (let page = 1; page <= 5 && !userId; page++) {
