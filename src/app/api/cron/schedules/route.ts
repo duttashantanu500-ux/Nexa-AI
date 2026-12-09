@@ -14,8 +14,8 @@ import {
 
 export const maxDuration = 60;
 
-async function runMissionJob(missionId: string) {
-  const row = await getMissionRow(missionId);
+async function runMissionJob(missionId: string, userId: string) {
+  const row = await getMissionRow(missionId, userId);
   if (!row) return { ok: false, error: "mission_not_found" };
 
   const plan =
@@ -141,7 +141,7 @@ export async function GET(req: NextRequest) {
   const jobs = await claimDueJobs(3);
   for (const job of jobs) {
     try {
-      const result = await runMissionJob(job.mission_id);
+      const result = await runMissionJob(job.mission_id, job.user_id);
       if (result.ok) {
         await completeJob(job.id);
       } else {
