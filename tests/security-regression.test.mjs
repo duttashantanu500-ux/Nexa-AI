@@ -448,3 +448,12 @@ test("account confirmation uses shared atomic rate limiting and fails closed", a
   assert.match(route, /status:\s*503/);
   assert.match(route, /createHash\("sha256"\)/);
 });
+
+
+test("privileged employee-chat and billing helpers never fall back to the public anon key", async () => {
+  for (const path of ["src/lib/employeeChatServer.ts", "src/lib/billing.ts"]) {
+    const text = await source(path);
+    assert.match(text, /SUPABASE_SERVICE_ROLE_KEY/);
+    assert.doesNotMatch(text, /SUPABASE_SERVICE_ROLE_KEY\s*\|\|\s*process\.env\.NEXT_PUBLIC_SUPABASE_ANON_KEY/);
+  }
+});
