@@ -374,3 +374,14 @@ test("task and step result mutations are scoped to the authenticated owner", asy
   assert.match(executor, /updateTaskStatus\(\{ taskId, userId: auth\.userId/);
   assert.match(executor, /updateStepResult\(\{ taskId, userId: auth\.userId/);
 });
+
+
+test("Buffer OAuth state uses a strong HMAC key and constant-time verification", async () => {
+  const auth = await source("src/lib/connectors/bufferAuth.ts");
+  assert.match(auth, /createHmac\("sha256", secret\)/);
+  assert.match(auth, /timingSafeEqual\(supplied, calculated\)/);
+  assert.match(auth, /CONNECTOR_TOKEN_SECRET\?\.trim\(\)/);
+  assert.match(auth, /secret\.length < 32/);
+  assert.doesNotMatch(auth, /nexa-dev-only-change-me|BUFFER_CLIENT_ID \|\|/);
+  assert.match(auth, /age < 0 \|\| age > 15 \* 60 \* 1000/);
+});
