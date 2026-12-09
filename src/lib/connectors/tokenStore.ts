@@ -391,8 +391,7 @@ export function verifyOAuthState(state: string | null): string | null {
   const secret = stateSigningSecret();
   const expected = createHmac("sha256", secret)
     .update(payload)
-    .digest("base64url")
-    .slice(0, 32);
+    .digest("base64url");
   const supplied = Buffer.from(sig);
   const calculated = Buffer.from(expected);
   if (supplied.length !== calculated.length || !timingSafeEqual(supplied, calculated)) return null;
