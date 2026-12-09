@@ -422,3 +422,16 @@ test("scheduled job completion and failure updates are scoped to the queued owne
   assert.match(route, /completeJob\(job\.id, job\.user_id\)/);
   assert.match(route, /failJob\(job\.id, job\.user_id,/);
 });
+
+
+test("server mission persistence requires a server credential, not the public anon key", async () => {
+  const store = await source("src/lib/serverMissions.ts");
+  const adminClient = store.slice(store.indexOf("function adminClient"), store.indexOf("export function hasServerMissions"));
+  const configured = store.slice(store.indexOf("export function hasServerMissions"), store.indexOf("export async function upsertServerMission"));
+  assert.match(adminClient, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(adminClient, /SUPABASE_SERVICE_KEY/);
+  assert.doesNotMatch(adminClient, /NEXT_PUBLIC_SUPABASE_ANON_KEY/);
+  assert.match(configured, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(configured, /SUPABASE_SERVICE_KEY/);
+  assert.doesNotMatch(configured, /NEXT_PUBLIC_SUPABASE_ANON_KEY/);
+});
