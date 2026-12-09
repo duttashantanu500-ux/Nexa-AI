@@ -457,3 +457,12 @@ test("privileged employee-chat and billing helpers never fall back to the public
     assert.doesNotMatch(text, /SUPABASE_SERVICE_ROLE_KEY\s*\|\|\s*process\.env\.NEXT_PUBLIC_SUPABASE_ANON_KEY/);
   }
 });
+
+
+test("team task API does not accept client-forged terminal statuses", async () => {
+  const route = await source("src/app/api/nexa/teams/tasks/route.ts");
+  assert.match(route, /status !== "running"/);
+  assert.match(route, /SERVER_VERIFIED_STATUS_REQUIRED/);
+  assert.match(route, /status:\s*409/);
+  assert.match(route, /\.eq\("user_id", userId\)/);
+});
