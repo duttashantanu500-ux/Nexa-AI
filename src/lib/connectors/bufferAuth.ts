@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import {
   getConnection,
   saveConnection,
@@ -20,12 +20,11 @@ export function generatePkcePair(): { verifier: string; challenge: string } {
 }
 
 function stateSigningSecret(): string {
-  return (
-    process.env.CONNECTOR_TOKEN_SECRET ||
-    process.env.BUFFER_CLIENT_SECRET ||
-    process.env.BUFFER_CLIENT_ID ||
-    "nexa-dev-only-change-me"
-  );
+  const secret = process.env.CONNECTOR_TOKEN_SECRET?.trim();
+  if (!secret || secret.length < 32) {
+    throw new Error("CONNECTOR_TOKEN_SECRET must be configured with at least 32 characters.");
+  }
+  return secret;
 }
 
 /** State embeds userId + PKCE verifier (signed). */
@@ -35,10 +34,9 @@ export function signBufferOAuthState(userId: string, codeVerifier: string): stri
   const ver = Buffer.from(codeVerifier, "utf8").toString("base64url");
   const payload = `${uid}.${ts}.${ver}`;
   const secret = stateSigningSecret();
-  const sig = createHash("sha256")
-    .update(payload + createHash("sha256").update(secret).digest("hex"))
-    .digest("base64url")
-    .slice(0, 16);
+  const sig = createHmac("sha256", secret)
+    .update(payload)
+    .digest("base64url");
   return `${payload}.${sig}`;
 }
 
@@ -51,13 +49,14 @@ export function verifyBufferOAuthState(
   const [uidB64, ts, verB64, sig] = parts;
   const payload = `${uidB64}.${ts}.${verB64}`;
   const secret = stateSigningSecret();
-  const expected = createHash("sha256")
-    .update(payload + createHash("sha256").update(secret).digest("hex"))
-    .digest("base64url")
-    .slice(0, 16);
-  if (sig !== expected) return null;
+  const expected = createHmac("sha256", secret)
+    .update(payload)
+    .digest("base64url");
+  const supplied = Buffer.from(sig);
+  const calculated = Buffer.from(expected);
+  if (supplied.length !== calculated.length || !timingSafeEqual(supplied, calculated)) return null;
   const age = Date.now() - parseInt(ts, 36);
-  if (Number.isNaN(age) || age > 15 * 60 * 1000) return null;
+  if (Number.isNaN(age) || age < 0 || age > 15 * 60 * 1000) return null;
   try {
     return {
       userId: Buffer.from(uidB64, "base64url").toString("utf8"),
