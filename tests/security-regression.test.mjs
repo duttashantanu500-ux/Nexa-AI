@@ -385,3 +385,16 @@ test("Buffer OAuth state uses a strong HMAC key and constant-time verification",
   assert.doesNotMatch(auth, /nexa-dev-only-change-me|BUFFER_CLIENT_ID \|\|/);
   assert.match(auth, /age < 0 \|\| age > 15 \* 60 \* 1000/);
 });
+
+
+test("Slack and Notion OAuth state signs and verifies the same full HMAC digest", async () => {
+  const store = await source("src/lib/connectors/tokenStore.ts");
+  const signer = store.slice(store.indexOf("export function signOAuthState"), store.indexOf("/** Verify signed OAuth state"));
+  const verifier = store.slice(store.indexOf("export function verifyOAuthState"));
+  assert.match(signer, /createHmac\("sha256", secret\)/);
+  assert.match(signer, /\.digest\("base64url"\)/);
+  assert.match(verifier, /createHmac\("sha256", secret\)/);
+  assert.match(verifier, /\.digest\("base64url"\);/);
+  assert.doesNotMatch(verifier, /\.slice\(0, 32\)/);
+  assert.match(verifier, /timingSafeEqual\(supplied, calculated\)/);
+});
