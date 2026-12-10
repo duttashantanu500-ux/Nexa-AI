@@ -63,7 +63,9 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
-    const body = await req.json().catch(() => ({}));
+    if (Number(req.headers.get("content-length") || 0) > 128 * 1024) return NextResponse.json({ ok: false, message: "Request is too large." }, { status: 413 });
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, message: "Invalid request." }, { status: 400 });
     const userId = auth.userId;
     const mode = body.mode === "edit" ? "edit" : "create";
     const existingAgent =
@@ -71,6 +73,9 @@ export async function POST(req: NextRequest) {
         ? body.existingAgent
         : undefined;
     const messages = Array.isArray(body.messages) ? body.messages : [];
+    if (messages.length > 30) return NextResponse.json({ ok: false, message: "Conversation is too large." }, { status: 413 });
+    if (messages.some((m: any) => !m || typeof m.content !== "string" || m.content.length > 6000)) return NextResponse.json({ ok: false, message: "A message is too long." }, { status: 413 });
+    if (existingAgent && JSON.stringify(existingAgent).length > 20000) return NextResponse.json({ ok: false, message: "Employee details are too large." }, { status: 413 });
     const cleaned = messages
       .filter(
         (m: { role?: string; content?: string }) =>
