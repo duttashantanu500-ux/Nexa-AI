@@ -480,3 +480,13 @@ test("team plans are linked only to the authenticated owner's matching employee 
   assert.match(route, /listUserAccounts\(userId\)/);
   assert.doesNotMatch(route, /body\.connectedSlugs/);
 });
+
+test("team task browser updates cannot forge summaries or terminal results", async () => {
+  const route = await source("src/app/api/nexa/teams/tasks/route.ts");
+  const patch = route.slice(route.indexOf("export async function PATCH"));
+  assert.match(patch, /status !== "running"/);
+  assert.match(patch, /SERVER_VERIFIED_STATUS_REQUIRED/);
+  assert.doesNotMatch(patch, /body\.resultSummary/);
+  assert.doesNotMatch(patch, /patch\.result_summary/);
+  assert.match(patch, /\.eq\("user_id", userId\)/);
+});
