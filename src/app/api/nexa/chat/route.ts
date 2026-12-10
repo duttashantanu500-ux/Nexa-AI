@@ -24,8 +24,10 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
-    const body = await req.json().catch(() => ({}));
-    const message = String(body.message || "").trim();
+    if (Number(req.headers.get("content-length") || 0) > 64 * 1024) return NextResponse.json({ ok: false, error: "Message is too large." }, { status: 413 });
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    const message = typeof body.message === "string" ? body.message.trim() : "";
     if (!message) {
       return NextResponse.json(
         { ok: false, error: "Empty message" },
@@ -33,8 +35,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (message.length > 4000) return NextResponse.json({ ok: false, error: "Message is too long." }, { status: 413 });
+    if ((body.history != null && (!Array.isArray(body.history) || body.history.length > 20)) ||
+      (body.agentNames != null && (!Array.isArray(body.agentNames) || body.agentNames.length > 30)) ||
+      (body.connectedLabels != null && (!Array.isArray(body.connectedLabels) || body.connectedLabels.length > 30))) {
+      return NextResponse.json({ ok: false, error: "Conversation context is too large." }, { status: 400 });
+    }
     const system = buildNexaSystemPrompt({
-      userName: body.userName ? String(body.userName) : undefined,
+      userName: typeof body.userName === "string" ? body.userName.slice(0, 120) : undefined,
       agentNames: Array.isArray(body.agentNames) ? body.agentNames.map(String) : [],
       connectedLabels: Array.isArray(body.connectedLabels)
         ? body.connectedLabels.map(String)
