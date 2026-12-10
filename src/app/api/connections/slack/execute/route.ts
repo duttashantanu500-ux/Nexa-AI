@@ -9,7 +9,9 @@ export async function POST(req: NextRequest) {
     const auth = await requireAuthUser(req);
     if ("error" in auth) return auth.error;
 
-    const body = await req.json().catch(() => ({}));
+    if (Number(req.headers.get("content-length") || 0) > 64 * 1024) return NextResponse.json({ ok: false, message: "Request is too large." }, { status: 413 });
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, message: "Invalid request." }, { status: 400 });
     const actionId = String((body as { actionId?: string }).actionId || "").trim();
     if (requiresApprovedTaskExecution(actionId)) {
       return NextResponse.json(
