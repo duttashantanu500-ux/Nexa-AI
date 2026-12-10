@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
       (researchQuery != null && (typeof researchQuery !== "string" || researchQuery.length > 500)) ||
       (plan != null && (!Array.isArray(plan) || plan.length > 30 ||
         plan.some((step) => typeof step !== "string" && (!step || typeof step !== "object" || JSON.stringify(step).length > 2000)))) ||
-      (scheduleCadence != null && !["hourly", "daily", "weekly", "monthly"].includes(scheduleCadence)) ||
+      (scheduleCadence != null && !["once", "daily", "weekly", "monthly"].includes(scheduleCadence)) ||
       typeof runNow !== "boolean") {
       return NextResponse.json({ error: "Missing or invalid fields" }, { status: 400 });
     }
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
       user_id: auth.userId,
       title: title || goal.slice(0, 48),
       goal,
-      status: runNow ? "ready" : "ready",
+      status: "ready",
       progress: 0,
       plan: plan || [],
       activity: [
