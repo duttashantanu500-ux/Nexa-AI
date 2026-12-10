@@ -554,3 +554,13 @@ test("disabled custom tools are not advertised as an available connection", asyn
   const route = await source("src/app/api/connections/status/route.ts");
   assert.match(route, /mcp:\s*one\("Custom tools",\s*"mcp",\s*false\)/);
 });
+
+
+test("app resolution ignores browser-supplied connected app claims", async () => {
+  const route = await source("src/app/api/nexa/resolve-app/route.ts");
+  assert.match(route, /Never trust browser-supplied connectedSlugs/);
+  assert.match(route, /let connectedSlugs: string\[\] = \[\]/);
+  assert.match(route, /listUserAccounts\(userId\)/);
+  assert.match(route, /Could not verify your connected apps/);
+  assert.doesNotMatch(route, /body\.connectedSlugs/);
+});
