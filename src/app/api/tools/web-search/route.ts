@@ -7,8 +7,10 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
+    if (Number(req.headers.get("content-length") || 0) > 8 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
     const body = await req.json();
-    const query = String(body.query || "").trim().slice(0, 500);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    const query = typeof body.query === "string" ? body.query.trim().slice(0, 500) : "";
     const requestedResults = Number(body.maxResults);
     const maxResults = Number.isFinite(requestedResults)
       ? Math.max(1, Math.min(Math.floor(requestedResults), 20))
