@@ -35,8 +35,12 @@ export async function GET(req: NextRequest) {
           { status: 403 }
         );
       }
-    } catch {
-      // Plan gate must not block OAuth when billing is briefly unavailable
+    } catch (gateErr) {
+      console.error("[oauth/buffer/start] plan gate unavailable", gateErr);
+      return NextResponse.json(
+        { error: "Connections are temporarily unavailable. Please try again shortly." },
+        { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
     }
 
     const clientId = (process.env.BUFFER_CLIENT_ID || "").trim();
