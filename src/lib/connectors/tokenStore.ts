@@ -138,6 +138,12 @@ function classifyStorageError(message: string, code?: string): StorageHealth {
 export async function checkStorageHealth(): Promise<StorageHealth> {
   const admin = supabaseAdmin();
   if (!admin) {
+    // In-memory token storage is suitable only for local development.
+    // A production deployment without its service-role-backed store must
+    // never report connections as ready: memory does not survive instances.
+    if (process.env.NODE_ENV === "production") {
+      return { ok: false, reason: "no_supabase", detail: "Secure persistent token storage is not configured." };
+    }
     return { ok: true, mode: "memory" };
   }
   try {
