@@ -747,3 +747,10 @@ test("web search and support endpoints reject oversized or malformed payloads", 
   assert.match(support, /typeof body\.subject === "string"/);
   assert.match(support, /auth\.userId/);
 });
+
+test("production layout does not depend on a remote Google font for rounded labels", async () => {
+  const layout = await source("src/app/layout.tsx");
+  const css = await source("src/app/globals.css");
+  assert.doesNotMatch(layout, /Fredoka/);
+  assert.match(css, /--font-lego:\s*"Trebuchet MS"/);
+});
