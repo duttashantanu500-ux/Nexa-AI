@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps } from "@/lib/nexa/taskStore";
+import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -140,6 +140,7 @@ export async function POST(req: NextRequest) {
       error: verified.status === "failed" ? verified.summary : undefined,
       verified: verified.verified,
     });
+    await syncLinkedTeamTask({ taskId, userId: auth.userId });
 
     if (!result.ok || verified.status === "failed") {
       let error = verified.summary;
