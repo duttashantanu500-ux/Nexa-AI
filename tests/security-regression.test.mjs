@@ -548,3 +548,9 @@ test("support requests require a verified session and cannot spoof account ident
   assert.match(route, /const userId = auth\.userId/);
   assert.doesNotMatch(route, /String\(body\.userEmail|String\(body\.userId/);
 });
+
+
+test("disabled custom tools are not advertised as an available connection", async () => {
+  const route = await source("src/app/api/connections/status/route.ts");
+  assert.match(route, /mcp:\s*one\("Custom tools",\s*"mcp",\s*false\)/);
+});
