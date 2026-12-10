@@ -720,3 +720,30 @@ test("provider execution endpoints bound request size and retain approval enforc
     assert.match(route, /requireAuthUser/);
   }
 });
+
+test("team creation validates bounded team metadata and owner-owned employee memberships", async () => {
+  const route = await source("src/app/api/nexa/teams/route.ts");
+  assert.match(route, /64 \* 1024/);
+  assert.match(route, /members\.length > 20/);
+  assert.match(route, /name\.length > 120/);
+  assert.match(route, /\.eq\("owner_user_id", userId\)/);
+  assert.match(route, /\.eq\("user_id", userId\)/);
+});
+
+test("team task assignment validates bounded input and owner membership", async () => {
+  const route = await source("src/app/api/nexa/teams/tasks/route.ts");
+  assert.match(route, /16 \* 1024/);
+  assert.match(route, /title\.length > 200/);
+  assert.match(route, /\.eq\("user_id", userId\)/);
+  assert.match(route, /\.eq\("employee_id", employeeId\)/);
+});
+
+test("web search and support endpoints reject oversized or malformed payloads", async () => {
+  const search = await source("src/app/api/tools/web-search/route.ts");
+  const support = await source("src/app/api/support/route.ts");
+  assert.match(search, /8 \* 1024/);
+  assert.match(search, /typeof body\.query === "string"/);
+  assert.match(support, /16 \* 1024/);
+  assert.match(support, /typeof body\.subject === "string"/);
+  assert.match(support, /auth\.userId/);
+});
