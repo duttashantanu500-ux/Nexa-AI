@@ -66,10 +66,13 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
-    const body = await req.json().catch(() => ({}));
+    if (Number(req.headers.get("content-length") || 0) > 16 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
     const userId = composioUserId(auth.userId);
-    const toolkit = String(body.toolkit || "").toLowerCase().trim();
-    const message = String(body.message || body.text || "list").trim();
+    const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim().slice(0, 80) : "";
+    const message = (typeof body.message === "string" ? body.message : typeof body.text === "string" ? body.text : "list").trim();
+    if (message.length > 500) return NextResponse.json({ ok: false, error: "Search request is too long." }, { status: 413 });
 
     if (!userId) {
       return NextResponse.json(
