@@ -16,7 +16,9 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const userId = auth.userId;
-    const by = typeof body.by === "number" ? body.by : 2;
+    const by = typeof body.by === "number" && Number.isFinite(body.by)
+      ? Math.max(1, Math.min(Math.floor(body.by), 2))
+      : 2;
     if (!userId) {
       return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
     }
