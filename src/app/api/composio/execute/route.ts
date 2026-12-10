@@ -72,13 +72,16 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    if (Number(req.headers.get("content-length") || 0) > 64 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
     const userId = composioUserId(auth.userId);
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
     const args =
-      body.arguments && typeof body.arguments === "object"
+      body.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments)
         ? body.arguments
         : {};
+    if (JSON.stringify(args).length > 48 * 1024) return NextResponse.json({ ok: false, error: "Action details are too large." }, { status: 413 });
     let connectedAccountId = body.connectedAccountId
       ? String(body.connectedAccountId)
       : undefined;
