@@ -628,3 +628,14 @@ test("employee chat API bounds persisted message batches and request size", asyn
   assert.match(route, /m\.content\.length > 8000/);
   assert.match(route, /m\.thinking\.length > 20/);
 });
+
+test("mission queue validates workload and allocates mission IDs server-side", async () => {
+  const route = await source("src/app/api/missions/queue/route.ts");
+  assert.match(route, /randomUUID/);
+  assert.match(route, /const id = randomUUID\(\)/);
+  assert.doesNotMatch(route, /\bid,\s*title,/);
+  assert.match(route, /goal\.length > 2000/);
+  assert.match(route, /declaredLength > 64 \* 1024/);
+  assert.match(route, /plan\.length > 30/);
+  assert.match(route, /queued: runNow,[\s\S]*?id,/);
+});
