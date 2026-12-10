@@ -239,7 +239,7 @@ export default function AgentDetailPage() {
             );
             if (!approvedByOwner) {
               waiting++;
-              continue;
+              break;
             }
             const approvalRes = await fetch("/api/nexa/approve-step", {
               method: "POST",
@@ -250,7 +250,7 @@ export default function AgentDetailPage() {
             if (!approvalRes.ok || !approval.ok) {
               failed++;
               setError(approval.error || "Approval could not be recorded.");
-              continue;
+              break;
             }
           }
 
@@ -266,6 +266,7 @@ export default function AgentDetailPage() {
           if (!execRes.ok || !execution.ok || execution.status === "failed") {
             failed++;
             setError(execution.error || "A connected-app action could not be completed.");
+            break;
           } else {
             completed++;
           }
@@ -441,7 +442,7 @@ export default function AgentDetailPage() {
 
     setRunning(false);
     refresh();
-  }, [agent, running, refresh, teamTaskId]);
+  }, [agent, running, refresh, teamTaskId, teamTaskTitle, id]);
 
   const saveNotionParent = () => {
     const v = notionParentInput.trim();
