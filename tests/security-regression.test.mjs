@@ -689,3 +689,34 @@ test("mission and queue tables have a reproducible owner-scoped schema migration
   assert.match(migration, /job_queue_user_id_idx/);
   assert.match(migration, /using \(\(select auth\.uid\(\)\) = user_id\)/);
 });
+
+test("account confirmation endpoint validates bounded email and password payloads before password checks", async () => {
+  const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
+  assert.match(route, /8 \* 1024/);
+  assert.match(route, /email\.length > 254/);
+  assert.match(route, /password\.length > 1024/);
+  assert.match(route, /consume_auth_rate_limit/);
+});
+
+test("mission planning and execution validate request shape and size before AI research", async () => {
+  for (const path of ["src/app/api/missions/execute/route.ts", "src/app/api/missions/plan/route.ts"]) {
+    const route = await source(path);
+    assert.match(route, /16 \* 1024/);
+    assert.match(route, /Array\.isArray\(body\)/);
+    assert.match(route, /goal\.length > 2000/);
+  }
+});
+
+test("provider execution endpoints bound request size and retain approval enforcement", async () => {
+  for (const path of [
+    "src/app/api/connections/notion/execute/route.ts",
+    "src/app/api/connections/slack/execute/route.ts",
+    "src/app/api/connections/buffer/execute/route.ts",
+    "src/app/api/connections/ideogram/execute/route.ts",
+  ]) {
+    const route = await source(path);
+    assert.match(route, /64 \* 1024/);
+    assert.match(route, /requiresApprovedTaskExecution/);
+    assert.match(route, /requireAuthUser/);
+  }
+});
