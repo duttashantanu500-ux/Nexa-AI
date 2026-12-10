@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { requireAuthUser } from "@/lib/apiAuth";
 import {
   enqueueJob,
@@ -22,9 +23,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (declaredLength > 64 * 1024) {
+      return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    }
     const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    }
     const {
-      id,
       title,
       goal,
       plan,
@@ -33,10 +40,19 @@ export async function POST(req: NextRequest) {
       runNow = true,
     } = body;
 
-    if (!id || !goal) {
-      return NextResponse.json({ error: "Missing fields" }, { status: 400 });
+    if (typeof goal !== "string" || !goal.trim() || goal.length > 2000 ||
+      (title != null && (typeof title !== "string" || title.length > 120)) ||
+      (researchQuery != null && (typeof researchQuery !== "string" || researchQuery.length > 500)) ||
+      (plan != null && (!Array.isArray(plan) || plan.length > 30 ||
+        plan.some((step) => typeof step !== "string" && (!step || typeof step !== "object" || JSON.stringify(step).length > 2000)))) ||
+      (scheduleCadence != null && !["hourly", "daily", "weekly", "monthly"].includes(scheduleCadence)) ||
+      typeof runNow !== "boolean") {
+      return NextResponse.json({ error: "Missing or invalid fields" }, { status: 400 });
     }
 
+    // Always allocate mission IDs on the server. A client must not be able to
+    // collide with and overwrite another owner's mission primary key.
+    const id = randomUUID();
     const cadence = (scheduleCadence || null) as ScheduleCadence | null;
     const next_run_at = cadence ? computeNextRun(cadence) : null;
 
@@ -80,6 +96,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
+      id,
       queued: runNow,
       next_run_at,
       message: runNow
