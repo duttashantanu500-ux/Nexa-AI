@@ -36,13 +36,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const body = await req.json().catch(() => ({}));
-  const email = String(body.email || "")
-    .trim()
-    .toLowerCase();
-  const password = String(body.password || "");
+  if (Number(req.headers.get("content-length") || 0) > 8 * 1024) return NextResponse.json({ ok: false, error: "Invalid sign-in request." }, { status: 413 });
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid sign-in request." }, { status: 400 });
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : "";
 
-  if (!email || !password) {
+  if (!email || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !password || password.length > 1024) {
     return NextResponse.json(
       { ok: false, error: "Email and password required." },
       { status: 400 }
