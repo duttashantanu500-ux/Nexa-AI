@@ -8,7 +8,9 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
+    if (Number(req.headers.get("content-length") || 0) > 16 * 1024) return NextResponse.json({ error: "Request is too large." }, { status: 413 });
     const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     const goal = String(body.goal || "").trim();
     if (!goal) {
       return NextResponse.json({ error: "Goal required" }, { status: 400 });
