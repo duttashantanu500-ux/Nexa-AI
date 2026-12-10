@@ -10,9 +10,11 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
 
-  const body = await req.json().catch(() => ({}));
-  const taskId = String(body.taskId || "").trim();
-  const toolSlug = String(body.toolSlug || "").trim();
+  if (Number(req.headers.get("content-length") || 0) > 8 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid approval request." }, { status: 400 });
+  const taskId = typeof body.taskId === "string" ? body.taskId.trim().slice(0, 128) : "";
+  const toolSlug = typeof body.toolSlug === "string" ? body.toolSlug.trim().slice(0, 160) : "";
   const stepIndex = Number(body.stepIndex);
 
   if (!taskId || !toolSlug || !Number.isInteger(stepIndex) || stepIndex < 0) {
