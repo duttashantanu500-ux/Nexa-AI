@@ -523,3 +523,19 @@ test("interrupted team execution updates its linked assignment for owner review"
   assert.match(recovery, /manual verification required/i);
   assert.match(recovery, /syncLinkedTeamTask\(\{ taskId: String\(step\.task_id\), userId: params\.userId \}\)/);
 });
+
+
+test("team employee execution stops after a declined, unrecorded, or failed prerequisite step", async () => {
+  const page = await source("src/app/agents/[id]/page.tsx");
+  const teamBranch = page.slice(page.indexOf("if (teamTaskId)"), page.indexOf("const bill = await fetchBillingStatus"));
+  assert.match(teamBranch, /if \(!approvedByOwner\)[\s\S]*?waiting\+\+;[\s\S]*?break;/);
+  assert.match(teamBranch, /if \(!approvalRes\.ok \|\| !approval\.ok\)[\s\S]*?failed\+\+;[\s\S]*?break;/);
+  assert.match(teamBranch, /if \(!execRes\.ok \|\| !execution\.ok \|\| execution\.status === "failed"\)[\s\S]*?failed\+\+;[\s\S]*?break;/);
+});
+
+test("team task status becomes partial when completed or failed steps leave later steps pending", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const sync = store.slice(store.indexOf("export async function syncLinkedTeamTask"), store.indexOf("Recover stale running steps"));
+  assert.match(sync, /states\.includes\("pending"\) && states\.some\(\(value\) =>[\s\S]*?\["completed", "partial", "failed", "cancelled", "skipped"\]/);
+  assert.match(sync, /\? "partial"/);
+});
