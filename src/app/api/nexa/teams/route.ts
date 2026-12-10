@@ -74,12 +74,14 @@ export async function POST(req: NextRequest) {
   }
   const userId = auth.userId;
 
-  const body = await req.json().catch(() => ({}));
-  const name = String(body.name || "").trim();
-  const objective = String(body.objective || "").trim();
+  if (Number(req.headers.get("content-length") || 0) > 64 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const objective = typeof body.objective === "string" ? body.objective.trim() : "";
   const members = Array.isArray(body.members) ? body.members : [];
 
-  if (!name) {
+  if (!name || name.length > 120 || objective.length > 2000 || members.length > 20 || members.some((m: any) => !m || typeof m !== "object" || String(m.employeeId || m.employee_id || "").length > 128 || String(m.roleLabel || m.role_label || "").length > 120 || String(m.responsibilities || "").length > 1000)) {
     return NextResponse.json(
       { ok: false, error: "Team name required." },
       { status: 400 }
