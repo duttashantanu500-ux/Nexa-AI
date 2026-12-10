@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { buildExecutionPlan, formatPlanForChat } from "@/lib/nexa/executionPlan";
 import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
-import { createTaskFromPlan } from "@/lib/nexa/taskStore";
+import { createTaskFromPlan, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
 import { adminDb } from "@/lib/billing";
 import { requireAuthUser } from "@/lib/apiAuth";
 
@@ -60,6 +60,7 @@ export async function POST(req: NextRequest) {
           .eq("assigned_employee_id", employeeId).is("task_id", null)
           .select("id").maybeSingle();
         if (linkError || !linked) return NextResponse.json({ ok: false, error: "The team task could not be linked safely. Refresh it before trying again." }, { status: 409 });
+        await syncLinkedTeamTask({ taskId, userId: auth.userId });
       }
     }
     return NextResponse.json({ ok: true, plan, taskId, message: formatPlanForChat(plan) });
