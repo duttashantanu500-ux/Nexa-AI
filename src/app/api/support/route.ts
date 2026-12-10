@@ -1,17 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuthUser } from "@/lib/apiAuth";
 
 const SUPPORT_TO = "nexa.com.intelligence@gmail.com";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAuthUser(req);
+  if ("error" in auth) return auth.error;
   try {
     const body = await req.json().catch(() => ({}));
     const subject = String(body.subject || "").trim();
     const description = String(body.description || "").trim();
-    const userEmail = String(body.userEmail || "").trim();
-    const userName = String(body.userName || "").trim();
-    const userId = String(body.userId || "").trim();
+    // Identity is derived from the verified session, never from browser-supplied fields.
+    const userEmail = String(auth.user.email || "").trim();
+    const userName = String(auth.user.user_metadata?.name || "").trim().slice(0, 120);
+    const userId = auth.userId;
 
     if (!subject || subject.length < 3) {
       return NextResponse.json(
