@@ -11,7 +11,13 @@ export async function POST(req: NextRequest) {
     if (!goal) {
       return NextResponse.json({ error: "Goal required" }, { status: 400 });
     }
-    const plan = buildPlan(goal, body.businessContext || null);
+    if (goal.length > 2000) {
+      return NextResponse.json({ error: "Please shorten the mission goal." }, { status: 413 });
+    }
+    const businessContext = typeof body.businessContext === "string"
+      ? body.businessContext.slice(0, 2000)
+      : null;
+    const plan = buildPlan(goal, businessContext);
     return NextResponse.json({ plan });
   } catch (err: any) {
     return NextResponse.json(
