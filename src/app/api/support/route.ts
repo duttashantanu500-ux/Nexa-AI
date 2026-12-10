@@ -9,9 +9,11 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
-    const body = await req.json().catch(() => ({}));
-    const subject = String(body.subject || "").trim();
-    const description = String(body.description || "").trim();
+    if (Number(req.headers.get("content-length") || 0) > 16 * 1024) return NextResponse.json({ ok: false, message: "Request is too large." }, { status: 413 });
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, message: "Invalid request." }, { status: 400 });
+    const subject = typeof body.subject === "string" ? body.subject.trim() : "";
+    const description = typeof body.description === "string" ? body.description.trim() : "";
     // Identity is derived from the verified session, never from browser-supplied fields.
     const userEmail = String(auth.user.email || "").trim();
     const userName = String(auth.user.user_metadata?.name || "").trim().slice(0, 120);
