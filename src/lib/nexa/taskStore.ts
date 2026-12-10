@@ -159,6 +159,9 @@ export async function syncLinkedTeamTask(params: { taskId: string; userId: strin
     );
     const status = states.includes("running") ? "running"
       : states.includes("waiting_approval") || states.includes("approved") ? "waiting_approval"
+      : states.includes("pending") && states.some((value) =>
+        ["completed", "partial", "failed", "cancelled", "skipped"].includes(value)
+      ) ? "partial"
       : states.includes("pending") ? "pending"
       : allTerminal && steps.every((step) => step.status === "completed" && step.verified === true) ? "completed"
       : states.some((value) => value === "completed" || value === "partial") ? "partial"
