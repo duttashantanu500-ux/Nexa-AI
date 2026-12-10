@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateNexaResponse } from "@/lib/ai";
 import { requireAuthUser } from "@/lib/apiAuth";
+import type { WorkspaceId, UserType } from "@/types";
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const MAX_MESSAGES = 30;
@@ -19,7 +20,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Invalid request.", content: "" }, { status: 400 });
     }
     const { workspace, userType, businessContext, memories, recentMessages, userName, websiteContent, imageDataUrl, requestId } = body;
-    if (typeof workspace !== "string" || workspace.length > 80 || typeof userType !== "string" || userType.length > 80) {
+    const validWorkspaces: WorkspaceId[] = ["marketing", "sales", "strategy", "content_brand", "personal_growth"];
+    const validUserTypes: UserType[] = ["founder", "business_owner", "agency", "individual"];
+    if (typeof workspace !== "string" || !validWorkspaces.includes(workspace as WorkspaceId) ||
+      typeof userType !== "string" || !validUserTypes.includes(userType as UserType)) {
       return NextResponse.json({ success: false, error: "Missing or invalid required fields.", content: "" }, { status: 400 });
     }
     if (businessContext != null && JSON.stringify(businessContext).length > 8000) {
@@ -48,7 +52,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Image is too large or unsupported.", content: "" }, { status: 413 });
     }
     const result = await generateNexaResponse({
-      workspace, userType, businessContext: businessContext || null,
+      workspace: workspace as WorkspaceId, userType: userType as UserType, businessContext: businessContext || null,
       memories: safeMemories, recentMessages, userName, websiteContent, imageDataUrl, requestId,
     });
     return NextResponse.json({
