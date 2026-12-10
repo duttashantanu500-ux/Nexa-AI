@@ -581,3 +581,22 @@ test("chat usage endpoint cannot be used to decrement or inflate usage counters"
   const route = await source("src/app/api/usage/chat/route.ts");
   assert.match(route, /Math\.max\(1, Math\.min\(Math\.floor\(body\.by\), 2\)\)/);
 });
+
+
+test("arbitrary website fetch routes stay disabled until SSRF-safe egress exists", async () => {
+  for (const path of ["src/app/api/fetch-website/route.ts", "src/app/api/analyze-website/route.ts"]) {
+    const route = await source(path);
+    assert.match(route, /requireAuthUser\(req\)/);
+    assert.match(route, /status:\s*503/);
+    assert.match(route, /DNS-pinned, private-network-safe egress/);
+    assert.doesNotMatch(route, /fetch\(/);
+  }
+});
+
+test("production token storage never reports ephemeral memory as ready", async () => {
+  const store = await source("src/lib/connectors/tokenStore.ts");
+  const health = store.slice(store.indexOf("export async function checkStorageHealth"), store.indexOf("/** Alias used by storage-health"));
+  assert.match(health, /process\.env\.NODE_ENV === "production"/);
+  assert.match(health, /reason: "no_supabase"/);
+  assert.match(health, /mode: "memory"/);
+});
