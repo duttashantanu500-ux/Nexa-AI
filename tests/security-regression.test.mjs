@@ -600,3 +600,31 @@ test("production token storage never reports ephemeral memory as ready", async (
   assert.match(health, /reason: "no_supabase"/);
   assert.match(health, /mode: "memory"/);
 });
+
+test("production connector token storage never reads or writes the ephemeral memory fallback", async () => {
+  const store = await source("src/lib/connectors/tokenStore.ts");
+  const save = store.slice(store.indexOf("export async function saveConnection"), store.indexOf("export async function loadConnection"));
+  const load = store.slice(store.indexOf("export async function loadConnection"), store.indexOf("/** Alias used by notionAuth"));
+  const all = store.slice(store.indexOf("export async function loadAllConnectionsForUser"), store.indexOf("export async function deleteConnection"));
+  assert.match(save, /NODE_ENV === "production"[\\s\\S]*?Secure connection storage is unavailable/);
+  assert.match(load, /NODE_ENV === "production"\) return null/);
+  assert.match(all, /!admin && process\.env\.NODE_ENV !== "production"/);
+});
+
+test("AI chat API bounds messages, context, image payloads, and request size before provider calls", async () => {
+  const route = await source("src/app/api/chat/route.ts");
+  assert.match(route, /MAX_BODY_BYTES/);
+  assert.match(route, /MAX_MESSAGES/);
+  assert.match(route, /MAX_MESSAGE_CHARS/);
+  assert.match(route, /imageDataUrl\.length > 8 \* 1024 \* 1024/);
+  assert.match(route, /memories\.length > 30/);
+  assert.match(route, /websiteContent\.length > 4000/);
+});
+
+test("employee chat API bounds persisted message batches and request size", async () => {
+  const route = await source("src/app/api/employee-chat/route.ts");
+  assert.match(route, /2 \* 1024 \* 1024/);
+  assert.match(route, /messages\.length > 200/);
+  assert.match(route, /m\.content\.length > 8000/);
+  assert.match(route, /m\.thinking\.length > 20/);
+});
