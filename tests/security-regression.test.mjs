@@ -539,3 +539,12 @@ test("team task status becomes partial when completed or failed steps leave late
   assert.match(sync, /states\.includes\("pending"\) && states\.some\(\(value\) =>[\s\S]*?\["completed", "partial", "failed", "cancelled", "skipped"\]/);
   assert.match(sync, /\? "partial"/);
 });
+
+
+test("support requests require a verified session and cannot spoof account identity", async () => {
+  const route = await source("src/app/api/support/route.ts");
+  assert.match(route, /requireAuthUser\(req\)/);
+  assert.match(route, /const userEmail = String\(auth\.user\.email/);
+  assert.match(route, /const userId = auth\.userId/);
+  assert.doesNotMatch(route, /String\(body\.userEmail|String\(body\.userId/);
+});
