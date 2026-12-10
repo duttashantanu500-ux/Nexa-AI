@@ -754,3 +754,26 @@ test("production layout does not depend on a remote Google font for rounded labe
   assert.doesNotMatch(layout, /Fredoka/);
   assert.match(css, /--font-lego:\s*"Trebuchet MS"/);
 });
+
+test("employee create and update endpoints bound request size, step count and nested config", async () => {
+  const create = await source("src/app/api/agents/route.ts");
+  const update = await source("src/app/api/agents/[id]/route.ts");
+  for (const route of [create, update]) {
+    assert.match(route, /128 \* 1024/);
+    assert.match(route, /length > 30/);
+    assert.match(route, /JSON\.stringify\(s\.config \|\| \{\}\)\.length > 8000/);
+    assert.match(route, /schedule\)\.length > 2000/);
+  }
+});
+
+test("legacy connected-app execution and key approval endpoints bound input payloads", async () => {
+  const composio = await source("src/app/api/composio/execute/route.ts");
+  const ideogram = await source("src/app/api/connections/ideogram/connect/route.ts");
+  const mcp = await source("src/app/api/connections/mcp/approve/route.ts");
+  assert.match(composio, /64 \* 1024/);
+  assert.match(composio, /JSON\.stringify\(args\)\.length > 48 \* 1024/);
+  assert.match(composio, /isWriteToolSlug\(toolSlug\)/);
+  assert.match(ideogram, /apiKey\.length > 2000/);
+  assert.match(mcp, /32 \* 1024/);
+  assert.match(mcp, /assertUserIdMatch/);
+});
