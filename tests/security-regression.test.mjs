@@ -640,3 +640,52 @@ test("mission queue validates workload and allocates mission IDs server-side", a
   assert.match(route, /\["once", "daily", "weekly", "monthly"\]/);
   assert.match(route, /id,\s*queued: runNow/);
 });
+
+test("Nexa chat bounds user messages and history before calling AI providers", async () => {
+  const route = await source("src/app/api/nexa/chat/route.ts");
+  assert.match(route, /64 \* 1024/);
+  assert.match(route, /message\.length > 4000/);
+  assert.match(route, /body\.history\.length > 20/);
+  assert.match(route, /body\.agentNames\.length > 30/);
+});
+
+test("app read endpoint is owner-authenticated and bounds discovery input", async () => {
+  const route = await source("src/app/api/nexa/read-app/route.ts");
+  assert.match(route, /requireAuthUser\(req\)/);
+  assert.match(route, /16 \* 1024/);
+  assert.match(route, /message\.length > 500/);
+  assert.match(route, /listUserAccounts\(userId\)/);
+  assert.match(route, /connectedAccountId: match\.id/);
+});
+
+test("approval endpoint validates bounded request bodies before owner-scoped approval", async () => {
+  const route = await source("src/app/api/nexa/approve-step/route.ts");
+  assert.match(route, /8 \* 1024/);
+  assert.match(route, /typeof body\.taskId === "string"/);
+  assert.match(route, /approveTaskStep/);
+  assert.match(route, /userId: auth\.userId/);
+});
+
+test("billing webhook rejects oversized payloads before signature parsing", async () => {
+  const route = await source("src/app/api/billing/webhook/route.ts");
+  assert.match(route, /declaredLength > 256 \* 1024/);
+  assert.match(route, /rawBody\.length > 256 \* 1024/);
+  assert.match(route, /verifyDodoWebhookSignature/);
+});
+
+test("agent builder bounds message count, message size, and existing employee payload", async () => {
+  const route = await source("src/app/api/agent-builder/route.ts");
+  assert.match(route, /128 \* 1024/);
+  assert.match(route, /messages\.length > 30/);
+  assert.match(route, /m\.content\.length > 6000/);
+  assert.match(route, /JSON\.stringify\(existingAgent\)\.length > 20000/);
+});
+
+test("mission and queue tables have a reproducible owner-scoped schema migration", async () => {
+  const migration = await source("supabase/migrations/20261210103210_restore_missions_and_job_queue_schema.sql");
+  assert.match(migration, /create table if not exists public\.missions/);
+  assert.match(migration, /create table if not exists public\.job_queue/);
+  assert.match(migration, /job_queue_mission_id_idx/);
+  assert.match(migration, /job_queue_user_id_idx/);
+  assert.match(migration, /using \(\(select auth\.uid\(\)\) = user_id\)/);
+});
