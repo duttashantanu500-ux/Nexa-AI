@@ -88,7 +88,7 @@ test("connector tokens fail closed without a dedicated secret and never fall bac
   assert.match(store, /createHmac\("sha256", secret\)/);
   assert.match(store, /timingSafeEqual/);
   assert.match(store, /if \(error\) \{[\s\S]*?return null;/);
-  assert.match(store, /if \(!admin\) for \(const \[k, ciphertext\] of memory\.entries\(\)\)/);
+  assert.match(store, /!admin && process\.env\.NODE_ENV !== "production"\) for \(const \[k, ciphertext\] of memory\.entries\(\)\)/);
   assert.match(store, /Could not securely save this connection/);
 });
 
@@ -606,7 +606,7 @@ test("production connector token storage never reads or writes the ephemeral mem
   const save = store.slice(store.indexOf("export async function saveConnection"), store.indexOf("export async function loadConnection"));
   const load = store.slice(store.indexOf("export async function loadConnection"), store.indexOf("/** Alias used by notionAuth"));
   const all = store.slice(store.indexOf("export async function loadAllConnectionsForUser"), store.indexOf("export async function deleteConnection"));
-  assert.match(save, /NODE_ENV === "production"[\\s\\S]*?Secure connection storage is unavailable/);
+  assert.match(save, /NODE_ENV === "production"[\s\S]*?Secure connection storage is unavailable/);
   assert.match(load, /NODE_ENV === "production"\) return null/);
   assert.match(all, /!admin && process\.env\.NODE_ENV !== "production"/);
 });
@@ -617,7 +617,7 @@ test("AI chat API bounds messages, context, image payloads, and request size bef
   assert.match(route, /MAX_MESSAGES/);
   assert.match(route, /MAX_MESSAGE_CHARS/);
   assert.match(route, /imageDataUrl\.length > 8 \* 1024 \* 1024/);
-  assert.match(route, /memories\.length > 30/);
+  assert.match(route, /safeMemories\.length > 30/);
   assert.match(route, /websiteContent\.length > 4000/);
 });
 
