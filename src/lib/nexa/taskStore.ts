@@ -234,6 +234,7 @@ export async function recoverInterruptedTaskSteps(params: {
           })
           .eq("id", step.task_id)
           .eq("user_id", params.userId);
+        await syncLinkedTeamTask({ taskId: String(step.task_id), userId: params.userId });
       }
     }
     return { recovered };
