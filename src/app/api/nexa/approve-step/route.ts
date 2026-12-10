@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthUser } from "@/lib/apiAuth";
-import { approveTaskStep } from "@/lib/nexa/taskStore";
+import { approveTaskStep, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,5 +27,6 @@ export async function POST(req: NextRequest) {
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.message || "Could not approve this action." }, { status: 409 });
   }
+  await syncLinkedTeamTask({ taskId, userId: auth.userId });
   return NextResponse.json({ ok: true, message: "This planned action is approved once." });
 }
