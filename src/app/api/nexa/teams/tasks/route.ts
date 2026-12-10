@@ -178,7 +178,6 @@ export async function PATCH(req: NextRequest) {
   const userId = auth.userId;
   const taskId = String(body.taskId || body.id || "").trim();
   const status = String(body.status || "").trim().toLowerCase();
-  const summary = body.resultSummary != null ? String(body.resultSummary) : undefined;
 
   if (!userId || !taskId) {
     return NextResponse.json(
@@ -213,7 +212,6 @@ export async function PATCH(req: NextRequest) {
       status,
       updated_at: new Date().toISOString(),
     };
-    if (summary !== undefined) patch.result_summary = summary.slice(0, 2000);
 
     const { data, error } = await sb
       .from("nexa_team_tasks")
