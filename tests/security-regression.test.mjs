@@ -490,3 +490,29 @@ test("team task browser updates cannot forge summaries or terminal results", asy
   assert.doesNotMatch(patch, /patch\.result_summary/);
   assert.match(patch, /\.eq\("user_id", userId\)/);
 });
+
+test("employee team assignments use persisted plans and never the legacy browser runner", async () => {
+  const page = await source("src/app/agents/[id]/page.tsx");
+  const teamBranch = page.slice(page.indexOf("if (teamTaskId)"), page.indexOf("const bill = await fetchBillingStatus"));
+  assert.match(teamBranch, /fetch\("\/api\/nexa\/plan"/);
+  assert.match(teamBranch, /teamTaskId, employeeId: id/);
+  assert.match(teamBranch, /window\.confirm/);
+  assert.match(teamBranch, /\/api\/nexa\/approve-step/);
+  assert.match(teamBranch, /\/api\/nexa\/execute-step/);
+  assert.match(teamBranch, /return;/);
+});
+
+test("linked team task state is derived from persisted verified task steps", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const sync = store.slice(store.indexOf("export async function syncLinkedTeamTask"), store.indexOf("Recover stale running steps"));
+  assert.match(sync, /\.from\("nexa_task_steps"\)/);
+  assert.match(sync, /\.eq\("task_id", params\.taskId\)/);
+  assert.match(sync, /\.eq\("user_id", params\.userId\)/);
+  assert.match(sync, /step\.verified === true/);
+  assert.match(sync, /\.from\("nexa_team_tasks"\)/);
+  assert.match(sync, /\.eq\("task_id", params\.taskId\)/);
+  const executor = await source("src/app/api/nexa/execute-step/route.ts");
+  const approval = await source("src/app/api/nexa/approve-step/route.ts");
+  assert.match(executor, /syncLinkedTeamTask\(\{ taskId, userId: auth\.userId \}\)/);
+  assert.match(approval, /syncLinkedTeamTask\(\{ taskId, userId: auth\.userId \}\)/);
+});
