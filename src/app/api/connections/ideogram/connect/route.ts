@@ -7,9 +7,12 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
+    if (Number(req.headers.get("content-length") || 0) > 8 * 1024) return NextResponse.json({ ok: false, message: "Request is too large." }, { status: 413 });
     const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, message: "Invalid request." }, { status: 400 });
     const userId = auth.userId;
     const apiKey = String(body.apiKey || body.key || "").trim();
+    if (apiKey.length > 2000) return NextResponse.json({ ok: false, message: "Access key is too long." }, { status: 413 });
 
     if (!userId) {
       return NextResponse.json(
