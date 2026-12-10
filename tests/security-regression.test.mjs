@@ -564,3 +564,20 @@ test("app resolution ignores browser-supplied connected app claims", async () =>
   assert.match(route, /Could not verify your connected apps/);
   assert.doesNotMatch(route, /body\.connectedSlugs/);
 });
+
+
+test("web search and research endpoints bound client-controlled workload inputs", async () => {
+  const search = await source("src/app/api/tools/web-search/route.ts");
+  assert.match(search, /slice\(0, 500\)/);
+  assert.match(search, /Math\.max\(1, Math\.min\(Math\.floor\(requestedResults\), 20\)\)/);
+  const execute = await source("src/app/api/missions/execute/route.ts");
+  assert.match(execute, /goal\.length > 2000/);
+  assert.match(execute, /Math\.max\(1, Math\.min\(Math\.floor\(Number\(body\.maxPages\)\), 10\)\)/);
+  const plan = await source("src/app/api/missions/plan/route.ts");
+  assert.match(plan, /goal\.length > 2000/);
+});
+
+test("chat usage endpoint cannot be used to decrement or inflate usage counters", async () => {
+  const route = await source("src/app/api/usage/chat/route.ts");
+  assert.match(route, /Math\.max\(1, Math\.min\(Math\.floor\(body\.by\), 2\)\)/);
+});
