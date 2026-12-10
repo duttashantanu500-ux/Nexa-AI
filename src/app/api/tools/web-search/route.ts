@@ -8,8 +8,11 @@ export async function POST(req: NextRequest) {
   if ("error" in auth) return auth.error;
   try {
     const body = await req.json();
-    const query = String(body.query || "").trim();
-    const maxResults = Math.min(Number(body.maxResults) || 10, 20);
+    const query = String(body.query || "").trim().slice(0, 500);
+    const requestedResults = Number(body.maxResults);
+    const maxResults = Number.isFinite(requestedResults)
+      ? Math.max(1, Math.min(Math.floor(requestedResults), 20))
+      : 10;
     if (!query) {
       return NextResponse.json({ ok: false, error: "query required" }, { status: 400 });
     }
