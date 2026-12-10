@@ -30,18 +30,27 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = composioUserId(auth.userId);
-    let connectedSlugs: string[] = Array.isArray(body.connectedSlugs)
-      ? body.connectedSlugs.map(String)
-      : [];
+    if (text.length > 4000) {
+      return NextResponse.json(
+        { ok: false, error: "Please shorten your request.", apps: [] },
+        { status: 413 }
+      );
+    }
 
-    if (userId && !connectedSlugs.length) {
+    // Never trust browser-supplied connectedSlugs: it is display/input data,
+    // not proof that this user has authorized an integration.
+    let connectedSlugs: string[] = [];
+    if (userId) {
       try {
         const accounts = await listUserAccounts(userId);
         connectedSlugs = accounts
           .filter((a) => isFullyConnected(a.status, a.isDisabled))
           .map((a) => a.toolkit);
       } catch {
-        /* */
+        return NextResponse.json(
+          { ok: false, error: "Could not verify your connected apps.", apps: [] },
+          { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } }
+        );
       }
     }
 
