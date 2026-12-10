@@ -516,3 +516,10 @@ test("linked team task state is derived from persisted verified task steps", asy
   assert.match(executor, /syncLinkedTeamTask\(\{ taskId, userId: auth\.userId \}\)/);
   assert.match(approval, /syncLinkedTeamTask\(\{ taskId, userId: auth\.userId \}\)/);
 });
+
+test("interrupted team execution updates its linked assignment for owner review", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const recovery = store.slice(store.indexOf("export async function recoverInterruptedTaskSteps"), store.indexOf("Mark a planned write step approved"));
+  assert.match(recovery, /manual verification required/i);
+  assert.match(recovery, /syncLinkedTeamTask\(\{ taskId: String\(step\.task_id\), userId: params\.userId \}\)/);
+});
