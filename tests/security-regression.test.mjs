@@ -466,3 +466,17 @@ test("team task API does not accept client-forged terminal statuses", async () =
   assert.match(route, /status:\s*409/);
   assert.match(route, /\.eq\("user_id", userId\)/);
 });
+
+test("team plans are linked only to the authenticated owner's matching employee assignment", async () => {
+  const route = await source("src/app/api/nexa/plan/route.ts");
+  assert.match(route, /\.eq\("user_id", auth\.userId\)/);
+  assert.match(route, /assigned_employee_id/);
+  assert.match(route, /String\(data\.assigned_employee_id \|\| ""\) !== employeeId/);
+  assert.match(route, /source: teamTask \? "team" : "chat"/);
+  assert.match(route, /employeeId: teamTask \? employeeId : undefined/);
+  assert.match(route, /\.eq\("assigned_employee_id", employeeId\)/);
+  assert.match(route, /\.is\("task_id", null\)/);
+  assert.match(route, /task_id: taskId/);
+  assert.match(route, /listUserAccounts\(userId\)/);
+  assert.doesNotMatch(route, /body\.connectedSlugs/);
+});
