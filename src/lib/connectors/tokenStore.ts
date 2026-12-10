@@ -205,6 +205,9 @@ export async function saveConnection(
     }
   }
 
+  if (process.env.NODE_ENV === "production") {
+    return { ok: false, error: "Secure connection storage is unavailable." };
+  }
   memory.set(memKey(conn.userId, conn.connectorId), encrypted);
   return { ok: true };
 }
@@ -229,6 +232,7 @@ export async function loadConnection(
     }
     if (data?.ciphertext) encrypted = data.ciphertext as string;
   } else {
+    if (process.env.NODE_ENV === "production") return null;
     encrypted = memory.get(memKey(userId, connectorId));
   }
   if (!encrypted) return null;
@@ -314,8 +318,8 @@ export async function loadAllConnectionsForUser(
     }
   }
 
-  // In-memory storage is strictly for environments without Supabase.
-  if (!admin) for (const [k, ciphertext] of memory.entries()) {
+  // In-memory storage is strictly for local development.
+  if (!admin && process.env.NODE_ENV !== "production") for (const [k, ciphertext] of memory.entries()) {
     if (!k.startsWith(`${userId}::`)) continue;
     const connectorId = k.slice(userId.length + 2);
     if (out.has(connectorId)) continue;
