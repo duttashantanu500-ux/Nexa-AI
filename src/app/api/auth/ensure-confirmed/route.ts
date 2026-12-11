@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Email ownership must be established through Supabase's signed verification
- * link. A password alone is not proof of control of an email inbox, so this
+ * link. A sign-in credential alone is not proof of inbox control, so this
  * endpoint must never use the service role to mark an address as confirmed.
  */
 export async function POST() {
