@@ -338,6 +338,16 @@ test("legacy workflow runner cannot bypass persisted approval with client flags"
   assert.match(route, /status: 409/);
 });
 
+test("browser connected-app workflow bridge sends the verified session token", async () => {
+  const engine = await source("src/lib/workflowEngine.ts");
+  const bridge = engine.slice(
+    engine.indexOf("async function executeViaComposioBridge"),
+    engine.indexOf("async function executeProviderAction")
+  );
+  assert.match(engine, /async function browserAuthHeaders/);
+  assert.match(bridge, /headers: await browserAuthHeaders\(\)/);
+});
+
 
 test("interrupted executions are recovered for the owner without automatically replaying writes", async () => {
   const store = await source("src/lib/nexa/taskStore.ts");
