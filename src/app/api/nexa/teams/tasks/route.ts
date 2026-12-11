@@ -62,13 +62,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
-  const body = await req.json().catch(() => ({}));
+  if (Number(req.headers.get("content-length") || 0) > 16 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
   const userId = auth.userId;
-  const teamId = String(body.teamId || "").trim();
-  const title = String(body.title || "").trim();
-  const employeeId = String(
-    body.employeeId || body.assignedEmployeeId || ""
-  ).trim();
+  const teamId = typeof body.teamId === "string" ? body.teamId.trim().slice(0, 128) : "";
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  const employeeId = typeof (body.employeeId || body.assignedEmployeeId) === "string" ? String(body.employeeId || body.assignedEmployeeId).trim().slice(0, 128) : "";
 
   if (!userId) {
     return NextResponse.json(
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
-  if (!teamId || !title) {
+  if (!teamId || !title || title.length > 200) {
     return NextResponse.json(
       { ok: false, error: "Team and task title are required." },
       { status: 400 }
@@ -178,7 +178,6 @@ export async function PATCH(req: NextRequest) {
   const userId = auth.userId;
   const taskId = String(body.taskId || body.id || "").trim();
   const status = String(body.status || "").trim().toLowerCase();
-  const summary = body.resultSummary != null ? String(body.resultSummary) : undefined;
 
   if (!userId || !taskId) {
     return NextResponse.json(
@@ -186,10 +185,17 @@ export async function PATCH(req: NextRequest) {
       { status: 400 }
     );
   }
-  if (!ALLOWED.has(status)) {
+  // The browser can report that it started work, but it cannot attest
+  // that an employee run completed or failed. Terminal states must be
+  // written by the trusted execution path, not this client-facing endpoint.
+  if (status !== "running") {
     return NextResponse.json(
-      { ok: false, error: "Invalid status." },
-      { status: 400 }
+      {
+        ok: false,
+        code: "SERVER_VERIFIED_STATUS_REQUIRED",
+        error: "Task results are updated after the work run is verified.",
+      },
+      { status: 409 }
     );
   }
 
@@ -206,7 +212,6 @@ export async function PATCH(req: NextRequest) {
       status,
       updated_at: new Date().toISOString(),
     };
-    if (summary !== undefined) patch.result_summary = summary.slice(0, 2000);
 
     const { data, error } = await sb
       .from("nexa_team_tasks")

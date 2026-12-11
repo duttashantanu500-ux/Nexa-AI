@@ -48,7 +48,11 @@ export async function GET(req: NextRequest) {
         );
       }
     } catch (gateErr) {
-      console.error("[oauth/notion/start] plan gate", gateErr);
+      console.error("[oauth/notion/start] plan gate unavailable", gateErr);
+      return NextResponse.json(
+        { error: "Connections are temporarily unavailable. Please try again shortly." },
+        { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
     }
 
     const redirect = `${appOrigin()}/api/oauth/notion/callback`;

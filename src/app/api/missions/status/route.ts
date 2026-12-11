@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, configured: false });
   }
 
-  const row = await getMissionRow(id);
+  const row = await getMissionRow(id, auth.userId);
   if (!row || row.user_id !== auth.userId) {
     return NextResponse.json({ ok: false, found: false }, { status: 404 });
   }

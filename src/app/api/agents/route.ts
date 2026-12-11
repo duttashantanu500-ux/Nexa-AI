@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
 
+  if (Number(req.headers.get("content-length") || 0) > 128 * 1024) return json({ ok: false, message: "Request is too large." }, 413);
   let body: Record<string, unknown> = {};
   try {
     body = await req.json();
@@ -63,8 +64,13 @@ export async function POST(req: NextRequest) {
     return json({ ok: false, message: "Invalid JSON." }, 400);
   }
 
-  const name = String(body.name || "").trim();
-  if (!name) return json({ ok: false, message: "Name is required." }, 400);
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const steps = Array.isArray(body.steps) ? body.steps : [];
+  if (!name || name.length > 120 ||
+    (body.description != null && String(body.description).length > 500) ||
+    (body.purpose != null && String(body.purpose).length > 500) ||
+    steps.length > 30 || steps.some((s: any) => !s || typeof s !== "object" || String(s.actionId || "").length > 160 || String(s.name || "").length > 120 || JSON.stringify(s.config || {}).length > 8000) ||
+    (body.schedule != null && JSON.stringify(body.schedule).length > 2000)) return json({ ok: false, message: "Employee details are too large or invalid." }, 400);
 
   const result = await upsertServerAgent({
     userId: auth.userId,
@@ -73,7 +79,7 @@ export async function POST(req: NextRequest) {
     description: body.description ? String(body.description) : undefined,
     purpose: body.purpose ? String(body.purpose) : undefined,
     status: body.status ? String(body.status) : "active",
-    steps: Array.isArray(body.steps) ? body.steps : [],
+    steps,
     schedule: body.schedule && typeof body.schedule === "object" ? body.schedule : undefined,
   });
 

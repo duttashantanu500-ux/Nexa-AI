@@ -359,7 +359,18 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    const maxBodyBytes = 8 * 1024;
+    if (Number(req.headers.get("content-length") || 0) > maxBodyBytes) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > maxBodyBytes) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    let body: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = rawBody ? JSON.parse(rawBody) : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    }
     const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || body.slug || "")
       .trim()

@@ -24,8 +24,18 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
 
-  const body = await req.json().catch(() => ({}));
+  const declaredLength = Number(req.headers.get("content-length") || 0);
+  if (declaredLength > 2 * 1024 * 1024) {
+    return NextResponse.json({ ok: false, message: "Conversation is too large." }, { status: 413 });
+  }
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ ok: false, message: "Invalid conversation." }, { status: 400 });
+  }
   const scopeId = String(body.scopeId || "").trim();
+  if (scopeId.length > 200) {
+    return NextResponse.json({ ok: false, message: "Invalid conversation." }, { status: 400 });
+  }
 
   if (body.migrateFrom && body.migrateTo) {
     const ok = await migrateEmployeeChatScope({
@@ -42,6 +52,14 @@ export async function POST(req: NextRequest) {
   }
 
   const messages = Array.isArray(body.messages) ? body.messages : [];
+  if (messages.length > 200 || messages.some((m: any) =>
+    !m || !["user", "assistant"].includes(m.role) ||
+    typeof m.content !== "string" || m.content.length > 8000 ||
+    (m.thinking != null && (!Array.isArray(m.thinking) || m.thinking.length > 20 ||
+      m.thinking.some((item: unknown) => typeof item !== "string" || item.length > 1000)))
+  )) {
+    return NextResponse.json({ ok: false, message: "Conversation is too large or invalid." }, { status: 400 });
+  }
   const result = await saveEmployeeChat({
     userId: auth.userId,
     scopeId,

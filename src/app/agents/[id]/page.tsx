@@ -204,6 +204,89 @@ export default function AgentDetailPage() {
       setRunning(false);
       return;
     }
+
+    // Team-assigned work must use the persisted, owner-scoped executor.
+    // Never send team tasks through the legacy browser workflow engine.
+    if (teamTaskId) {
+      try {
+        const headers = await authHeaders({ "Content-Type": "application/json" });
+        const objective = teamTaskTitle || `Complete the assigned work for ${agent.name}`;
+        const planRes = await fetch("/api/nexa/plan", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ message: objective, teamTaskId, employeeId: id }),
+        });
+        const planData = await planRes.json().catch(() => ({}));
+        if (!planRes.ok || !planData.ok || !planData.taskId) {
+          throw new Error(planData.error || "Could not create a secure task plan.");
+        }
+
+        const plannedSteps = Array.isArray(planData.plan?.steps) ? planData.plan.steps : [];
+        let completed = 0;
+        let failed = 0;
+        let waiting = 0;
+        for (let index = 0; index < plannedSteps.length; index++) {
+          const step = plannedSteps[index];
+          if (!step?.toolSlug) continue;
+          const toolkit = String(step.toolkit || "");
+          const toolSlug = String(step.toolSlug || "");
+          const needsApproval = Boolean(step.requiresApproval) || !step.readOnly ||
+            /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|ARCHIVE|PATCH/i.test(toolSlug);
+
+          if (needsApproval) {
+            const approvedByOwner = window.confirm(
+              `Nexa wants to ${String(step.title || toolSlug)} using ${toolkit || "a connected app"}.\n\nAllow this action?`
+            );
+            if (!approvedByOwner) {
+              waiting++;
+              break;
+            }
+            const approvalRes = await fetch("/api/nexa/approve-step", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ taskId: planData.taskId, stepIndex: index, toolSlug }),
+            });
+            const approval = await approvalRes.json().catch(() => ({}));
+            if (!approvalRes.ok || !approval.ok) {
+              failed++;
+              setError(approval.error || "Approval could not be recorded.");
+              break;
+            }
+          }
+
+          const execRes = await fetch("/api/nexa/execute-step", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              taskId: planData.taskId, stepIndex: index, toolkit, toolSlug,
+              message: objective,
+            }),
+          });
+          const execution = await execRes.json().catch(() => ({}));
+          if (!execRes.ok || !execution.ok || execution.status === "failed") {
+            failed++;
+            setError(execution.error || "A connected-app action could not be completed.");
+            break;
+          } else {
+            completed++;
+          }
+        }
+
+        if (plannedSteps.length === 0) {
+          throw new Error("Nexa could not find any executable steps for this assignment.");
+        }
+        if (failed) setError(`${failed} action(s) need attention. Check the task details before retrying.`);
+        else if (waiting) setError(`${waiting} action(s) are waiting for your approval.`);
+        else setError("");
+        if (completed) setLimitMessage(`Verified actions completed: ${completed}.`);
+      } catch (e: any) {
+        setError(e?.message || "The assigned task could not be started.");
+      } finally {
+        setRunning(false);
+        refresh();
+      }
+      return;
+    }
     try {
       const bill = await fetchBillingStatus();
       if (!canRunAgent(bill)) {
@@ -359,7 +442,7 @@ export default function AgentDetailPage() {
 
     setRunning(false);
     refresh();
-  }, [agent, running, refresh, teamTaskId]);
+  }, [agent, running, refresh, teamTaskId, teamTaskTitle, id]);
 
   const saveNotionParent = () => {
     const v = notionParentInput.trim();

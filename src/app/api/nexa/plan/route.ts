@@ -1,77 +1,84 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  buildExecutionPlan,
-  formatPlanForChat,
-} from "@/lib/nexa/executionPlan";
+import { buildExecutionPlan, formatPlanForChat } from "@/lib/nexa/executionPlan";
 import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
-import { createTaskFromPlan } from "@/lib/nexa/taskStore";
+import { createTaskFromPlan, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
+import { adminDb } from "@/lib/billing";
 import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 45;
+const MAX_BODY_BYTES = 32 * 1024;
 
-/** POST /api/nexa/plan — build a real multi-step plan (no fake execution). */
+/** Build and persist a plan; optionally bind it to an owned team assignment. */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
-
   try {
-    const body = await req.json().catch(() => ({}));
-    const text = String(body.message || body.text || "").trim();
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (declaredLength > MAX_BODY_BYTES) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    }
+
+    const text = typeof body.message === "string" ? body.message.trim() : typeof body.text === "string" ? body.text.trim() : "";
+    const teamTaskId = typeof body.teamTaskId === "string" ? body.teamTaskId.trim() : "";
+    const employeeId = typeof body.employeeId === "string" ? body.employeeId.trim() : "";
+    if (!text) return NextResponse.json({ ok: false, error: "Message required." }, { status: 400 });
+    if (text.length > 4000 || teamTaskId.length > 128 || employeeId.length > 128) return NextResponse.json({ ok: false, error: "Request details are too long." }, { status: 413 });
+
     const userId = composioUserId(auth.userId);
-
-    if (!text) {
-      return NextResponse.json(
-        { ok: false, error: "Message required." },
-        { status: 400 }
-      );
-    }
-
-    let connectedSlugs: string[] = Array.isArray(body.connectedSlugs)
-      ? body.connectedSlugs.map(String)
-      : [];
-
-    if (userId && !connectedSlugs.length) {
-      try {
-        const accounts = await listUserAccounts(userId);
-        connectedSlugs = accounts
-          .filter((a) => isFullyConnected(a.status, a.isDisabled))
-          .map((a) => a.toolkit);
-      } catch {
-        /* */
+    let teamTask: { id: string } | null = null;
+    if (teamTaskId) {
+      if (!employeeId) return NextResponse.json({ ok: false, error: "Employee information is required." }, { status: 400 });
+      const sb = adminDb();
+      if (!sb) return NextResponse.json({ ok: false, error: "Task storage is unavailable." }, { status: 503 });
+      const { data, error } = await sb.from("nexa_team_tasks")
+        .select("id, assigned_employee_id").eq("id", teamTaskId)
+        .eq("user_id", auth.userId).maybeSingle();
+      if (error || !data) return NextResponse.json({ ok: false, error: "Team task not found." }, { status: 404 });
+      if (String(data.assigned_employee_id || "") !== employeeId) {
+        return NextResponse.json({ ok: false, error: "This task is not assigned to that employee." }, { status: 403 });
       }
+      teamTask = { id: String(data.id) };
     }
 
+    // Never trust browser-supplied connector names; use the signed-in user's accounts.
+    const accounts = userId ? await listUserAccounts(userId) : [];
+    const connectedSlugs = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled)).map((a) => a.toolkit);
     const plan = await buildExecutionPlan({ text, connectedSlugs });
 
     let taskId: string | null = null;
     if (userId && plan.steps.length) {
       const created = await createTaskFromPlan({
-        userId,
-        plan,
-        source: "chat",
+        userId: auth.userId, plan, source: teamTask ? "team" : "chat",
+        employeeId: teamTask ? employeeId : undefined,
       });
       taskId = created.taskId;
-      if (!taskId) {
-        return NextResponse.json(
-          { ok: false, error: "Could not save this plan. Please try again." },
-          { status: 503 }
-        );
+      if (!taskId) return NextResponse.json({ ok: false, error: "Could not save this plan. Please try again." }, { status: 503 });
+
+      if (teamTask) {
+        const sb = adminDb();
+        if (!sb) return NextResponse.json({ ok: false, error: "Task storage is unavailable." }, { status: 503 });
+        const { data: linked, error: linkError } = await sb.from("nexa_team_tasks")
+          .update({ task_id: taskId, status: "pending", updated_at: new Date().toISOString() })
+          .eq("id", teamTask.id).eq("user_id", auth.userId)
+          .eq("assigned_employee_id", employeeId).is("task_id", null)
+          .select("id").maybeSingle();
+        if (linkError || !linked) return NextResponse.json({ ok: false, error: "The team task could not be linked safely. Refresh it before trying again." }, { status: 409 });
+        await syncLinkedTeamTask({ taskId, userId: auth.userId });
       }
     }
-
-    return NextResponse.json({
-      ok: true,
-      plan,
-      taskId,
-      message: formatPlanForChat(plan),
-    });
+    return NextResponse.json({ ok: true, plan, taskId, message: formatPlanForChat(plan) });
   } catch {
-    return NextResponse.json(
-      { ok: false, error: "Could not build a plan." },
-      { status: 500 }
-    );
+    return NextResponse.json({ ok: false, error: "Could not build a plan." }, { status: 500 });
   }
 }

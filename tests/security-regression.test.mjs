@@ -88,7 +88,7 @@ test("connector tokens fail closed without a dedicated secret and never fall bac
   assert.match(store, /createHmac\("sha256", secret\)/);
   assert.match(store, /timingSafeEqual/);
   assert.match(store, /if \(error\) \{[\s\S]*?return null;/);
-  assert.match(store, /if \(!admin\) for \(const \[k, ciphertext\] of memory\.entries\(\)\)/);
+  assert.match(store, /!admin && process\.env\.NODE_ENV !== "production"\) for \(const \[k, ciphertext\] of memory\.entries\(\)\)/);
   assert.match(store, /Could not securely save this connection/);
 });
 
@@ -338,6 +338,16 @@ test("legacy workflow runner cannot bypass persisted approval with client flags"
   assert.match(route, /status: 409/);
 });
 
+test("browser connected-app workflow bridge sends the verified session token", async () => {
+  const engine = await source("src/lib/workflowEngine.ts");
+  const bridge = engine.slice(
+    engine.indexOf("async function executeViaComposioBridge"),
+    engine.indexOf("async function executeProviderAction")
+  );
+  assert.match(engine, /async function browserAuthHeaders/);
+  assert.match(bridge, /headers: await browserAuthHeaders\(\)/);
+});
+
 
 test("interrupted executions are recovered for the owner without automatically replaying writes", async () => {
   const store = await source("src/lib/nexa/taskStore.ts");
@@ -397,4 +407,404 @@ test("Slack and Notion OAuth state signs and verifies the same full HMAC digest"
   assert.match(verifier, /\.digest\("base64url"\);/);
   assert.doesNotMatch(verifier, /\.slice\(0, 32\)/);
   assert.match(verifier, /timingSafeEqual\(supplied, calculated\)/);
+});
+
+
+test("scheduled mission execution binds the queued job owner to the mission lookup", async () => {
+  const store = await source("src/lib/serverMissions.ts");
+  const route = await source("src/app/api/cron/schedules/route.ts");
+  const lookup = store.slice(store.indexOf("export async function getMissionRow"), store.indexOf("export async function listDueScheduledMissions"));
+  assert.match(lookup, /getMissionRow\(id: string, userId: string\)/);
+  assert.match(lookup, /\.eq\("id", id\)/);
+  assert.match(lookup, /\.eq\("user_id", userId\)/);
+  assert.match(route, /runMissionJob\(missionId: string, userId: string\)/);
+  assert.match(route, /getMissionRow\(missionId, userId\)/);
+  assert.match(route, /runMissionJob\(job\.mission_id, job\.user_id\)/);
+});
+
+
+test("scheduled job completion and failure updates are scoped to the queued owner", async () => {
+  const store = await source("src/lib/serverMissions.ts");
+  const route = await source("src/app/api/cron/schedules/route.ts");
+  assert.match(store, /completeJob\(id: string, userId: string\)/);
+  assert.match(store, /failJob\(id: string, userId: string, err: string/);
+  assert.match(store, /\.eq\("id", id\)[\s\S]*?\.eq\("user_id", userId\)/);
+  assert.match(route, /completeJob\(job\.id, job\.user_id\)/);
+  assert.match(route, /failJob\(job\.id, job\.user_id,/);
+});
+
+
+test("server mission persistence requires a server credential, not the public anon key", async () => {
+  const store = await source("src/lib/serverMissions.ts");
+  const adminClient = store.slice(store.indexOf("function adminClient"), store.indexOf("export function hasServerMissions"));
+  const configured = store.slice(store.indexOf("export function hasServerMissions"), store.indexOf("export async function upsertServerMission"));
+  assert.match(adminClient, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(adminClient, /SUPABASE_SERVICE_KEY/);
+  assert.doesNotMatch(adminClient, /NEXT_PUBLIC_SUPABASE_ANON_KEY/);
+  assert.match(configured, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(configured, /SUPABASE_SERVICE_KEY/);
+  assert.doesNotMatch(configured, /NEXT_PUBLIC_SUPABASE_ANON_KEY/);
+});
+
+
+test("existing accounts can password-verify into login while new accounts still require email confirmation", async () => {
+  const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
+  const auth = await source("src/lib/auth.ts");
+  assert.match(route, /signInWithPassword\(\{ email, password \}\)/);
+  assert.match(route, /EXISTING_ACCOUNT_CUTOFF/);
+  assert.match(route, /createdAt >= EXISTING_ACCOUNT_CUTOFF/);
+  assert.match(route, /needsEmailConfirmation:\s*true/);
+  assert.match(route, /admin\.auth\.admin\.updateUserById/);
+  assert.match(route, /email_confirm:\s*true/);
+  assert.match(route, /MAX_BODY_BYTES/);
+  assert.match(route, /req\.text\(\)/);
+  assert.match(auth, /fetch\("\/api\/auth\/ensure-confirmed"/);
+  assert.match(auth, /sb\.auth\.signInWithPassword\(\{ email, password \}\)/);
+  assert.match(auth, /hydrateLocalFromCloud\(retry\.data\.user\.id\)/);
+});
+
+
+test("privileged employee-chat and billing helpers never fall back to the public anon key", async () => {
+  for (const path of ["src/lib/employeeChatServer.ts", "src/lib/billing.ts"]) {
+    const text = await source(path);
+    assert.match(text, /SUPABASE_SERVICE_ROLE_KEY/);
+    assert.doesNotMatch(text, /SUPABASE_SERVICE_ROLE_KEY\s*\|\|\s*process\.env\.NEXT_PUBLIC_SUPABASE_ANON_KEY/);
+  }
+});
+
+
+test("team task API does not accept client-forged terminal statuses", async () => {
+  const route = await source("src/app/api/nexa/teams/tasks/route.ts");
+  assert.match(route, /status !== "running"/);
+  assert.match(route, /SERVER_VERIFIED_STATUS_REQUIRED/);
+  assert.match(route, /status:\s*409/);
+  assert.match(route, /\.eq\("user_id", userId\)/);
+});
+
+test("team plans are linked only to the authenticated owner's matching employee assignment", async () => {
+  const route = await source("src/app/api/nexa/plan/route.ts");
+  assert.match(route, /\.eq\("user_id", auth\.userId\)/);
+  assert.match(route, /assigned_employee_id/);
+  assert.match(route, /String\(data\.assigned_employee_id \|\| ""\) !== employeeId/);
+  assert.match(route, /source: teamTask \? "team" : "chat"/);
+  assert.match(route, /employeeId: teamTask \? employeeId : undefined/);
+  assert.match(route, /\.eq\("assigned_employee_id", employeeId\)/);
+  assert.match(route, /\.is\("task_id", null\)/);
+  assert.match(route, /task_id: taskId/);
+  assert.match(route, /listUserAccounts\(userId\)/);
+  assert.doesNotMatch(route, /body\.connectedSlugs/);
+});
+
+test("team task browser updates cannot forge summaries or terminal results", async () => {
+  const route = await source("src/app/api/nexa/teams/tasks/route.ts");
+  const patch = route.slice(route.indexOf("export async function PATCH"));
+  assert.match(patch, /status !== "running"/);
+  assert.match(patch, /SERVER_VERIFIED_STATUS_REQUIRED/);
+  assert.doesNotMatch(patch, /body\.resultSummary/);
+  assert.doesNotMatch(patch, /patch\.result_summary/);
+  assert.match(patch, /\.eq\("user_id", userId\)/);
+});
+
+test("employee team assignments use persisted plans and never the legacy browser runner", async () => {
+  const page = await source("src/app/agents/[id]/page.tsx");
+  const teamBranch = page.slice(page.indexOf("if (teamTaskId)"), page.indexOf("const bill = await fetchBillingStatus"));
+  assert.match(teamBranch, /fetch\("\/api\/nexa\/plan"/);
+  assert.match(teamBranch, /teamTaskId, employeeId: id/);
+  assert.match(teamBranch, /window\.confirm/);
+  assert.match(teamBranch, /\/api\/nexa\/approve-step/);
+  assert.match(teamBranch, /\/api\/nexa\/execute-step/);
+  assert.match(teamBranch, /return;/);
+});
+
+test("linked team task state is derived from persisted verified task steps", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const sync = store.slice(store.indexOf("export async function syncLinkedTeamTask"), store.indexOf("Recover stale running steps"));
+  assert.match(sync, /\.from\("nexa_task_steps"\)/);
+  assert.match(sync, /\.eq\("task_id", params\.taskId\)/);
+  assert.match(sync, /\.eq\("user_id", params\.userId\)/);
+  assert.match(sync, /step\.verified === true/);
+  assert.match(sync, /\.from\("nexa_team_tasks"\)/);
+  assert.match(sync, /\.eq\("task_id", params\.taskId\)/);
+  const executor = await source("src/app/api/nexa/execute-step/route.ts");
+  const approval = await source("src/app/api/nexa/approve-step/route.ts");
+  assert.match(executor, /syncLinkedTeamTask\(\{ taskId, userId: auth\.userId \}\)/);
+  assert.match(approval, /syncLinkedTeamTask\(\{ taskId, userId: auth\.userId \}\)/);
+});
+
+test("interrupted team execution updates its linked assignment for owner review", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const recovery = store.slice(store.indexOf("export async function recoverInterruptedTaskSteps"), store.indexOf("Mark a planned write step approved"));
+  assert.match(recovery, /manual verification required/i);
+  assert.match(recovery, /syncLinkedTeamTask\(\{ taskId: String\(step\.task_id\), userId: params\.userId \}\)/);
+});
+
+
+test("team employee execution stops after a declined, unrecorded, or failed prerequisite step", async () => {
+  const page = await source("src/app/agents/[id]/page.tsx");
+  const teamBranch = page.slice(page.indexOf("if (teamTaskId)"), page.indexOf("const bill = await fetchBillingStatus"));
+  assert.match(teamBranch, /if \(!approvedByOwner\)[\s\S]*?waiting\+\+;[\s\S]*?break;/);
+  assert.match(teamBranch, /if \(!approvalRes\.ok \|\| !approval\.ok\)[\s\S]*?failed\+\+;[\s\S]*?break;/);
+  assert.match(teamBranch, /if \(!execRes\.ok \|\| !execution\.ok \|\| execution\.status === "failed"\)[\s\S]*?failed\+\+;[\s\S]*?break;/);
+});
+
+test("team task status becomes partial when completed or failed steps leave later steps pending", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const sync = store.slice(store.indexOf("export async function syncLinkedTeamTask"), store.indexOf("Recover stale running steps"));
+  assert.match(sync, /states\.includes\("pending"\) && states\.some\(\(value\) =>[\s\S]*?\["completed", "partial", "failed", "cancelled", "skipped"\]/);
+  assert.match(sync, /\? "partial"/);
+});
+
+
+test("support requests require a verified session and cannot spoof account identity", async () => {
+  const route = await source("src/app/api/support/route.ts");
+  assert.match(route, /requireAuthUser\(req\)/);
+  assert.match(route, /const userEmail = String\(auth\.user\.email/);
+  assert.match(route, /const userId = auth\.userId/);
+  assert.doesNotMatch(route, /String\(body\.userEmail|String\(body\.userId/);
+});
+
+
+test("disabled custom tools are not advertised as an available connection", async () => {
+  const route = await source("src/app/api/connections/status/route.ts");
+  assert.match(route, /mcp:\s*one\("Custom tools",\s*"mcp",\s*false\)/);
+});
+
+
+test("app resolution ignores browser-supplied connected app claims", async () => {
+  const route = await source("src/app/api/nexa/resolve-app/route.ts");
+  assert.match(route, /Never trust browser-supplied connectedSlugs/);
+  assert.match(route, /let connectedSlugs: string\[\] = \[\]/);
+  assert.match(route, /listUserAccounts\(userId\)/);
+  assert.match(route, /Could not verify your connected apps/);
+  assert.doesNotMatch(route, /body\.connectedSlugs/);
+});
+
+
+test("web search and research endpoints bound client-controlled workload inputs", async () => {
+  const search = await source("src/app/api/tools/web-search/route.ts");
+  assert.match(search, /slice\(0, 500\)/);
+  assert.match(search, /Math\.max\(1, Math\.min\(Math\.floor\(requestedResults\), 20\)\)/);
+  const execute = await source("src/app/api/missions/execute/route.ts");
+  assert.match(execute, /goal\.length > 2000/);
+  assert.match(execute, /Math\.max\(1, Math\.min\(Math\.floor\(Number\(body\.maxPages\)\), 10\)\)/);
+  const plan = await source("src/app/api/missions/plan/route.ts");
+  assert.match(plan, /goal\.length > 2000/);
+});
+
+test("chat usage endpoint cannot be used to decrement or inflate usage counters", async () => {
+  const route = await source("src/app/api/usage/chat/route.ts");
+  assert.match(route, /Math\.max\(1, Math\.min\(Math\.floor\(body\.by\), 2\)\)/);
+});
+
+
+test("arbitrary website fetch routes stay disabled until SSRF-safe egress exists", async () => {
+  for (const path of ["src/app/api/fetch-website/route.ts", "src/app/api/analyze-website/route.ts"]) {
+    const route = await source(path);
+    assert.match(route, /requireAuthUser\(req\)/);
+    assert.match(route, /status:\s*503/);
+    assert.match(route, /DNS-pinned, private-network-safe egress/);
+    assert.doesNotMatch(route, /fetch\(/);
+  }
+});
+
+test("production token storage never reports ephemeral memory as ready", async () => {
+  const store = await source("src/lib/connectors/tokenStore.ts");
+  const health = store.slice(store.indexOf("export async function checkStorageHealth"), store.indexOf("/** Alias used by storage-health"));
+  assert.match(health, /process\.env\.NODE_ENV === "production"/);
+  assert.match(health, /reason: "no_supabase"/);
+  assert.match(health, /mode: "memory"/);
+});
+
+test("production connector token storage never reads or writes the ephemeral memory fallback", async () => {
+  const store = await source("src/lib/connectors/tokenStore.ts");
+  const save = store.slice(store.indexOf("export async function saveConnection"), store.indexOf("export async function loadConnection"));
+  const load = store.slice(store.indexOf("export async function loadConnection"), store.indexOf("/** Alias used by notionAuth"));
+  const all = store.slice(store.indexOf("export async function loadAllConnectionsForUser"), store.indexOf("export async function deleteConnection"));
+  assert.match(save, /NODE_ENV === "production"[\s\S]*?Secure connection storage is unavailable/);
+  assert.match(load, /NODE_ENV === "production"\) return null/);
+  assert.match(all, /!admin && process\.env\.NODE_ENV !== "production"/);
+});
+
+test("AI chat API bounds messages, context, image payloads, and request size before provider calls", async () => {
+  const route = await source("src/app/api/chat/route.ts");
+  assert.match(route, /MAX_BODY_BYTES/);
+  assert.match(route, /MAX_MESSAGES/);
+  assert.match(route, /MAX_MESSAGE_CHARS/);
+  assert.match(route, /imageDataUrl\.length > 8 \* 1024 \* 1024/);
+  assert.match(route, /safeMemories\.length > 30/);
+  assert.match(route, /websiteContent\.length > 4000/);
+});
+
+test("employee chat API bounds persisted message batches and request size", async () => {
+  const route = await source("src/app/api/employee-chat/route.ts");
+  assert.match(route, /2 \* 1024 \* 1024/);
+  assert.match(route, /messages\.length > 200/);
+  assert.match(route, /m\.content\.length > 8000/);
+  assert.match(route, /m\.thinking\.length > 20/);
+});
+
+test("mission queue validates workload and allocates mission IDs server-side", async () => {
+  const route = await source("src/app/api/missions/queue/route.ts");
+  assert.match(route, /randomUUID/);
+  assert.match(route, /const id = randomUUID\(\)/);
+  assert.doesNotMatch(route, /\bid,\s*title,/);
+  assert.match(route, /goal\.length > 2000/);
+  assert.match(route, /declaredLength > 64 \* 1024/);
+  assert.match(route, /plan\.length > 30/);
+  assert.match(route, /\["once", "daily", "weekly", "monthly"\]/);
+  assert.match(route, /id,\s*queued: runNow/);
+});
+
+test("Nexa chat bounds user messages and history before calling AI providers", async () => {
+  const route = await source("src/app/api/nexa/chat/route.ts");
+  assert.match(route, /64 \* 1024/);
+  assert.match(route, /message\.length > 4000/);
+  assert.match(route, /body\.history\.length > 20/);
+  assert.match(route, /body\.agentNames\.length > 30/);
+});
+
+test("app read endpoint is owner-authenticated and bounds discovery input", async () => {
+  const route = await source("src/app/api/nexa/read-app/route.ts");
+  assert.match(route, /requireAuthUser\(req\)/);
+  assert.match(route, /16 \* 1024/);
+  assert.match(route, /message\.length > 500/);
+  assert.match(route, /listUserAccounts\(userId\)/);
+  assert.match(route, /connectedAccountId: match\.id/);
+});
+
+test("approval endpoint validates bounded request bodies before owner-scoped approval", async () => {
+  const route = await source("src/app/api/nexa/approve-step/route.ts");
+  assert.match(route, /8 \* 1024/);
+  assert.match(route, /typeof body\.taskId === "string"/);
+  assert.match(route, /approveTaskStep/);
+  assert.match(route, /userId: auth\.userId/);
+});
+
+test("billing webhook rejects oversized payloads before signature parsing", async () => {
+  const route = await source("src/app/api/billing/webhook/route.ts");
+  assert.match(route, /declaredLength > 256 \* 1024/);
+  assert.match(route, /rawBody\.length > 256 \* 1024/);
+  assert.match(route, /verifyDodoWebhookSignature/);
+});
+
+test("agent builder bounds message count, message size, and existing employee payload", async () => {
+  const route = await source("src/app/api/agent-builder/route.ts");
+  assert.match(route, /128 \* 1024/);
+  assert.match(route, /messages\.length > 30/);
+  assert.match(route, /m\.content\.length > 6000/);
+  assert.match(route, /JSON\.stringify\(existingAgent\)\.length > 20000/);
+});
+
+test("mission and queue tables have a reproducible owner-scoped schema migration", async () => {
+  const migration = await source("supabase/migrations/20261210103210_restore_missions_and_job_queue_schema.sql");
+  assert.match(migration, /create table if not exists public\.missions/);
+  assert.match(migration, /create table if not exists public\.job_queue/);
+  assert.match(migration, /job_queue_mission_id_idx/);
+  assert.match(migration, /job_queue_user_id_idx/);
+  assert.match(migration, /using \(\(select auth\.uid\(\)\) = user_id\)/);
+});
+
+test("newly created accounts cannot use the existing-account password activation path", async () => {
+  const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
+  assert.match(route, /createdAt >= EXISTING_ACCOUNT_CUTOFF/);
+  assert.match(route, /needsEmailConfirmation:\s*true/);
+  assert.match(route, /verify your email using the link sent to your inbox/i);
+  const signup = await source("src/app/signup/page.tsx");
+  assert.match(signup, /if \(result\.needsConfirmation\)/);
+  assert.match(signup, /setAwaitingConfirm\(true\)/);
+});
+
+test("mission planning and execution validate request shape and size before AI research", async () => {
+  for (const path of ["src/app/api/missions/execute/route.ts", "src/app/api/missions/plan/route.ts"]) {
+    const route = await source(path);
+    assert.match(route, /16 \* 1024/);
+    assert.match(route, /Array\.isArray\(body\)/);
+    assert.match(route, /goal\.length > 2000/);
+  }
+});
+
+test("provider execution endpoints bound request size and retain approval enforcement", async () => {
+  for (const path of [
+    "src/app/api/connections/notion/execute/route.ts",
+    "src/app/api/connections/slack/execute/route.ts",
+    "src/app/api/connections/buffer/execute/route.ts",
+    "src/app/api/connections/ideogram/execute/route.ts",
+  ]) {
+    const route = await source(path);
+    assert.match(route, /64 \* 1024/);
+    assert.match(route, /req\.text\(\)/);
+    assert.match(route, /TextEncoder/);
+    assert.match(route, /requiresApprovedTaskExecution/);
+    assert.match(route, /requireAuthUser/);
+  }
+});
+
+test("team creation validates bounded team metadata and owner-owned employee memberships", async () => {
+  const route = await source("src/app/api/nexa/teams/route.ts");
+  assert.match(route, /64 \* 1024/);
+  assert.match(route, /members\.length > 20/);
+  assert.match(route, /name\.length > 120/);
+  assert.match(route, /\.eq\("owner_user_id", userId\)/);
+  assert.match(route, /\.eq\("user_id", userId\)/);
+});
+
+test("team task assignment validates bounded input and owner membership", async () => {
+  const route = await source("src/app/api/nexa/teams/tasks/route.ts");
+  assert.match(route, /16 \* 1024/);
+  assert.match(route, /title\.length > 200/);
+  assert.match(route, /\.eq\("user_id", userId\)/);
+  assert.match(route, /\.eq\("employee_id", employeeId\)/);
+});
+
+test("web search and support endpoints reject oversized or malformed payloads", async () => {
+  const search = await source("src/app/api/tools/web-search/route.ts");
+  const support = await source("src/app/api/support/route.ts");
+  assert.match(search, /8 \* 1024/);
+  assert.match(search, /req\.text\(\)/);
+  assert.match(search, /TextEncoder/);
+  assert.match(search, /typeof body\.query === "string"/);
+  assert.match(support, /16 \* 1024/);
+  assert.match(support, /req\.text\(\)/);
+  assert.match(support, /TextEncoder/);
+  assert.match(support, /typeof body\.subject === "string"/);
+  assert.match(support, /auth\.userId/);
+});
+
+test("production layout does not depend on a remote Google font for rounded labels", async () => {
+  const layout = await source("src/app/layout.tsx");
+  const css = await source("src/app/globals.css");
+  assert.doesNotMatch(layout, /Fredoka/);
+  assert.match(css, /--font-lego:\s*"Trebuchet MS"/);
+});
+
+test("employee create and update endpoints bound request size, step count and nested config", async () => {
+  const create = await source("src/app/api/agents/route.ts");
+  const update = await source("src/app/api/agents/[id]/route.ts");
+  for (const route of [create, update]) {
+    assert.match(route, /128 \* 1024/);
+    assert.match(route, /length > 30/);
+    assert.match(route, /JSON\.stringify\(s\.config \|\| \{\}\)\.length > 8000/);
+    assert.match(route, /schedule\)\.length > 2000/);
+  }
+});
+
+test("legacy connected-app execution and key approval endpoints bound input payloads", async () => {
+  const composio = await source("src/app/api/composio/execute/route.ts");
+  const composioConnect = await source("src/app/api/composio/connect/route.ts");
+  const composioDisconnect = await source("src/app/api/composio/disconnect/route.ts");
+  const ideogram = await source("src/app/api/connections/ideogram/connect/route.ts");
+  const mcp = await source("src/app/api/connections/mcp/approve/route.ts");
+  assert.match(composio, /64 \* 1024/);
+  assert.match(composio, /req\.text\(\)/);
+  assert.match(composio, /TextEncoder/);
+  for (const route of [composioConnect, composioDisconnect]) {
+    assert.match(route, /8 \* 1024/);
+    assert.match(route, /req\.text\(\)/);
+    assert.match(route, /TextEncoder/);
+  }
+  assert.match(composio, /JSON\.stringify\(args\)\.length > 48 \* 1024/);
+  assert.match(composio, /isWriteToolSlug\(toolSlug\)/);
+  assert.match(ideogram, /apiKey\.length > 2000/);
+  assert.match(mcp, /32 \* 1024/);
+  assert.match(mcp, /assertUserIdMatch/);
 });

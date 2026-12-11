@@ -13,8 +13,11 @@ export const runtime = "nodejs";
  * Activate / renew / cancel Pro only from verified events.
  */
 export async function POST(req: NextRequest) {
+  const declaredLength = Number(req.headers.get("content-length") || 0);
+  if (declaredLength > 256 * 1024) return NextResponse.json({ error: "payload too large" }, { status: 413 });
   const secret = process.env.DODO_PAYMENTS_WEBHOOK_KEY || "";
   const rawBody = await req.text();
+  if (rawBody.length > 256 * 1024) return NextResponse.json({ error: "payload too large" }, { status: 413 });
   const webhookId = req.headers.get("webhook-id") || "";
   const webhookSignature = req.headers.get("webhook-signature") || "";
   const webhookTimestamp = req.headers.get("webhook-timestamp") || "";

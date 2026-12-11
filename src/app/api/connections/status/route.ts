@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
     slack: one("Slack", "slack", slackOAuthConfigured()),
     buffer: one("Buffer", "buffer", bufferOAuthConfigured()),
     ideogram: one("Ideogram", "ideogram", true),
-    mcp: one("Custom tools", "mcp", true),
+    mcp: one("Custom tools", "mcp", false),
   };
 
   return json({

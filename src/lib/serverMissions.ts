@@ -2,9 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  // Mission persistence and queue operations require privileged server access.
+  // Never silently fall back to the public anon key for worker operations.
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
   if (!url || !key) return null;
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -15,7 +15,7 @@ export function hasServerMissions(): boolean {
   return Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
       (process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+        process.env.SUPABASE_SERVICE_KEY)
   );
 }
 
@@ -107,16 +107,17 @@ export async function claimDueJobs(limit = 5) {
   return claimed;
 }
 
-export async function completeJob(id: string) {
+export async function completeJob(id: string, userId: string) {
   const sb = adminClient();
   if (!sb) return;
   await sb
     .from("job_queue")
     .update({ status: "done", updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", userId);
 }
 
-export async function failJob(id: string, err: string, retry = false) {
+export async function failJob(id: string, userId: string, err: string, retry = false) {
   const sb = adminClient();
   if (!sb) return;
   const runAfter = new Date(Date.now() + 60_000).toISOString();
@@ -128,13 +129,23 @@ export async function failJob(id: string, err: string, retry = false) {
       run_after: retry ? runAfter : undefined,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("user_id", userId);
 }
 
-export async function getMissionRow(id: string) {
+export async function getMissionRow(id: string, userId: string) {
   const sb = adminClient();
-  if (!sb) return null;
-  const { data } = await sb.from("missions").select("*").eq("id", id).maybeSingle();
+  if (!sb || !id || !userId) return null;
+  const { data, error } = await sb
+    .from("missions")
+    .select("*")
+    .eq("id", id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) {
+    console.error("[serverMissions] owner-scoped mission lookup failed", error.message);
+    return null;
+  }
   return data;
 }
 

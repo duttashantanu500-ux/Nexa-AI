@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps } from "@/lib/nexa/taskStore";
+import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -17,6 +17,8 @@ import { requireAuthUser } from "@/lib/apiAuth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+const MAX_BODY_BYTES = 16 * 1024;
 
 
 /**
@@ -35,17 +37,34 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const declaredLength = Number(req.headers.get("content-length") || 0);
+  if (declaredLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  }
+
   try {
-    const body = await req.json().catch(() => ({}));
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+      return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    }
+    const body: Record<string, unknown> = rawBody ? JSON.parse(rawBody) : {};
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    }
     const userId = composioUserId(auth.userId);
     // Clear abandoned claims after a conservative timeout. Never replay writes automatically.
     await recoverInterruptedTaskSteps({ userId: auth.userId, staleAfterMs: 10 * 60_000 });
-    const toolkit = String(body.toolkit || "").toLowerCase().trim();
-    const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    const taskId = String(body.taskId || "").trim();
+    const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim() : "";
+    const toolSlug = typeof body.toolSlug === "string" ? body.toolSlug.trim() :
+      typeof body.tool === "string" ? body.tool.trim() : "";
+    const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
     const stepIndex = typeof body.stepIndex === "number" ? body.stepIndex : -1;
-    const message = String(body.message || body.text || "").trim();
+    const message = typeof body.message === "string" ? body.message.trim() :
+      typeof body.text === "string" ? body.text.trim() : "";
 
+    if (toolkit.length > 80 || toolSlug.length > 160 || taskId.length > 128 || message.length > 2000) {
+      return NextResponse.json({ ok: false, error: "One or more request fields are too long." }, { status: 413 });
+    }
     if (!toolSlug) {
       return NextResponse.json({ ok: false, error: "Choose an action to run." }, { status: 400 });
     }
@@ -140,6 +159,7 @@ export async function POST(req: NextRequest) {
       error: verified.status === "failed" ? verified.summary : undefined,
       verified: verified.verified,
     });
+    await syncLinkedTeamTask({ taskId, userId: auth.userId });
 
     if (!result.ok || verified.status === "failed") {
       let error = verified.summary;
