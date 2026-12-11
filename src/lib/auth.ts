@@ -133,29 +133,11 @@ export async function signInWithEmail(params: {
   );
 
   if (needsConfirm) {
-    // Existing user with valid password — confirm account and retry login.
-    try {
-      const res = await fetch("/api/auth/ensure-confirmed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (body?.ok) {
-        const second = await sb.auth.signInWithPassword({ email, password });
-        if (!second.error && second.data.user) {
-          await hydrateLocalFromCloud(second.data.user.id);
-          return {};
-        }
-      }
-    } catch {
-      /* fall through */
-    }
-    // Fallback only if auto-confirm is unavailable
+    // Never send a password to a service-role endpoint to bypass inbox proof.
+    // The login page offers the normal signed Supabase verification email flow.
     return {
       needsEmailConfirm: true,
-      error:
-        "Could not finish sign-in automatically. Please try again in a moment.",
+      error: "Please verify your email using the link sent to your inbox.",
     };
   }
 
