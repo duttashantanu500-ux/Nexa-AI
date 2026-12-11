@@ -9,19 +9,33 @@ import { requireAuthUser } from "@/lib/apiAuth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 45;
+const MAX_BODY_BYTES = 32 * 1024;
 
 /** Build and persist a plan; optionally bind it to an owned team assignment. */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
-    const body = await req.json().catch(() => ({}));
-    const text = String(body.message || body.text || "").trim();
-    const teamTaskId = String(body.teamTaskId || "").trim();
-    const employeeId = String(body.employeeId || "").trim();
-    const userId = composioUserId(auth.userId);
-    if (!text) return NextResponse.json({ ok: false, error: "Message required." }, { status: 400 });
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (declaredLength > MAX_BODY_BYTES) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    }
 
+    const text = typeof body.message === "string" ? body.message.trim() : typeof body.text === "string" ? body.text.trim() : "";
+    const teamTaskId = typeof body.teamTaskId === "string" ? body.teamTaskId.trim() : "";
+    const employeeId = typeof body.employeeId === "string" ? body.employeeId.trim() : "";
+    if (!text) return NextResponse.json({ ok: false, error: "Message required." }, { status: 400 });
+    if (text.length > 4000 || teamTaskId.length > 128 || employeeId.length > 128) return NextResponse.json({ ok: false, error: "Request details are too long." }, { status: 413 });
+
+    const userId = composioUserId(auth.userId);
     let teamTask: { id: string } | null = null;
     if (teamTaskId) {
       if (!employeeId) return NextResponse.json({ ok: false, error: "Employee information is required." }, { status: 400 });
