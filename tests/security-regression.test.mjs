@@ -447,13 +447,20 @@ test("server mission persistence requires a server credential, not the public an
 });
 
 
-test("account confirmation cannot bypass proof of inbox ownership", async () => {
+test("existing accounts can password-verify into login while new accounts still require email confirmation", async () => {
   const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
-  assert.match(route, /Email ownership must be established through Supabase's signed verification/);
+  const auth = await source("src/lib/auth.ts");
+  assert.match(route, /signInWithPassword\(\{ email, password \}\)/);
+  assert.match(route, /EXISTING_ACCOUNT_CUTOFF/);
+  assert.match(route, /createdAt >= EXISTING_ACCOUNT_CUTOFF/);
   assert.match(route, /needsEmailConfirmation:\s*true/);
-  assert.match(route, /status:\s*410/);
-  assert.match(route, /verify your email using the link sent to your inbox/i);
-  assert.doesNotMatch(route, /SUPABASE_SERVICE_ROLE_KEY|updateUserById|email_confirm:\s*true/);
+  assert.match(route, /admin\.auth\.admin\.updateUserById/);
+  assert.match(route, /email_confirm:\s*true/);
+  assert.match(route, /MAX_BODY_BYTES/);
+  assert.match(route, /req\.text\(\)/);
+  assert.match(auth, /fetch\("\/api\/auth\/ensure-confirmed"/);
+  assert.match(auth, /sb\.auth\.signInWithPassword\(\{ email, password \}\)/);
+  assert.match(auth, /hydrateLocalFromCloud\(retry\.data\.user\.id\)/);
 });
 
 
@@ -697,11 +704,14 @@ test("mission and queue tables have a reproducible owner-scoped schema migration
   assert.match(migration, /using \(\(select auth\.uid\(\)\) = user_id\)/);
 });
 
-test("retired account confirmation endpoint never accepts passwords or confirms email addresses", async () => {
+test("newly created accounts cannot use the existing-account password activation path", async () => {
   const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
-  assert.match(route, /export async function POST\(\)/);
-  assert.match(route, /status:\s*410/);
-  assert.doesNotMatch(route, /req\.json|password|updateUserById|email_confirm:\s*true/);
+  assert.match(route, /createdAt >= EXISTING_ACCOUNT_CUTOFF/);
+  assert.match(route, /needsEmailConfirmation:\s*true/);
+  assert.match(route, /verify your email using the link sent to your inbox/i);
+  const signup = await source("src/app/signup/page.tsx");
+  assert.match(signup, /if \(result\.needsConfirmation\)/);
+  assert.match(signup, /setAwaitingConfirm\(true\)/);
 });
 
 test("mission planning and execution validate request shape and size before AI research", async () => {
