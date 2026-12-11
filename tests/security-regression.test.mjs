@@ -722,6 +722,8 @@ test("provider execution endpoints bound request size and retain approval enforc
   ]) {
     const route = await source(path);
     assert.match(route, /64 \* 1024/);
+    assert.match(route, /req\.text\(\)/);
+    assert.match(route, /TextEncoder/);
     assert.match(route, /requiresApprovedTaskExecution/);
     assert.match(route, /requireAuthUser/);
   }
@@ -748,8 +750,12 @@ test("web search and support endpoints reject oversized or malformed payloads", 
   const search = await source("src/app/api/tools/web-search/route.ts");
   const support = await source("src/app/api/support/route.ts");
   assert.match(search, /8 \* 1024/);
+  assert.match(search, /req\.text\(\)/);
+  assert.match(search, /TextEncoder/);
   assert.match(search, /typeof body\.query === "string"/);
   assert.match(support, /16 \* 1024/);
+  assert.match(support, /req\.text\(\)/);
+  assert.match(support, /TextEncoder/);
   assert.match(support, /typeof body\.subject === "string"/);
   assert.match(support, /auth\.userId/);
 });
@@ -774,9 +780,18 @@ test("employee create and update endpoints bound request size, step count and ne
 
 test("legacy connected-app execution and key approval endpoints bound input payloads", async () => {
   const composio = await source("src/app/api/composio/execute/route.ts");
+  const composioConnect = await source("src/app/api/composio/connect/route.ts");
+  const composioDisconnect = await source("src/app/api/composio/disconnect/route.ts");
   const ideogram = await source("src/app/api/connections/ideogram/connect/route.ts");
   const mcp = await source("src/app/api/connections/mcp/approve/route.ts");
   assert.match(composio, /64 \* 1024/);
+  assert.match(composio, /req\.text\(\)/);
+  assert.match(composio, /TextEncoder/);
+  for (const route of [composioConnect, composioDisconnect]) {
+    assert.match(route, /8 \* 1024/);
+    assert.match(route, /req\.text\(\)/);
+    assert.match(route, /TextEncoder/);
+  }
   assert.match(composio, /JSON\.stringify\(args\)\.length > 48 \* 1024/);
   assert.match(composio, /isWriteToolSlug\(toolSlug\)/);
   assert.match(ideogram, /apiKey\.length > 2000/);
