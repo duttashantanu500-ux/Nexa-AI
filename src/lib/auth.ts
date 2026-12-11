@@ -133,12 +133,35 @@ export async function signInWithEmail(params: {
   );
 
   if (needsConfirm) {
-    // Never send a password to a service-role endpoint to bypass inbox proof.
-    // The login page offers the normal signed Supabase verification email flow.
-    return {
-      needsEmailConfirm: true,
-      error: "Please verify your email using the link sent to your inbox.",
-    };
+    // Existing accounts created before the new-signup verification rule can
+    // continue using their password. The server verifies the password with
+    // Supabase Auth and only activates accounts that predate the rollout.
+    try {
+      const response = await fetch("/api/auth/ensure-confirmed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ email, password }),
+      });
+      const activation = await response.json().catch(() => ({}));
+      if (response.ok && activation.ok) {
+        const retry = await sb.auth.signInWithPassword({ email, password });
+        if (!retry.error && retry.data.user) {
+          await hydrateLocalFromCloud(retry.data.user.id);
+          return {};
+        }
+      }
+
+      if (activation.needsEmailConfirmation) {
+        return {
+          needsEmailConfirm: true,
+          error: "Please verify your email using the link sent to your inbox.",
+        };
+      }
+    } catch {
+      // Preserve the normal login error if the activation service is unavailable.
+    }
+    return { error: "Invalid email or password. Please try again." };
   }
 
   if (/invalid login credentials|invalid email or password|invalid/i.test(msg)) {
