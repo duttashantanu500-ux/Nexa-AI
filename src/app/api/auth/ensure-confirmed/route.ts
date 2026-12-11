@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 // Accounts created before this rollout are existing accounts. New accounts
 // must complete Supabase's normal signed email-verification flow.
-const EXISTING_ACCOUNT_CUTOFF = Date.parse("2026-12-11T00:00:00.000Z");
+const EXISTING_ACCOUNT_CUTOFF = Date.parse("2026-12-11T10:08:18.000Z");
 const MAX_BODY_BYTES = 8 * 1024;
 
 export async function POST(req: NextRequest) {
