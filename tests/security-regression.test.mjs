@@ -437,16 +437,13 @@ test("server mission persistence requires a server credential, not the public an
 });
 
 
-test("account confirmation uses shared atomic rate limiting and fails closed", async () => {
+test("account confirmation cannot bypass proof of inbox ownership", async () => {
   const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
-  assert.match(route, /consume_auth_rate_limit/);
-  assert.match(route, /p_limit:\s*10/);
-  assert.match(route, /p_window_seconds:\s*900/);
-  assert.match(route, /status:\s*429/);
-  assert.match(route, /Retry-After/);
-  assert.match(route, /if \(rateError \|\| typeof allowed !== "boolean"\)/);
-  assert.match(route, /status:\s*503/);
-  assert.match(route, /createHash\("sha256"\)/);
+  assert.match(route, /Email ownership must be established through Supabase's signed verification/);
+  assert.match(route, /needsEmailConfirmation:\s*true/);
+  assert.match(route, /status:\s*410/);
+  assert.match(route, /verify your email using the link sent to your inbox/i);
+  assert.doesNotMatch(route, /SUPABASE_SERVICE_ROLE_KEY|updateUserById|email_confirm:\s*true/);
 });
 
 
@@ -690,12 +687,11 @@ test("mission and queue tables have a reproducible owner-scoped schema migration
   assert.match(migration, /using \(\(select auth\.uid\(\)\) = user_id\)/);
 });
 
-test("account confirmation endpoint validates bounded email and password payloads before password checks", async () => {
+test("retired account confirmation endpoint never accepts passwords or confirms email addresses", async () => {
   const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
-  assert.match(route, /8 \* 1024/);
-  assert.match(route, /email\.length > 254/);
-  assert.match(route, /password\.length > 1024/);
-  assert.match(route, /consume_auth_rate_limit/);
+  assert.match(route, /export async function POST\(\)/);
+  assert.match(route, /status:\s*410/);
+  assert.doesNotMatch(route, /req\.json|password|updateUserById|email_confirm:\s*true/);
 });
 
 test("mission planning and execution validate request shape and size before AI research", async () => {
