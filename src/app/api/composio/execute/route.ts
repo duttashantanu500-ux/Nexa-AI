@@ -86,9 +86,9 @@ export async function POST(req: NextRequest) {
     if (!body) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
     const userId = composioUserId(auth.userId);
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    const args =
+    const args: Record<string, unknown> =
       body.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments)
-        ? body.arguments
+        ? body.arguments as Record<string, unknown>
         : {};
     if (JSON.stringify(args).length > 48 * 1024) return NextResponse.json({ ok: false, error: "Action details are too large." }, { status: 413 });
     let connectedAccountId = body.connectedAccountId
