@@ -38,7 +38,7 @@ const CONFIGURE_PATTERNS =
   /\b(change (your |my |the )?schedule|reschedule|working hours?|every (monday|tuesday|wednesday|thursday|friday|saturday|sunday|day|week|month)|add (a )?step|remove (a )?step|rename|update (the )?(role|purpose|instructions|responsibilit)|use (slack|notion|hubspot|buffer)|switch tool|configure|edit (this |the )?employee|pause (scheduled )?work|stop publishing|without (my )?approval|connect another tool)\b/i;
 
 const WORK_PATTERNS =
-  /\b(run|start work|do (the )?work|execute|create (a )?page|save (to|in) notion|post (to|on) slack|send (a )?message|list contacts|create contact|schedule (a )?post|publish|go ahead|do it now|start (a )?new task)\b/i;
+  /\b(run|start work|do (the )?work|execute|create (a )?page|save (to|in) notion|post (to|on) slack|send (a )?message|list contacts|create contact|schedule (a )?post|publish|go ahead|do it now|start (a )?new task|prepare|draft|write|content calendar|hashtags?)\b/i;
 
 const HISTORY_PATTERNS =
   /\b(what did you (do|work on|accomplish)|work(ed)? on (yesterday|today|last week)|history|past runs?|recent (work|runs?|results?)|show (me )?(results?|runs?|history)|performance)\b/i;
@@ -124,6 +124,19 @@ export function classifyEmployeeMessage(
       intent: "configure",
       suggestConfigure: true,
       message: "Updating setup…",
+    };
+  }
+
+  // Content/deliverable asks should not force step configuration when none exist.
+  if (
+    /\b(prepare|draft|write|outline|research|summarize|calendar|captions?|hashtags?|report|ideas?)\b/i.test(
+      t
+    ) &&
+    !/\b(save to notion|post to slack|publish|create a page)\b/i.test(t)
+  ) {
+    return {
+      intent: "chat",
+      message: `${name}. Working on that…`,
     };
   }
 
