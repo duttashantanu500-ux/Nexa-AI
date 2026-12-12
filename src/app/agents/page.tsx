@@ -219,11 +219,7 @@ export default function AgentsPage() {
                     <span className={statusBadgeClass(String(a.status || "active"))}>
                       {String(a.status || "active")}
                     </span>
-                    <button
-                      type="button"
-                      onClick={(e) => openEdit(a, e)}
-                      className="text-sm text-indigo-600"
-                    >
+                    <button type="button" onClick={(e) => openEdit(a, e)} className="text-sm text-indigo-600">
                       Edit
                     </button>
                     <button
@@ -259,11 +255,7 @@ export default function AgentsPage() {
               </div>
               {editError && <p className="mt-2 text-sm text-red-600">{editError}</p>}
               <div className="mt-5 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditId(null)}
-                  className="rounded-lg px-3 py-2 text-sm text-zinc-600"
-                >
+                <button type="button" onClick={() => setEditId(null)} className="rounded-lg px-3 py-2 text-sm text-zinc-600">
                   Cancel
                 </button>
                 <button
