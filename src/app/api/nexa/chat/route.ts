@@ -15,10 +15,56 @@ function getApiKey(...names: string[]): string | null {
   return null;
 }
 
+/** Deterministic useful output when LLM providers are down — never pretend apps were updated. */
+function deliverableFallback(message: string, agentName?: string): string | null {
+  const t = message.toLowerCase();
+  const who = agentName || "this employee";
+
+  if (\b(content calendar|calendar|captions?|hashtags?)\b/i.test(message)) {
+    return (
+      `${who} — draft content calendar (edit before publishing):\n\n` +
+      `Day 1 — Launch teaser\nCaption: We're building something teams will actually use. Soft launch this week.\nHashtags: #SaaS #ProductLaunch #Startup\n\n` +
+      `Day 2 — Problem framing\nCaption: Context-switching kills focus. Here's the workflow pain we're solving.\nHashtags: #Productivity #WorkOS #Founders\n\n` +
+      `Day 3 — Feature highlight\nCaption: One place for AI employees, connections, and the Work Board.\nHashtags: #AIagents #Automation #B2B\n\n` +
+      `Day 4 — Social proof / use case\nCaption: Hire a role once. Reuse it for weekly content, research, and ops.\nHashtags: #AIEmployees #NoCode #Growth\n\n` +
+      `Day 5 — CTA\nCaption: Start free — hire your first AI employee in minutes.\nHashtags: #GetStarted #SaaSTools #BuildInPublic\n\n` +
+      `Note: This is a draft only. Nothing was posted to connected apps.`
+    );
+  }
+
+  if (\b(draft|write|outline|prepare|suggest|ideas?|report|script|email)\b/i.test(message)) {
+    return (
+      `${who} — structured draft:\n\n` +
+      `1. Goal: ${message.slice(0, 160)}\n` +
+      `2. Audience: your customers / team\n` +
+      `3. Outline:\n` +
+      `   • Opening hook\n` +
+      `   • 3 key points with concrete examples\n` +
+      `   • Clear next step / CTA\n` +
+      `4. Suggested tone: clear, specific, no hype\n\n` +
+      `Reply with constraints (length, channel, brand voice) and I'll refine. Nothing was sent externally.`
+    );
+  }
+
+  if (\b(research|summarize|analyze|competitive)\b/i.test(message)) {
+    return (
+      `${who} — research plan:\n\n` +
+      `• Scope: ${message.slice(0, 160)}\n` +
+      `• Sources to check: product site, pricing, changelog, G2/Capterra, recent posts\n` +
+      `• Deliverable: 5 bullet findings + risks + opportunities\n` +
+      `• Connect Notion/Drive if you want this saved to a workspace\n\n` +
+      `No external tools were run for this reply.`
+    );
+  }
+
+  return null;
+}
+
 /**
  * POST /api/nexa/chat
  * Grounded conversational help for Nexa product questions.
  * Does NOT execute tools — caller handles app operations.
+ * Optional body.systemHint steers employee deliverable replies.
  */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
@@ -33,7 +79,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const system = buildNexaSystemPrompt({
+    const systemHint =
+      typeof body.systemHint === "string" && body.systemHint.trim()
+        ? body.systemHint.trim().slice(0, 1500)
+        : "";
+
+    let system = buildNexaSystemPrompt({
       userName: body.userName ? String(body.userName) : undefined,
       agentNames: Array.isArray(body.agentNames) ? body.agentNames.map(String) : [],
       connectedLabels: Array.isArray(body.connectedLabels)
@@ -44,6 +95,15 @@ export async function POST(req: NextRequest) {
       recentRunCount: Number(body.recentRunCount) || 0,
       failedRunCount: Number(body.failedRunCount) || 0,
     });
+
+    if (systemHint) {
+      system +=
+        "\n\n---\nEmployee mode:\n" +
+        systemHint +
+        "\nProduce concrete, structured, useful output for the user request. " +
+        "Do not claim external apps were updated unless a tool ran. " +
+        "Prefer calendars, drafts, outlines, and lists over generic product help.";
+    }
 
     const history = Array.isArray(body.history)
       ? body.history
@@ -95,7 +155,7 @@ export async function POST(req: NextRequest) {
       attempts.push(async () =>
         callGemini({
           apiKey: geminiKey,
-          model: getApiKey("GEMINI_MODEL") || "gemini-3.8-flash",
+          model: getApiKey("GEMINI_MODEL") || "gemini-2.0-flash",
           system,
           messages: [...history, { role: "user", content: message }],
         })
@@ -127,7 +187,7 @@ export async function POST(req: NextRequest) {
       attempts.push(async () =>
         callOpenAICompat({
           baseUrl: "https://openrouter.ai/api/v1",
-          model: getApiKey("OPENROUTER_MODEL") || "google/gemini-3.8-flash",
+          model: getApiKey("OPENROUTER_MODEL") || "google/gemini-2.0-flash-001",
           apiKey: openrouterKey,
           messages,
           jsonMode: false,
@@ -163,7 +223,7 @@ export async function POST(req: NextRequest) {
         if (text && text.trim().length > 8) {
           return NextResponse.json({
             ok: true,
-            message: scrubPublicText(text).slice(0, 2500),
+            message: scrubPublicText(text).slice(0, 3500),
           });
         }
       } catch {
@@ -171,12 +231,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Deterministic grounded fallback when no model answers
-    const labels: string[] = Array.isArray(body.connectedLabels)
-      ? body.connectedLabels.map(String)
-      : [];
     const agents: string[] = Array.isArray(body.agentNames)
       ? body.agentNames.map(String)
+      : [];
+    const agentName = agents[0];
+
+    // Employee deliverable path: never return generic workforce help
+    if (systemHint) {
+      const crafted = deliverableFallback(message, agentName);
+      if (crafted) {
+        return NextResponse.json({
+          ok: true,
+          message: crafted,
+          fallback: true,
+        });
+      }
+    }
+
+    const labels: string[] = Array.isArray(body.connectedLabels)
+      ? body.connectedLabels.map(String)
       : [];
     let fallback =
       "I help with your AI team, connected apps, hiring, and Work Board. ";
