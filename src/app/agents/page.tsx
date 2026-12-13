@@ -189,7 +189,7 @@ export default function AgentsPage() {
         {agents.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-zinc-200 bg-white px-6 py-12 text-center dark:border-zinc-800 dark:bg-zinc-900">
             <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 dark:bg-indigo-950/40">
-              <RobotAvatar id="cobalt" size={40} />
+              <RobotAvatar id="cobalt" size="sm" />
             </div>
             <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">No employees on your team yet</p>
             <p className="mt-1 text-sm text-zinc-500">
@@ -210,7 +210,7 @@ export default function AgentsPage() {
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <Link href={`/agents/${a.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-                      <RobotAvatar id={avatarId} size={40} />
+                      <RobotAvatar id={avatarId} size="sm" />
                       <div className="min-w-0">
                         <p className="truncate font-medium text-zinc-900 dark:text-zinc-100">{a.name}</p>
                         <p className="truncate text-sm text-zinc-500">{a.description || a.purpose || "AI employee"}</p>
