@@ -17,10 +17,9 @@ function getApiKey(...names: string[]): string | null {
 
 /** Deterministic useful output when LLM providers are down — never pretend apps were updated. */
 function deliverableFallback(message: string, agentName?: string): string | null {
-  const t = message.toLowerCase();
   const who = agentName || "this employee";
 
-  if (\b(content calendar|calendar|captions?|hashtags?)\b/i.test(message)) {
+  if (/\b(content calendar|calendar|captions?|hashtags?)\b/i.test(message)) {
     return (
       `${who} — draft content calendar (edit before publishing):\n\n` +
       `Day 1 — Launch teaser\nCaption: We're building something teams will actually use. Soft launch this week.\nHashtags: #SaaS #ProductLaunch #Startup\n\n` +
@@ -32,7 +31,7 @@ function deliverableFallback(message: string, agentName?: string): string | null
     );
   }
 
-  if (\b(draft|write|outline|prepare|suggest|ideas?|report|script|email)\b/i.test(message)) {
+  if (/\b(draft|write|outline|prepare|suggest|ideas?|report|script|email)\b/i.test(message)) {
     return (
       `${who} — structured draft:\n\n` +
       `1. Goal: ${message.slice(0, 160)}\n` +
@@ -46,7 +45,7 @@ function deliverableFallback(message: string, agentName?: string): string | null
     );
   }
 
-  if (\b(research|summarize|analyze|competitive)\b/i.test(message)) {
+  if (/\b(research|summarize|analyze|competitive)\b/i.test(message)) {
     return (
       `${who} — research plan:\n\n` +
       `• Scope: ${message.slice(0, 160)}\n` +
