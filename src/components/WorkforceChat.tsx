@@ -389,8 +389,16 @@ export function WorkforceChat({
         return;
       }
 
-      if (result.intent === "plan" || result.intent === "work") {
+      if (result.intent === "app_operation" && result.toolkit) {
+        // Multi-step already handled above; single-app ops can still go through plan for safety
         await requestPlan(text);
+        setBusy(false);
+        return;
+      }
+
+      if (result.navigateTo) {
+        setLines((prev) => [...prev, { role: "assistant", content: result.message }]);
+        window.setTimeout(() => router.push(result.navigateTo!), 300);
         setBusy(false);
         return;
       }
