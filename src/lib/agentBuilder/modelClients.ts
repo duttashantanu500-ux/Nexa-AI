@@ -1,5 +1,5 @@
 /**
- * Shared LLM HTTP clients for the AI Employee Builder.
+ * Shared LLM HTTP clients for the AI Employee Builder and Nexa chat.
  */
 
 async function fetchWithTimeout(
@@ -47,7 +47,12 @@ export async function callOpenAICompat(params: {
   );
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    console.error("[agent-builder] provider HTTP", res.status, params.model, errText.slice(0, 200));
+    console.error(
+      "[modelClients] openai-compat HTTP",
+      res.status,
+      params.model,
+      errText.slice(0, 240)
+    );
     // Retry once without json mode if provider rejected it
     if (params.jsonMode && (res.status === 400 || res.status === 404)) {
       return callOpenAICompat({ ...params, jsonMode: false });
@@ -65,12 +70,22 @@ export async function callGemini(params: {
   model: string;
   system: string;
   messages: { role: string; content: string }[];
+  /** When true, ask Gemini for JSON. Default false for free-form chat. */
+  jsonMode?: boolean;
 }): Promise<string | null> {
   const contents = params.messages.map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: [{ text: m.content }],
   }));
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${params.model}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.2,
+  };
+  if (params.jsonMode) {
+    generationConfig.responseMimeType = "application/json";
+  }
+
   const res = await fetchWithTimeout(
     url,
     {
@@ -79,22 +94,37 @@ export async function callGemini(params: {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: params.system }] },
         contents,
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: "application/json",
-        },
+        generationConfig,
       }),
     },
     28000
   );
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    console.error("[agent-builder] gemini HTTP", res.status, params.model, errText.slice(0, 200));
+    console.error(
+      "[modelClients] gemini HTTP",
+      res.status,
+      params.model,
+      errText.slice(0, 240)
+    );
+    // Retry once without JSON mime if rejected
+    if (params.jsonMode && (res.status === 400 || res.status === 404)) {
+      return callGemini({ ...params, jsonMode: false });
+    }
     return null;
   }
   const data = (await res.json().catch(() => ({}))) as {
     candidates?: { content?: { parts?: { text?: string }[] } }[];
+    error?: { message?: string };
   };
+  if (data.error?.message) {
+    console.error(
+      "[modelClients] gemini error",
+      params.model,
+      String(data.error.message).slice(0, 200)
+    );
+    return null;
+  }
   const parts = data.candidates?.[0]?.content?.parts || [];
   return parts.map((p) => p.text || "").join("").trim() || null;
 }
@@ -118,13 +148,18 @@ export async function callOllama(params: {
   const body: Record<string, unknown> = {
     model: params.model,
     messages: params.messages.map((m) => ({
-      role: m.role === "assistant" ? "assistant" : m.role === "system" ? "system" : "user",
+      role:
+        m.role === "assistant"
+          ? "assistant"
+          : m.role === "system"
+            ? "system"
+            : "user",
       content: m.content,
     })),
     stream: false,
     options: { temperature: 0.2 },
   };
-  if (params.jsonFormat !== false) {
+  if (params.jsonFormat) {
     body.format = "json";
   }
 
@@ -142,10 +177,14 @@ export async function callOllama(params: {
   );
 
   if (!res.ok) {
-    // Do not log request body or key; status + short body only
     const errText = await res.text().catch(() => "");
-    console.error("[agent-builder] ollama HTTP", res.status, params.model, errText.slice(0, 160));
-    if (params.jsonFormat !== false && (res.status === 400 || res.status === 422)) {
+    console.error(
+      "[modelClients] ollama HTTP",
+      res.status,
+      params.model,
+      errText.slice(0, 160)
+    );
+    if (params.jsonFormat && (res.status === 400 || res.status === 422)) {
       return callOllama({ ...params, jsonFormat: false });
     }
     return null;
@@ -156,7 +195,11 @@ export async function callOllama(params: {
     error?: string;
   };
   if (data.error) {
-    console.error("[agent-builder] ollama error", params.model, String(data.error).slice(0, 160));
+    console.error(
+      "[modelClients] ollama error",
+      params.model,
+      String(data.error).slice(0, 160)
+    );
     return null;
   }
   return data.message?.content?.trim() || null;
