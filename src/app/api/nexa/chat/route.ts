@@ -145,12 +145,12 @@ export async function POST(req: NextRequest) {
     };
     const attempts: NamedAttempt[] = [];
 
-    // Prefer Gemini — try several model ids (keys often enable different ones)
+    // Prefer Gemini — model ids from live API error guidance (Dec 2026)
     if (geminiKey) {
       const preferred = getApiKey("GEMINI_MODEL");
       const geminiModels = preferred
         ? [preferred]
-        : ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-flash-latest"];
+        : ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"];
       for (const model of geminiModels) {
         attempts.push({
           name: "gemini",
@@ -167,7 +167,7 @@ export async function POST(req: NextRequest) {
       }
     }
     if (groqKey) {
-      const model = getApiKey("GROQ_MODEL") || "llama-3.3-70b-versatile";
+      const model = getApiKey("GROQ_MODEL") || "llama-3.1-8b-instant";
       attempts.push({
         name: "groq",
         model,
@@ -212,7 +212,7 @@ export async function POST(req: NextRequest) {
       });
     }
     if (openrouterKey) {
-      const model = getApiKey("OPENROUTER_MODEL") || "google/gemini-2.0-flash-001";
+      const model = getApiKey("OPENROUTER_MODEL") || "google/gemini-2.5-flash";
       attempts.push({
         name: "openrouter",
         model,
