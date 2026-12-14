@@ -155,14 +155,14 @@ export async function completeAgentBuilder(params: {
   if (ollamaKey) {
     for (const model of ollamaModels) {
       attempts.push(async () => {
-        const text = await callOllama({
+        const res = await callOllama({
           baseUrl: ollamaBase,
           model,
           apiKey: ollamaKey,
           messages: textMessages,
           jsonFormat: true,
         });
-        return text ? { text, provider: `ollama:${model}` } : null;
+        return res.ok ? { text: res.text, provider: `ollama:${model}` } : null;
       });
     }
   }
@@ -170,60 +170,61 @@ export async function completeAgentBuilder(params: {
   if (groqKey) {
     for (const model of ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]) {
       attempts.push(async () => {
-        const text = await callOpenAICompat({
+        const res = await callOpenAICompat({
           baseUrl: "https://api.groq.com/openai/v1",
           model,
           apiKey: groqKey,
           messages: textMessages,
           jsonMode: true,
         });
-        return text ? { text, provider: `groq:${model}` } : null;
+        return res.ok ? { text: res.text, provider: `groq:${model}` } : null;
       });
     }
   }
   if (geminiKey) {
     for (const model of ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]) {
       attempts.push(async () => {
-        const text = await callGemini({
+        const res = await callGemini({
           apiKey: geminiKey,
           model,
           system,
           messages: recent,
+          jsonMode: true,
         });
-        return text ? { text, provider: `gemini:${model}` } : null;
+        return res.ok ? { text: res.text, provider: `gemini:${model}` } : null;
       });
     }
   }
   if (deepseekKey) {
     attempts.push(async () => {
-      const text = await callOpenAICompat({
+      const res = await callOpenAICompat({
         baseUrl: "https://api.deepseek.com",
         model: "deepseek-chat",
         apiKey: deepseekKey,
         messages: textMessages,
         jsonMode: true,
       });
-      return text ? { text, provider: "deepseek" } : null;
+      return res.ok ? { text: res.text, provider: "deepseek" } : null;
     });
   }
   if (openaiKey) {
     for (const model of ["gpt-4o-mini", "gpt-4o"]) {
       attempts.push(async () => {
-        const text = await callOpenAICompat({
+        const res = await callOpenAICompat({
           baseUrl: "https://api.openai.com/v1",
           model,
           apiKey: openaiKey,
           messages: textMessages,
           jsonMode: true,
         });
-        return text ? { text, provider: `openai:${model}` } : null;
+        return res.ok ? { text: res.text, provider: `openai:${model}` } : null;
       });
     }
   }
   if (openrouterKey) {
     for (const model of ["deepseek/deepseek-chat-v3-0324", "google/gemini-2.5-flash"]) {
       attempts.push(async () => {
-        const text = await callOpenAICompat({
+        const res = await callOpenAICompat({
           baseUrl: "https://openrouter.ai/api/v1",
           model,
           apiKey: openrouterKey,
@@ -234,7 +235,7 @@ export async function completeAgentBuilder(params: {
             "X-Title": "Nexa AI Employee Builder",
           },
         });
-        return text ? { text, provider: `openrouter:${model}` } : null;
+        return res.ok ? { text: res.text, provider: `openrouter:${model}` } : null;
       });
     }
   }
@@ -244,14 +245,14 @@ export async function completeAgentBuilder(params: {
     const nexaKey = process.env.NEXA_MODEL_API_KEY || process.env.NEXA_OWN_MODEL_KEY || "nexa-local";
     const nexaModel = process.env.NEXA_MODEL_NAME || process.env.NEXA_OWN_MODEL_NAME || "nexa-default";
     attempts.push(async () => {
-      const text = await callOpenAICompat({
+      const res = await callOpenAICompat({
         baseUrl: nexaBase.endsWith("/v1") ? nexaBase : `${nexaBase}/v1`,
         model: nexaModel,
         apiKey: nexaKey,
         messages: textMessages,
         jsonMode: true,
       });
-      return text ? { text, provider: "nexa" } : null;
+      return res.ok ? { text: res.text, provider: "nexa" } : null;
     });
   }
 
@@ -420,138 +421,68 @@ function localFallbackProposal(
   connections?: Record<string, string>
 ): Record<string, unknown> | null {
   const t = userText.toLowerCase();
-  if (/notion/.test(t) || /research|report|marketing|summar/.test(t)) {
-    const wantsResearch = /research|report|marketing|summar|brief|analysis/.test(t);
-    const steps: any[] = [];
-    if (wantsResearch) {
-      steps.push({
-        actionId: "local_data.list_from_text",
-        name: "Collect research notes",
-        config: {},
-        onError: "stop",
-        requiresApproval: false,
-      });
-      steps.push({
-        actionId: "local_data.report",
-        name: "Write summary",
-        config: { title: "Research summary" },
-        onError: "stop",
-        requiresApproval: false,
-      });
-    }
+  if (!t || t.length < 8) return null;
+  const wantsNotion = /notion/.test(t);
+  const wantsSlack = /slack/.test(t);
+  const wantsGmail = /gmail|inbox|email/.test(t);
+  const wantsGithub = /github/.test(t);
+  const nameMatch = userText.match(
+    /(?:hire|create|build|make)\s+(?:an?\s+)?([A-Za-z][A-Za-z0-9 \-]{2,40}?)(?:\s+employee|\s+agent|$)/i
+  );
+  const name = nameMatch ? nameMatch[1].trim() : "AI employee";
+  const steps: { actionId: string; name: string; config: Record<string, unknown>; onError: string; requiresApproval: boolean }[] = [];
+  if (wantsNotion) {
     steps.push({
       actionId: "notion.create_page",
-      name: "Save to Notion",
+      name: "Create Notion page",
       config: {},
       onError: "stop",
       requiresApproval: false,
     });
-    return {
-      name: wantsResearch ? "Research employee" : "Notion employee",
-      description: wantsResearch
-        ? "Researches a topic, writes a short summary, and saves it to Notion."
-        : "Creates structured pages in Notion from your brief.",
-      purpose: wantsResearch
-        ? "Turn a research request into a Notion page"
-        : "Create Notion pages from instructions",
-      trigger: "manual",
-      schedule: { frequency: "once", time: "09:00", timezone: "UTC", enabled: false },
-      steps,
-      notes: connections?.notion === "connected" ? "" : "Connect Notion before live runs.",
-    };
   }
-  if (/slack/.test(t)) {
-    return {
-      name: "Slack updates employee",
-      description: "Posts clear updates to a Slack channel you choose.",
-      purpose: "Keep the team informed in Slack",
-      trigger: "manual",
-      schedule: { frequency: "once", time: "09:00", timezone: "UTC", enabled: false },
-      steps: [
-        {
-          actionId: "slack.post_message",
-          name: "Post Slack message",
-          config: {},
-          onError: "stop",
-          requiresApproval: false,
-        },
-      ],
-      notes: connections?.slack === "connected" ? "" : "Connect Slack before live runs.",
-    };
+  if (wantsSlack) {
+    steps.push({
+      actionId: "slack.post_message",
+      name: "Post Slack update",
+      config: {},
+      onError: "stop",
+      requiresApproval: false,
+    });
   }
-  if (/gmail|inbox|email/.test(t)) {
-    return {
-      name: "Inbox helper",
-      description: "Reads recent Gmail messages and summarizes next actions.",
-      purpose: "Triage the inbox with live Gmail data",
-      trigger: "manual",
-      schedule: { frequency: "once", time: "09:00", timezone: "UTC", enabled: false },
-      steps: [
-        {
-          actionId: "composio:GMAIL_FETCH_EMAILS",
-          name: "Fetch recent emails",
-          config: { max_results: "10" },
-          onError: "stop",
-          requiresApproval: false,
-        },
-        {
-          actionId: "local_data.report",
-          name: "Summarize next actions",
-          config: { title: "Inbox summary" },
-          onError: "stop",
-          requiresApproval: false,
-        },
-      ],
-      notes:
-        connections?.gmail === "connected" || connections?.googlemail === "connected"
-          ? ""
-          : "Connect Gmail under Connections before live runs.",
-    };
+  if (wantsGmail) {
+    steps.push({
+      actionId: "composio:GMAIL_FETCH_EMAILS",
+      name: "Fetch Gmail",
+      config: {},
+      onError: "stop",
+      requiresApproval: false,
+    });
   }
-  if (/github|repo/.test(t)) {
-    return {
-      name: "GitHub watcher",
-      description: "Lists repositories for the connected GitHub account.",
-      purpose: "Surface GitHub repos for review",
-      trigger: "manual",
-      schedule: { frequency: "once", time: "09:00", timezone: "UTC", enabled: false },
-      steps: [
-        {
-          actionId: "composio:GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER",
-          name: "List repositories",
-          config: {},
-          onError: "stop",
-          requiresApproval: false,
-        },
-      ],
-      notes: connections?.github === "connected" ? "" : "Connect GitHub under Connections before live runs.",
-    };
+  if (wantsGithub) {
+    steps.push({
+      actionId: "composio:GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER",
+      name: "List GitHub repos",
+      config: {},
+      onError: "stop",
+      requiresApproval: false,
+    });
   }
-  if (/hire|employee|assistant|role|ops|sales|content/.test(t)) {
-    return {
-      name: "Operations employee",
-      description: "Captures the brief, produces a short report, and is ready for app steps you add.",
-      purpose: "Turn a work brief into a structured result",
-      trigger: "manual",
-      schedule: { frequency: "once", time: "09:00", timezone: "UTC", enabled: false },
-      steps: [
-        {
-          actionId: "local_data.note",
-          name: "Capture brief",
-          config: {},
-          onError: "stop",
-          requiresApproval: false,
-        },
-        {
-          actionId: "local_data.report",
-          name: "Produce report",
-          config: { title: "Work report" },
-          onError: "stop",
-          requiresApproval: false,
-        },
-      ],
-      notes: "Add Slack or Notion steps after connecting those apps.",
-    };
+  if (!steps.length) {
+    steps.push({
+      actionId: "local_data.note",
+      name: "Capture notes",
+      config: { text: userText.slice(0, 500) },
+      onError: "stop",
+      requiresApproval: false,
+    });
   }
-  return null;
+  return {
+    name,
+    description: userText.slice(0, 240),
+    purpose: userText.slice(0, 240),
+    trigger: "manual",
+    schedule: { frequency: "once", time: "09:00", timezone: "UTC", enabled: false },
+    steps,
+    notes: connections && Object.keys(connections).length ? "" : "Connect apps to unlock full steps.",
+  };
 }
