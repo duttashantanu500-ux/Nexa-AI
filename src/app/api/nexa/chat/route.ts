@@ -78,6 +78,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const wantDebug = Boolean(body.debug);
+
     const systemHint =
       typeof body.systemHint === "string" && body.systemHint.trim()
         ? body.systemHint.trim().slice(0, 1500)
@@ -136,68 +138,94 @@ export async function POST(req: NextRequest) {
     const openrouterKey = getApiKey("OPENROUTER_API_KEY");
     const ollamaKey = getApiKey("OLLAMA_API_KEY");
 
-    type Attempt = () => Promise<string | null>;
-    const attempts: Attempt[] = [];
+    type NamedAttempt = {
+      name: string;
+      model: string;
+      run: () => Promise<string | null>;
+    };
+    const attempts: NamedAttempt[] = [];
 
-    if (groqKey) {
-      attempts.push(async () =>
-        callOpenAICompat({
-          baseUrl: "https://api.groq.com/openai/v1",
-          model: getApiKey("GROQ_MODEL") || "llama-3.3-70b-versatile",
-          apiKey: groqKey,
-          messages,
-          jsonMode: false,
-        })
-      );
-    }
+    // Prefer Gemini first — primary model for this project
     if (geminiKey) {
-      attempts.push(async () =>
-        callGemini({
-          apiKey: geminiKey,
-          model: getApiKey("GEMINI_MODEL") || "gemini-2.0-flash",
-          system,
-          messages: [...history, { role: "user", content: message }],
-        })
-      );
+      const model = getApiKey("GEMINI_MODEL") || "gemini-2.0-flash";
+      attempts.push({
+        name: "gemini",
+        model,
+        run: () =>
+          callGemini({
+            apiKey: geminiKey,
+            model,
+            system,
+            messages: [...history, { role: "user", content: message }],
+            jsonMode: false,
+          }),
+      });
+    }
+    if (groqKey) {
+      const model = getApiKey("GROQ_MODEL") || "llama-3.3-70b-versatile";
+      attempts.push({
+        name: "groq",
+        model,
+        run: () =>
+          callOpenAICompat({
+            baseUrl: "https://api.groq.com/openai/v1",
+            model,
+            apiKey: groqKey,
+            messages,
+            jsonMode: false,
+          }),
+      });
     }
     if (openaiKey) {
-      attempts.push(async () =>
-        callOpenAICompat({
-          baseUrl: "https://api.openai.com/v1",
-          model: getApiKey("OPENAI_MODEL") || "gpt-4o-mini",
-          apiKey: openaiKey,
-          messages,
-          jsonMode: false,
-        })
-      );
+      const model = getApiKey("OPENAI_MODEL") || "gpt-4o-mini";
+      attempts.push({
+        name: "openai",
+        model,
+        run: () =>
+          callOpenAICompat({
+            baseUrl: "https://api.openai.com/v1",
+            model,
+            apiKey: openaiKey,
+            messages,
+            jsonMode: false,
+          }),
+      });
     }
     if (deepseekKey) {
-      attempts.push(async () =>
-        callOpenAICompat({
-          baseUrl: "https://api.deepseek.com",
-          model: getApiKey("DEEPSEEK_MODEL") || "deepseek-chat",
-          apiKey: deepseekKey,
-          messages,
-          jsonMode: false,
-        })
-      );
+      const model = getApiKey("DEEPSEEK_MODEL") || "deepseek-chat";
+      attempts.push({
+        name: "deepseek",
+        model,
+        run: () =>
+          callOpenAICompat({
+            baseUrl: "https://api.deepseek.com",
+            model,
+            apiKey: deepseekKey,
+            messages,
+            jsonMode: false,
+          }),
+      });
     }
     if (openrouterKey) {
-      attempts.push(async () =>
-        callOpenAICompat({
-          baseUrl: "https://openrouter.ai/api/v1",
-          model: getApiKey("OPENROUTER_MODEL") || "google/gemini-2.0-flash-001",
-          apiKey: openrouterKey,
-          messages,
-          jsonMode: false,
-          extraHeaders: {
-            "HTTP-Referer":
-              process.env.NEXT_PUBLIC_APP_URL ||
-              "https://www.nexaiintelligence.online",
-            "X-Title": "Nexa",
-          },
-        })
-      );
+      const model = getApiKey("OPENROUTER_MODEL") || "google/gemini-2.0-flash-001";
+      attempts.push({
+        name: "openrouter",
+        model,
+        run: () =>
+          callOpenAICompat({
+            baseUrl: "https://openrouter.ai/api/v1",
+            model,
+            apiKey: openrouterKey,
+            messages,
+            jsonMode: false,
+            extraHeaders: {
+              "HTTP-Referer":
+                process.env.NEXT_PUBLIC_APP_URL ||
+                "https://www.nexaiintelligence.online",
+              "X-Title": "Nexa",
+            },
+          }),
+      });
     }
     if (ollamaKey) {
       const base = (
@@ -205,30 +233,57 @@ export async function POST(req: NextRequest) {
         process.env.OLLAMA_HOST ||
         "https://ollama.com/api"
       ).replace(/\/$/, "");
-      attempts.push(async () =>
-        callOllama({
-          baseUrl: base,
-          model: (process.env.OLLAMA_MODEL || "gpt-oss:20b").split(",")[0].trim(),
-          apiKey: ollamaKey,
-          messages,
-          jsonFormat: false,
-        })
-      );
+      const model = (process.env.OLLAMA_MODEL || "gpt-oss:20b").split(",")[0].trim();
+      attempts.push({
+        name: "ollama",
+        model,
+        run: () =>
+          callOllama({
+            baseUrl: base,
+            model,
+            apiKey: ollamaKey,
+            messages,
+            jsonFormat: false,
+          }),
+      });
     }
+
+    const attemptLog: { name: string; model: string; ok: boolean; detail?: string }[] =
+      [];
 
     for (const attempt of attempts) {
       try {
-        const text = await attempt();
+        const text = await attempt.run();
         if (text && text.trim().length > 8) {
+          attemptLog.push({ name: attempt.name, model: attempt.model, ok: true });
           return NextResponse.json({
             ok: true,
             message: scrubPublicText(text).slice(0, 3500),
+            provider: attempt.name,
+            model: attempt.model,
+            ...(wantDebug ? { attempts: attemptLog } : {}),
           });
         }
-      } catch {
-        /* next */
+        attemptLog.push({
+          name: attempt.name,
+          model: attempt.model,
+          ok: false,
+          detail: "empty_or_short",
+        });
+      } catch (e) {
+        attemptLog.push({
+          name: attempt.name,
+          model: attempt.model,
+          ok: false,
+          detail: e instanceof Error ? e.message.slice(0, 120) : "throw",
+        });
       }
     }
+
+    console.error(
+      "[nexa/chat] all providers failed",
+      attemptLog.map((a) => `${a.name}:${a.model}:${a.detail || "fail"}`).join(" | ")
+    );
 
     const agents: string[] = Array.isArray(body.agentNames)
       ? body.agentNames.map(String)
@@ -243,6 +298,7 @@ export async function POST(req: NextRequest) {
           ok: true,
           message: crafted,
           fallback: true,
+          ...(wantDebug ? { attempts: attemptLog } : {}),
         });
       }
     }
@@ -256,7 +312,12 @@ export async function POST(req: NextRequest) {
     if (agents[0]) fallback += `Or open “${agents[0]}”. `;
     fallback += "Say list my team, what’s connected, or hire an employee.";
 
-    return NextResponse.json({ ok: true, message: fallback, fallback: true });
+    return NextResponse.json({
+      ok: true,
+      message: fallback,
+      fallback: true,
+      ...(wantDebug ? { attempts: attemptLog } : {}),
+    });
   } catch {
     return NextResponse.json(
       { ok: false, error: "Chat unavailable" },
