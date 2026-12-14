@@ -141,25 +141,30 @@ export async function POST(req: NextRequest) {
     type NamedAttempt = {
       name: string;
       model: string;
-      run: () => Promise<string | null>;
+      run: () => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
     };
     const attempts: NamedAttempt[] = [];
 
-    // Prefer Gemini first — primary model for this project
+    // Prefer Gemini — try several model ids (keys often enable different ones)
     if (geminiKey) {
-      const model = getApiKey("GEMINI_MODEL") || "gemini-2.0-flash";
-      attempts.push({
-        name: "gemini",
-        model,
-        run: () =>
-          callGemini({
-            apiKey: geminiKey,
-            model,
-            system,
-            messages: [...history, { role: "user", content: message }],
-            jsonMode: false,
-          }),
-      });
+      const preferred = getApiKey("GEMINI_MODEL");
+      const geminiModels = preferred
+        ? [preferred]
+        : ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-flash-latest"];
+      for (const model of geminiModels) {
+        attempts.push({
+          name: "gemini",
+          model,
+          run: () =>
+            callGemini({
+              apiKey: geminiKey,
+              model,
+              system,
+              messages: [...history, { role: "user", content: message }],
+              jsonMode: false,
+            }),
+        });
+      }
     }
     if (groqKey) {
       const model = getApiKey("GROQ_MODEL") || "llama-3.3-70b-versatile";
@@ -253,12 +258,12 @@ export async function POST(req: NextRequest) {
 
     for (const attempt of attempts) {
       try {
-        const text = await attempt.run();
-        if (text && text.trim().length > 8) {
+        const result = await attempt.run();
+        if (result.ok && result.text.trim().length > 8) {
           attemptLog.push({ name: attempt.name, model: attempt.model, ok: true });
           return NextResponse.json({
             ok: true,
-            message: scrubPublicText(text).slice(0, 3500),
+            message: scrubPublicText(result.text).slice(0, 3500),
             provider: attempt.name,
             model: attempt.model,
             ...(wantDebug ? { attempts: attemptLog } : {}),
@@ -268,7 +273,7 @@ export async function POST(req: NextRequest) {
           name: attempt.name,
           model: attempt.model,
           ok: false,
-          detail: "empty_or_short",
+          detail: result.ok ? "empty_or_short" : result.error,
         });
       } catch (e) {
         attemptLog.push({
@@ -290,7 +295,6 @@ export async function POST(req: NextRequest) {
       : [];
     const agentName = agents[0];
 
-    // Employee deliverable path: never return generic workforce help
     if (systemHint) {
       const crafted = deliverableFallback(message, agentName);
       if (crafted) {
