@@ -5,7 +5,7 @@ import { requireAuthUser } from "@/lib/apiAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 45;
+export const maxDuration = 60;
 
 function getApiKey(...names: string[]): string | null {
   for (const name of names) {
@@ -133,10 +133,13 @@ export async function POST(req: NextRequest) {
       "GOOGLE_GENERATIVE_AI_API_KEY"
     );
     const groqKey = getApiKey("GROQ_API_KEY");
-    const openaiKey = getApiKey("OPENAI_API_KEY");
-    const deepseekKey = getApiKey("DEEPSEEK_API_KEY");
-    const openrouterKey = getApiKey("OPENROUTER_API_KEY");
-    const ollamaKey = getApiKey("OLLAMA_API_KEY");
+    // Only hit paid/secondary providers when explicitly enabled — avoids 504
+    // from chaining empty OpenAI/DeepSeek/Ollama calls after Gemini fails.
+    const tryAll = process.env.NEXA_TRY_ALL_PROVIDERS === "1";
+    const openaiKey = tryAll ? getApiKey("OPENAI_API_KEY") : null;
+    const deepseekKey = tryAll ? getApiKey("DEEPSEEK_API_KEY") : null;
+    const openrouterKey = tryAll ? getApiKey("OPENROUTER_API_KEY") : null;
+    const ollamaKey = tryAll ? getApiKey("OLLAMA_API_KEY") : null;
 
     type NamedAttempt = {
       name: string;
@@ -145,13 +148,15 @@ export async function POST(req: NextRequest) {
     };
     const attempts: NamedAttempt[] = [];
 
-    // Prefer Gemini — model ids from live API error guidance (Dec 2026)
+    // Gemini first — at most 2 model ids (GEMINI_MODEL overrides)
     if (geminiKey) {
       const preferred = getApiKey("GEMINI_MODEL");
       const geminiModels = preferred
-        ? [preferred]
-        : ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"];
-      for (const model of geminiModels) {
+        ? [preferred, "gemini-3.8-flash"].filter(
+            (v, i, a) => a.indexOf(v) === i
+          )
+        : ["gemini-3.5-flash", "gemini-3.8-flash"];
+      for (const model of geminiModels.slice(0, 2)) {
         attempts.push({
           name: "gemini",
           model,
