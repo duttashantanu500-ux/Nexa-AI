@@ -50,8 +50,8 @@ async function fetchWithTimeout(
   }
 }
 
-const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
-const GROQ_MODELS = ["llama-3.1-8b-instant"];
+const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GROQ_MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"];
 const DEEPSEEK_MODELS = ["deepseek-chat"];
 const OPENROUTER_MODELS = [
   "deepseek/deepseek-chat-v3-0324",
@@ -175,9 +175,9 @@ export async function generateNexaResponse(request: AIRequest): Promise<AIResult
   if (hasImage) {
     pushGemini();
   } else {
-    // Speed-first order for text
-    pushGroq();
+    // Quality-first for product chat: Gemini, then fast Groq free models
     pushGemini();
+    pushGroq();
     pushDeepseek();
     pushOpenRouter();
   }
