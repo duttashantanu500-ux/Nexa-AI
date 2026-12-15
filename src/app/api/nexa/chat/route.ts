@@ -172,7 +172,8 @@ export async function POST(req: NextRequest) {
       }
     }
     if (groqKey) {
-      const model = getApiKey("GROQ_MODEL") || "llama-3.1-8b-instant";
+      // llama-3.1-8b-instant retired on many free accounts — use current Groq free models
+      const model = getApiKey("GROQ_MODEL") || "openai/gpt-oss-20b";
       attempts.push({
         name: "groq",
         model,
