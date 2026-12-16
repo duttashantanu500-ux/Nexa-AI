@@ -1,7 +1,7 @@
 /**
  * Client-side billing helpers (no secrets).
  * Plan status is loaded from /api/billing/status with cache.
- * Connection counts come from Composio (max 3 accounts).
+ * Connection counts come from Composio (max 5 accounts on Free).
  */
 
 import {
@@ -23,6 +23,7 @@ export type ClientBillingState = {
   limits: PlanLimits;
   features: string[];
   runsUsedThisPeriod: number;
+  chatMessagesThisPeriod: number;
   periodEnd?: string | null;
   loading: boolean;
   cancelAtPeriodEnd?: boolean;
@@ -43,6 +44,7 @@ function defaultBilling(): ClientBillingState {
     limits: PLAN_FREE.limits,
     features: PLAN_FREE.features,
     runsUsedThisPeriod: 0,
+    chatMessagesThisPeriod: 0,
     periodEnd: null,
     loading: false,
   };
@@ -126,6 +128,7 @@ export async function fetchBillingStatus(
       limits,
       features: data.features || plan.features,
       runsUsedThisPeriod: Number(data.runsUsedThisPeriod) || 0,
+      chatMessagesThisPeriod: Number(data.chatMessagesThisPeriod) || 0,
       periodEnd: data.periodEnd || null,
       loading: false,
       cancelAtPeriodEnd: Boolean(data.cancelAtPeriodEnd),
