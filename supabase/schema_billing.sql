@@ -21,14 +21,19 @@ create index if not exists nexa_subscriptions_dodo_sub_idx
 create index if not exists nexa_subscriptions_dodo_cust_idx
   on public.nexa_subscriptions (dodo_customer_id);
 
--- Monthly usage counters (agent runs)
+-- Monthly usage counters (agent runs + chat)
 create table if not exists public.nexa_usage_monthly (
   user_id uuid not null references auth.users(id) on delete cascade,
   period_key text not null, -- YYYY-MM (UTC)
   runs_count int not null default 0,
+  chat_messages int not null default 0,
   updated_at timestamptz not null default now(),
   primary key (user_id, period_key)
 );
+
+-- Safe for existing DBs that already have the table without chat_messages
+alter table public.nexa_usage_monthly
+  add column if not exists chat_messages int not null default 0;
 
 -- Idempotent webhook processing
 create table if not exists public.nexa_webhook_events (
