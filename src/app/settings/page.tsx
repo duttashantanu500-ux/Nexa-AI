@@ -238,8 +238,12 @@ export default function SettingsPage() {
   );
   const maxRuns =
     billing?.limits.maxRunsPerMonth ?? PLAN_FREE.limits.maxRunsPerMonth;
+  const maxChat =
+    billing?.limits.maxChatMessagesPerMonth ??
+    PLAN_FREE.limits.maxChatMessagesPerMonth;
   const vaultLimit = billing?.limits.vaultBytes ?? PLAN_FREE.limits.vaultBytes;
   const runsUsed = billing?.runsUsedThisPeriod ?? 0;
+  const chatUsed = billing?.chatMessagesThisPeriod ?? 0;
 
   return (
     <AppShell>
@@ -323,6 +327,10 @@ export default function SettingsPage() {
               </li>
               <li>
                 Work runs: {runsUsed} / {maxRuns}
+              </li>
+              <li>
+                Chat messages: {chatUsed.toLocaleString()} /{" "}
+                {maxChat.toLocaleString()}
               </li>
               <li>
                 Vault: {formatSize(usage.vaultBytes)} /{" "}
