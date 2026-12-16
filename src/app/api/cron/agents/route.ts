@@ -11,6 +11,12 @@ import {
   recordScheduleSuccess,
 } from "@/lib/serverAgents";
 import { runWorkflow } from "@/lib/workflowEngine";
+import {
+  ensureFreeSubscription,
+  getBillingSnapshot,
+  getUserSubscription,
+  incrementRunCount,
+} from "@/lib/billing";
 
 export const maxDuration = 60;
 export const runtime = "nodejs";
@@ -20,6 +26,7 @@ export const dynamic = "force-dynamic";
  * Server poller for AI Employee schedules.
  * Claims due schedules, loads steps, runs real connector workflow for that user.
  * Never marks success without executing (or an honest wait-for-approval outcome).
+ * Respects monthly work-run plan limits per owner.
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -46,6 +53,7 @@ export async function GET(req: NextRequest) {
   let executed = 0;
   let failed = 0;
   let waitingApproval = 0;
+  let skippedLimit = 0;
   const notes: string[] = [];
 
   for (const row of due as any[]) {
@@ -79,6 +87,18 @@ export async function GET(req: NextRequest) {
     }
 
     try {
+      // Plan quota before spending connector work
+      await ensureFreeSubscription(userId);
+      const snap = await getBillingSnapshot(userId);
+      if (snap.runsUsedThisPeriod >= snap.limits.maxRunsPerMonth) {
+        await recordScheduleFailure(row.id, "failed");
+        skippedLimit++;
+        notes.push(
+          `skip ${agent.name}: monthly work-run limit reached (${snap.runsUsedThisPeriod}/${snap.limits.maxRunsPerMonth})`
+        );
+        continue;
+      }
+
       const steps = await loadAgentSteps(agentId, agent.current_version);
       if (!steps.length) {
         await recordScheduleFailure(row.id, "failed");
@@ -102,6 +122,24 @@ export async function GET(req: NextRequest) {
             : ("stop" as const),
         requiresApproval: Boolean(s.requiresApproval),
       }));
+
+      // Reserve a run slot (best-effort if RPC missing)
+      try {
+        const sub = await getUserSubscription(userId);
+        const nextCount = await incrementRunCount(
+          userId,
+          sub?.current_period_start,
+          snap.limits.maxRunsPerMonth
+        );
+        if (nextCount == null) {
+          await recordScheduleFailure(row.id, "failed");
+          skippedLimit++;
+          notes.push(`skip ${agent.name}: monthly work-run limit reached`);
+          continue;
+        }
+      } catch (e) {
+        console.error("[cron/agents] incrementRunCount", e);
+      }
 
       const runId = await createAgentRun({
         agentId,
@@ -174,6 +212,7 @@ export async function GET(req: NextRequest) {
     executed,
     failed,
     waitingApproval,
+    skippedLimit,
     notes,
     at: new Date().toISOString(),
   });
