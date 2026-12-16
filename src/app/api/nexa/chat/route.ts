@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { buildNexaSystemPrompt, scrubPublicText } from "@/lib/nexaBrain";
 import { callOpenAICompat, callGemini, callOllama } from "@/lib/agentBuilder/modelClients";
 import { requireAuthUser } from "@/lib/apiAuth";
+import {
+  ensureFreeSubscription,
+  getBillingSnapshot,
+  incrementChatMessages,
+} from "@/lib/billing";
+import { LIMIT_MESSAGES } from "@/lib/plans";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,6 +70,7 @@ function deliverableFallback(message: string, agentName?: string): string | null
  * Grounded conversational help for Nexa product questions.
  * Does NOT execute tools — caller handles app operations.
  * Optional body.systemHint steers employee deliverable replies.
+ * Enforces plan maxChatMessagesPerMonth (counts 1 per request).
  */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
@@ -79,6 +86,23 @@ export async function POST(req: NextRequest) {
     }
 
     const wantDebug = Boolean(body.debug);
+
+    // Plan quota — free = 5_000 chat msgs/month, pro = 200_000
+    await ensureFreeSubscription(auth.userId);
+    const snap = await getBillingSnapshot(auth.userId);
+    if (snap.chatMessagesThisPeriod >= snap.limits.maxChatMessagesPerMonth) {
+      return NextResponse.json(
+        {
+          ok: false,
+          limitReached: true,
+          error: LIMIT_MESSAGES.chat,
+          message: LIMIT_MESSAGES.chat,
+          chatMessagesThisPeriod: snap.chatMessagesThisPeriod,
+          maxChatMessagesPerMonth: snap.limits.maxChatMessagesPerMonth,
+        },
+        { status: 403 }
+      );
+    }
 
     const systemHint =
       typeof body.systemHint === "string" && body.systemHint.trim()
@@ -262,11 +286,20 @@ export async function POST(req: NextRequest) {
     const attemptLog: { name: string; model: string; ok: boolean; detail?: string }[] =
       [];
 
+    const recordUsage = async () => {
+      try {
+        await incrementChatMessages(auth.userId, 1, snap.periodStart);
+      } catch (e) {
+        console.error("[nexa/chat] incrementChatMessages", e);
+      }
+    };
+
     for (const attempt of attempts) {
       try {
         const result = await attempt.run();
         if (result.ok && result.text.trim().length > 8) {
           attemptLog.push({ name: attempt.name, model: attempt.model, ok: true });
+          await recordUsage();
           return NextResponse.json({
             ok: true,
             message: scrubPublicText(result.text).slice(0, 3500),
@@ -304,6 +337,7 @@ export async function POST(req: NextRequest) {
     if (systemHint) {
       const crafted = deliverableFallback(message, agentName);
       if (crafted) {
+        await recordUsage();
         return NextResponse.json({
           ok: true,
           message: crafted,
@@ -322,6 +356,7 @@ export async function POST(req: NextRequest) {
     if (agents[0]) fallback += `Or open “${agents[0]}”. `;
     fallback += "Say list my team, what’s connected, or hire an employee.";
 
+    await recordUsage();
     return NextResponse.json({
       ok: true,
       message: fallback,
