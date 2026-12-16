@@ -6,6 +6,11 @@ import {
   upsertServerAgent,
   getAgentForUser,
 } from "@/lib/serverAgents";
+import {
+  ensureFreeSubscription,
+  getBillingSnapshot,
+} from "@/lib/billing";
+import { LIMIT_MESSAGES } from "@/lib/plans";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -66,9 +71,30 @@ export async function POST(req: NextRequest) {
   const name = String(body.name || "").trim();
   if (!name) return json({ ok: false, message: "Name is required." }, 400);
 
+  // New hires only — updates to an existing employee skip the seat check
+  const existingId = body.id ? String(body.id) : "";
+  const isNewHire = !existingId;
+  if (isNewHire) {
+    await ensureFreeSubscription(auth.userId);
+    const snap = await getBillingSnapshot(auth.userId);
+    const current = await listAgentsForUser(auth.userId);
+    if (current.length >= snap.limits.maxAgents) {
+      return json(
+        {
+          ok: false,
+          limitReached: true,
+          message: LIMIT_MESSAGES.agents,
+          agentsUsed: current.length,
+          maxAgents: snap.limits.maxAgents,
+        },
+        403
+      );
+    }
+  }
+
   const result = await upsertServerAgent({
     userId: auth.userId,
-    agentId: body.id ? String(body.id) : undefined,
+    agentId: existingId || undefined,
     name,
     description: body.description ? String(body.description) : undefined,
     purpose: body.purpose ? String(body.purpose) : undefined,
