@@ -24,6 +24,7 @@ export type ClientBillingState = {
   features: string[];
   runsUsedThisPeriod: number;
   chatMessagesThisPeriod: number;
+  agentsUsed: number;
   periodEnd?: string | null;
   loading: boolean;
   cancelAtPeriodEnd?: boolean;
@@ -45,6 +46,7 @@ function defaultBilling(): ClientBillingState {
     features: PLAN_FREE.features,
     runsUsedThisPeriod: 0,
     chatMessagesThisPeriod: 0,
+    agentsUsed: 0,
     periodEnd: null,
     loading: false,
   };
@@ -129,6 +131,7 @@ export async function fetchBillingStatus(
       features: data.features || plan.features,
       runsUsedThisPeriod: Number(data.runsUsedThisPeriod) || 0,
       chatMessagesThisPeriod: Number(data.chatMessagesThisPeriod) || 0,
+      agentsUsed: Number(data.agentsUsed) || 0,
       periodEnd: data.periodEnd || null,
       loading: false,
       cancelAtPeriodEnd: Boolean(data.cancelAtPeriodEnd),
