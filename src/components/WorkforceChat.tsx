@@ -105,6 +105,22 @@ function softError(msg: string): string {
   return m.replace(/\bComposio\b/gi, "").replace(/\bOAuth\b/gi, "").replace(/\s{2,}/g, " ").trim() || "Something went wrong. Try again.";
 }
 
+function hireLimitMessage(data: {
+  message?: string;
+  maxAgents?: number;
+  agentsUsed?: number;
+}): string {
+  const base =
+    typeof data.message === "string" && data.message.trim()
+      ? data.message.trim()
+      : "You’ve reached your AI employee limit.";
+  const used =
+    typeof data.agentsUsed === "number" && typeof data.maxAgents === "number"
+      ? ` (${data.agentsUsed}/${data.maxAgents})`
+      : "";
+  return `${base}${used}\n\nArchive an employee on the AI Team page, or upgrade to Pro for more seats.`;
+}
+
 async function groundedReply(text: string, ctx: WorkforceContext, history: Line[]): Promise<string | null> {
   try {
     const headers = await authHeaders({ "Content-Type": "application/json" });
@@ -318,6 +334,16 @@ export function WorkforceChat({
             setBusy(false);
             return;
           }
+          // Seat limit — stay in chat with a clear upgrade path (do not dump on Hiring Desk)
+          if (data.limitReached || res.status === 403) {
+            setLines((prev) => [
+              ...prev,
+              { role: "assistant", content: hireLimitMessage(data) },
+            ]);
+            window.setTimeout(() => router.push("/settings#plan"), 1200);
+            setBusy(false);
+            return;
+          }
           setLines((prev) => [
             ...prev,
             {
@@ -380,6 +406,15 @@ export function WorkforceChat({
               try { await onEmployeeCreated(); } catch { /* */ }
             }
             window.setTimeout(() => router.push(`/agents/${data.id}`), 500);
+            setBusy(false);
+            return;
+          }
+          if (data.limitReached || res.status === 403) {
+            setLines((prev) => [
+              ...prev,
+              { role: "assistant", content: hireLimitMessage(data) },
+            ]);
+            window.setTimeout(() => router.push("/settings#plan"), 1200);
             setBusy(false);
             return;
           }
