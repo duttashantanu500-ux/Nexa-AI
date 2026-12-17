@@ -22,6 +22,7 @@ type Account = {
   toolkit: string;
   status: string;
   isDisabled?: boolean;
+  lifecycle?: string;
 };
 
 function friendlyAppName(raw: string): string {
@@ -44,6 +45,9 @@ function friendlyAppName(raw: string): string {
     discord: "Discord",
     twitter: "X",
     linkedin: "LinkedIn",
+    figma: "Figma",
+    instagram: "Instagram",
+    airtable: "Airtable",
   };
   const key = s.toLowerCase().replace(/\s+/g, "");
   if (map[key]) return map[key];
@@ -58,7 +62,12 @@ function isFullyConnected(status: string, isDisabled?: boolean): boolean {
 }
 
 function isConnecting(status: string): boolean {
-  return /INITIALIZING|INITIATED|PENDING/i.test(String(status || ""));
+  return /INITIALIZING|INITIATED|PENDING|AUTHORIZING/i.test(String(status || ""));
+}
+
+function needsAttention(status: string, isDisabled?: boolean): boolean {
+  if (isDisabled) return true;
+  return /EXPIRED|REVOKED|FAILED|ERROR|INACTIVE/i.test(String(status || ""));
 }
 
 function friendlyStatus(status: string, isDisabled?: boolean): string {
@@ -67,7 +76,7 @@ function friendlyStatus(status: string, isDisabled?: boolean): string {
   if (/ACTIVE|CONNECTED|SUCCESS|ENABLED/.test(s)) return "Connected";
   if (/EXPIRED|REVOKED/.test(s)) return "Needs reconnect";
   if (/FAILED|ERROR/.test(s)) return "Needs attention";
-  if (/INITIALIZING|INITIATED|PENDING/.test(s)) return "Connecting…";
+  if (/INITIALIZING|INITIATED|PENDING|AUTHORIZING/.test(s)) return "Connecting…";
   return s || "Unknown";
 }
 
@@ -80,8 +89,8 @@ function friendlyError(msg: string): string {
   ) {
     return "App connections aren’t available right now. Please try again later.";
   }
-  if (/limit|slot|3 of 3|already have/i.test(m)) {
-    return "You’ve used all 3 connection slots. Disconnect an app to free one.";
+  if (/limit|slot|already have/i.test(m)) {
+    return `You’ve used all ${MAX_COMPOSIO_CONNECTIONS} connection slots. Disconnect an app to free one.`;
   }
   if (/sign in required|not signed in|session expired|no session/i.test(m)) {
     return "Sign in again, then try connecting the app.";
@@ -208,18 +217,22 @@ export default function ConnectionsPage() {
 
   const remaining = Math.max(0, MAX_COMPOSIO_CONNECTIONS - used);
 
-  const visibleAccounts = useMemo(() => {
+  const activeAccounts = useMemo(() => {
     return accounts.filter(
       (a) =>
         isFullyConnected(a.status, a.isDisabled) || isConnecting(a.status)
     );
   }, [accounts]);
 
+  const problemAccounts = useMemo(() => {
+    return accounts.filter((a) => needsAttention(a.status, a.isDisabled));
+  }, [accounts]);
+
   const connect = async (slug: string) => {
     if (!userId || connecting) return;
     if (used >= MAX_COMPOSIO_CONNECTIONS) {
       setBanner(
-        "You’ve used all 3 connection slots. Disconnect an app to free one."
+        `You’ve used all ${MAX_COMPOSIO_CONNECTIONS} connection slots. Disconnect an app to free one.`
       );
       return;
     }
@@ -228,7 +241,11 @@ export default function ConnectionsPage() {
     setError("");
     try {
       const headers = await authHeaders({ "Content-Type": "application/json" });
-      const res = await fetch("/api/composio/connect", { method: "POST", headers, body: JSON.stringify({ toolkit: slug }) });
+      const res = await fetch("/api/composio/connect", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ toolkit: slug }),
+      });
       const data = await res.json().catch(() => ({}));
       if (data.redirectUrl) window.location.href = String(data.redirectUrl);
       else setError(friendlyError(data.error || "Could not start connection."));
@@ -254,7 +271,7 @@ export default function ConnectionsPage() {
       if (!data.ok) {
         setError(friendlyError(data.error || "Could not disconnect."));
       } else {
-        setBanner("Disconnected. That slot is free again.");
+        setBanner("Removed. You can connect that app again anytime.");
         await refreshAccounts(userId);
       }
     } catch {
@@ -279,7 +296,7 @@ export default function ConnectionsPage() {
         <PageHeader
           page="connections"
           title="Connections"
-          subtitle="Link the apps your AI employees may use. You can connect up to 3 accounts."
+          subtitle={`Link the apps your AI employees may use. You can connect up to ${MAX_COMPOSIO_CONNECTIONS} accounts on Free.`}
         />
 
         <div className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
@@ -292,7 +309,8 @@ export default function ConnectionsPage() {
             </span>
           </div>
           <p className="mt-1 text-xs text-zinc-500">
-            Only finished connections use a slot. “Connecting…” does not count.
+            Only finished connections use a slot. Expired or connecting apps do
+            not count.
           </p>
         </div>
 
@@ -313,13 +331,13 @@ export default function ConnectionsPage() {
           </h2>
           {loadingAcc ? (
             <p className="text-sm text-zinc-500">Loading…</p>
-          ) : visibleAccounts.length === 0 ? (
+          ) : activeAccounts.length === 0 ? (
             <p className="text-sm text-zinc-500">
               None yet. Search below and connect an app.
             </p>
           ) : (
             <ul className="space-y-2">
-              {visibleAccounts.map((a) => (
+              {activeAccounts.map((a) => (
                 <li
                   key={a.id}
                   className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
@@ -349,6 +367,57 @@ export default function ConnectionsPage() {
             </ul>
           )}
         </section>
+
+        {!loadingAcc && problemAccounts.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+              Needs attention
+            </h2>
+            <p className="text-xs text-zinc-500">
+              These apps expired or failed. Reconnect to use them again, or
+              remove them from the list.
+            </p>
+            <ul className="space-y-2">
+              {problemAccounts.map((a) => (
+                <li
+                  key={a.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900 dark:bg-amber-950/20"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                      {friendlyAppName(a.toolkit)}
+                    </p>
+                    <p className="text-xs text-amber-800 dark:text-amber-300">
+                      {friendlyStatus(a.status, a.isDisabled)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      disabled={
+                        connecting === a.toolkit ||
+                        used >= MAX_COMPOSIO_CONNECTIONS ||
+                        !configured
+                      }
+                      onClick={() => void connect(a.toolkit)}
+                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                    >
+                      {connecting === a.toolkit ? "Opening…" : "Reconnect"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={disconnecting === a.id}
+                      onClick={() => void disconnect(a.id)}
+                      className="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200"
+                    >
+                      {disconnecting === a.id ? "…" : "Remove"}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
