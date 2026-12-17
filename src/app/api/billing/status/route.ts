@@ -5,6 +5,7 @@ import {
   getBillingSnapshot,
 } from "@/lib/billing";
 import { getPlan, PLANS } from "@/lib/plans";
+import { listAgentsForUser } from "@/lib/serverAgents";
 
 export const runtime = "nodejs";
 
@@ -41,8 +42,12 @@ export async function GET(req: NextRequest) {
 
     const userId = authData.user.id;
     await ensureFreeSubscription(userId);
-    const snap = await getBillingSnapshot(userId);
+    const [snap, agents] = await Promise.all([
+      getBillingSnapshot(userId),
+      listAgentsForUser(userId).catch(() => []),
+    ]);
     const plan = getPlan(snap.planId);
+    const agentsUsed = Array.isArray(agents) ? agents.length : 0;
 
     return NextResponse.json({
       ok: true,
@@ -65,6 +70,7 @@ export async function GET(req: NextRequest) {
       features: plan.features,
       runsUsedThisPeriod: snap.runsUsedThisPeriod,
       chatMessagesThisPeriod: snap.chatMessagesThisPeriod,
+      agentsUsed,
       periodEnd: snap.periodEnd,
       cancelAtPeriodEnd: snap.cancelAtPeriodEnd,
       plans: {
