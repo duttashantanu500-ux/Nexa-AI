@@ -81,6 +81,10 @@ export default function SettingsPage() {
     void (async () => {
       const b = await fetchBillingStatus(true);
       setBilling(b);
+      // Prefer server seat count (excludes archived) when available
+      if (typeof b.agentsUsed === "number" && b.agentsUsed >= 0) {
+        setUsage((u) => ({ ...u, agents: b.agentsUsed }));
+      }
 
       const connections = await getConnectedExternalCount(uid, alts);
       setUsage((u) => ({
@@ -94,15 +98,13 @@ export default function SettingsPage() {
           const serverCount = remote.agents.filter(
             (a) => String(a.status || "active") !== "archived"
           ).length;
-          if (serverCount > 0 || remote.agents.length === 0) {
-            setUsage((u) => ({
-              ...u,
-              agents: Math.max(serverCount, localAgents.length),
-            }));
-          }
+          setUsage((u) => ({
+            ...u,
+            agents: serverCount,
+          }));
         }
       } catch {
-        /* keep local count */
+        /* keep billing/local count */
       }
     })();
 
@@ -123,6 +125,9 @@ export default function SettingsPage() {
       clearBillingCache();
       void fetchBillingStatus(true).then((b) => {
         setBilling(b);
+        if (typeof b.agentsUsed === "number") {
+          setUsage((u) => ({ ...u, agents: b.agentsUsed }));
+        }
         setBillingMsg(
           b.planId === "pro"
             ? "You're on Pro. Enjoy the extra capacity."
@@ -173,6 +178,9 @@ export default function SettingsPage() {
     clearBillingCache();
     const b = await fetchBillingStatus(true);
     setBilling(b);
+    if (typeof b.agentsUsed === "number") {
+      setUsage((u) => ({ ...u, agents: b.agentsUsed }));
+    }
     const s = loadOperatorState();
     const opId = (s.user?.id || "").trim();
     const stableId = (getStableUserId() || "").trim();
@@ -244,6 +252,10 @@ export default function SettingsPage() {
   const vaultLimit = billing?.limits.vaultBytes ?? PLAN_FREE.limits.vaultBytes;
   const runsUsed = billing?.runsUsedThisPeriod ?? 0;
   const chatUsed = billing?.chatMessagesThisPeriod ?? 0;
+  const agentsShown =
+    typeof billing?.agentsUsed === "number"
+      ? Math.max(billing.agentsUsed, usage.agents)
+      : usage.agents;
 
   return (
     <AppShell>
@@ -320,7 +332,7 @@ export default function SettingsPage() {
 
             <ul className="mt-3 space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
               <li>
-                AI employees: {usage.agents} / {maxAgents}
+                AI employees: {agentsShown} / {maxAgents}
               </li>
               <li>
                 App connections: {usage.connections} / {maxConn}
