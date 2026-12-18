@@ -27,6 +27,7 @@ import { listDueAgents } from "@/lib/clientScheduler";
 import { statusBadgeClass } from "@/lib/runLifecycle";
 import type { Agent } from "@/types";
 import { WorkforceChat } from "@/components/WorkforceChat";
+import { clearBillingCache, fetchBillingStatus } from "@/lib/clientBilling";
 
 export default function AgentsPage() {
   const router = useRouter();
@@ -39,6 +40,7 @@ export default function AgentsPage() {
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState("");
   const [avatarTick, setAvatarTick] = useState(0);
+  const [seatMax, setSeatMax] = useState(3);
 
   const refresh = useCallback(async () => {
     const s = loadOperatorState();
@@ -94,6 +96,12 @@ export default function AgentsPage() {
     } catch {
       /* keep local */
     }
+    try {
+      const bill = await fetchBillingStatus();
+      if (bill?.limits?.maxAgents) setSeatMax(bill.limits.maxAgents);
+    } catch {
+      /* keep default */
+    }
   }, [router]);
 
   useEffect(() => {
@@ -103,11 +111,23 @@ export default function AgentsPage() {
   const onDelete = async (id: string, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!confirm("Remove this AI employee from your team? This cannot be undone.")) return;
+    if (!confirm("Remove this AI employee? This frees a seat on your plan.")) return;
     setBusyId(id);
     try {
+      const remote = await deleteServerAgent(id);
+      if (!remote.ok) {
+        // Still try local cleanup if server says gone
+        if (!/not found/i.test(String(remote.message || ""))) {
+          alert(remote.message || "Could not remove this employee. Try again.");
+          return;
+        }
+      }
       deleteAgent(id);
-      await deleteServerAgent(id);
+      try {
+        clearBillingCache();
+      } catch {
+        /* */
+      }
       await refresh();
     } finally {
       setBusyId("");
@@ -169,6 +189,18 @@ export default function AgentsPage() {
             </Link>
           }
         />
+
+        <p className="text-xs text-zinc-500">
+          Seats: {agents.length} / {seatMax}
+          {agents.length >= seatMax ? (
+            <>
+              {" · "}
+              <Link href="/settings#plan" className="text-indigo-600 hover:underline">
+                Upgrade for more
+              </Link>
+            </>
+          ) : null}
+        </p>
 
         <WorkforceChat
           agentNames={agents.map((a) => a.name).filter(Boolean)}
