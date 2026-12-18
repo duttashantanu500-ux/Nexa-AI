@@ -116,7 +116,6 @@ export default function AgentsPage() {
     try {
       const remote = await deleteServerAgent(id);
       if (!remote.ok) {
-        // Still try local cleanup if server says gone
         if (!/not found/i.test(String(remote.message || ""))) {
           alert(remote.message || "Could not remove this employee. Try again.");
           return;
@@ -181,12 +180,21 @@ export default function AgentsPage() {
           subtitle="Hire AI employees once. Assign work, review results, and reuse them — like a real workforce."
           page="agents"
           actions={
-            <Link
-              href="/agents/new"
-              className="rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-600/20"
-            >
-              Hire role
-            </Link>
+            agents.length >= seatMax ? (
+              <Link
+                href="/settings#plan"
+                className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+              >
+                Seats full · Upgrade
+              </Link>
+            ) : (
+              <Link
+                href="/agents/new"
+                className="rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-600/20"
+              >
+                Hire role
+              </Link>
+            )
           }
         />
 
