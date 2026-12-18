@@ -21,6 +21,7 @@ import {
 } from "@/lib/runLifecycle";
 import { getNotionParent } from "@/lib/notionParent";
 import type { Agent, AgentRun, WorkflowStep } from "@/types";
+import { fetchBillingStatus } from "@/lib/clientBilling";
 
 type FilterKey =
   | "all"
@@ -86,6 +87,8 @@ export default function WorkBoardPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
+  const [runsUsed, setRunsUsed] = useState(0);
+  const [runsMax, setRunsMax] = useState(100);
 
   const load = useCallback(async () => {
     const s = loadOperatorState();
@@ -200,6 +203,13 @@ export default function WorkBoardPage() {
     });
 
     setItems(list);
+    try {
+      const bill = await fetchBillingStatus();
+      setRunsUsed(Number(bill.runsUsedThisPeriod) || 0);
+      setRunsMax(Number(bill.limits?.maxRunsPerMonth) || 100);
+    } catch {
+      /* keep defaults */
+    }
     setLoading(false);
   }, [router]);
 
@@ -377,6 +387,18 @@ export default function WorkBoardPage() {
             </Link>
           }
         />
+
+        <p className="text-xs text-zinc-500">
+          Runs this month: {runsUsed} / {runsMax}
+          {runsUsed >= runsMax ? (
+            <>
+              {" · "}
+              <Link href="/settings#plan" className="text-indigo-600 hover:underline">
+                Upgrade for more
+              </Link>
+            </>
+          ) : null}
+        </p>
 
         {actionError && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
