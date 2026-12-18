@@ -15,6 +15,7 @@ import {
 } from "@/lib/agentBuilder/chatStore";
 import {
   canCreateAgent,
+  clearBillingCache,
   fetchBillingStatus,
   type ClientBillingState,
 } from "@/lib/clientBilling";
@@ -194,9 +195,7 @@ function NewAgentInner() {
 
   const pickTemplate = (t: RoleTemplate) => {
     setPickedRole(t);
-    void sendMessage(
-      t.builderPrompt
-    );
+    void sendMessage(t.builderPrompt);
   };
 
   useEffect(() => {
@@ -299,7 +298,18 @@ function NewAgentInner() {
           steps: agent.steps || [],
           schedule: agent.schedule,
         });
-        if (saved.ok && saved.id) {
+        if (!saved.ok) {
+          // Roll back local draft so seat counts stay honest
+          const st = loadOperatorState();
+          st.agents = (st.agents || []).filter((a) => a.id !== agent.id);
+          saveOperatorState(st);
+          const msg = saved.message || LIMIT_MESSAGES.agents;
+          setError(msg);
+          if (/limit|seat|max|upgrade/i.test(msg)) setLimitOpen(true);
+          setCreating(false);
+          return;
+        }
+        if (saved.id) {
           agentId = saved.id;
           if (agentId !== agent.id) {
             const st = loadOperatorState();
@@ -309,8 +319,18 @@ function NewAgentInner() {
             saveOperatorState(st);
           }
         }
+        try {
+          clearBillingCache();
+        } catch {
+          /* */
+        }
       } catch {
-        /* */
+        const st = loadOperatorState();
+        st.agents = (st.agents || []).filter((a) => a.id !== agent.id);
+        saveOperatorState(st);
+        setError("Could not hire this AI employee. Please try again.");
+        setCreating(false);
+        return;
       }
       if (scopeRef.current && agentId) {
         migrateBuilderChat(scopeRef.current, employeeScopeId(agentId));
