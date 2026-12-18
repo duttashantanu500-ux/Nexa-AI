@@ -10,6 +10,7 @@ import { loadOperatorState } from "@/lib/operatorStore";
 import { listComposioConnections } from "@/lib/composio/chatTools";
 import { getSupabase } from "@/lib/supabase";
 import { authHeaders } from "@/lib/authHeaders";
+import { clearBillingCache } from "@/lib/clientBilling";
 
 type Line = { role: "user" | "assistant"; content: string };
 type ConnAccount = { id: string; toolkit: string; status: string };
@@ -46,7 +47,6 @@ function isActive(status: string): boolean {
 
 function looksMultiStep(text: string): boolean {
   const t = text.toLowerCase();
-  // Never treat hiring / employee-creation as a multi-step app plan.
   if (
     /\b(hire|create|build|make|set up|setup|add)\b.*\b(employee|assistant|teammate|worker|role)\b/i.test(t) ||
     /\b(ai employee|new employee|hiring desk)\b/i.test(t) ||
@@ -300,7 +300,6 @@ export function WorkforceChat({
         return;
       }
 
-      // Hire / create-employee must win over multi-step planning.
       const hireFirst = isHireRequest(text);
       if (hireFirst) {
         try {
@@ -320,6 +319,7 @@ export function WorkforceChat({
           const data = await res.json().catch(() => ({}));
           if (data.ok && data.id) {
             try { sessionStorage.setItem("nexa_hire_hint", text); } catch { /* */ }
+            try { clearBillingCache(); } catch { /* */ }
             setLines((prev) => [
               ...prev,
               {
@@ -334,7 +334,6 @@ export function WorkforceChat({
             setBusy(false);
             return;
           }
-          // Seat limit — stay in chat with a clear upgrade path (do not dump on Hiring Desk)
           if (data.limitReached || res.status === 403) {
             setLines((prev) => [
               ...prev,
@@ -395,6 +394,7 @@ export function WorkforceChat({
           });
           const data = await res.json().catch(() => ({}));
           if (data.ok && data.id) {
+            try { clearBillingCache(); } catch { /* */ }
             setLines((prev) => [
               ...prev,
               {
@@ -425,7 +425,6 @@ export function WorkforceChat({
       }
 
       if (result.intent === "app_operation" && result.toolkit) {
-        // Multi-step already handled above; single-app ops can still go through plan for safety
         await requestPlan(text);
         setBusy(false);
         return;
@@ -485,7 +484,7 @@ export function WorkforceChat({
               void send();
             }
           }}
-          placeholder="Message Nexa…"
+          placeholder="Hire a research analyst…"
           className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
           disabled={busy}
         />
@@ -493,7 +492,7 @@ export function WorkforceChat({
           type="button"
           disabled={busy || !input.trim()}
           onClick={() => void send()}
-          className="rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white disabled:opacity-50"
+          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
         >
           Send
         </button>
