@@ -30,7 +30,6 @@ import {
   canRunAgent,
   clearBillingCache,
   fetchBillingStatus,
-  recordAgentRun,
   startProCheckout,
 } from "@/lib/clientBilling";
 import { Agent, AgentRun, WorkflowStep } from "@/types";
@@ -204,17 +203,56 @@ export default function AgentDetailPage() {
       setRunning(false);
       return;
     }
+    // Server-side run authorization (monthly quota). Prefer this over client-only checks.
     try {
-      const bill = await fetchBillingStatus();
-      if (!canRunAgent(bill)) {
-        setLimitMessage(
-          "You've reached your plan limit for work runs this month."
-        );
-        setRunning(false);
-        return;
+      const headers = await authHeaders({ "Content-Type": "application/json" });
+      const authRes = await fetch(`/api/agents/${encodeURIComponent(agent.id)}/run`, {
+        method: "POST",
+        headers,
+      });
+      const authData = await authRes.json().catch(() => ({}));
+      if (!authRes.ok || !authData.ok) {
+        if (authData.limitReached || authRes.status === 403) {
+          setLimitMessage(
+            authData.message ||
+              "You've reached your plan limit for work runs this month."
+          );
+          setRunning(false);
+          return;
+        }
+        // Soft fallback: client billing check if authorize endpoint fails transiently
+        try {
+          const bill = await fetchBillingStatus();
+          if (!canRunAgent(bill)) {
+            setLimitMessage(
+              "You've reached your plan limit for work runs this month."
+            );
+            setRunning(false);
+            return;
+          }
+        } catch {
+          /* allow attempt */
+        }
+      } else {
+        try {
+          clearBillingCache();
+        } catch {
+          /* */
+        }
       }
     } catch {
-      /* continue */
+      try {
+        const bill = await fetchBillingStatus();
+        if (!canRunAgent(bill)) {
+          setLimitMessage(
+            "You've reached your plan limit for work runs this month."
+          );
+          setRunning(false);
+          return;
+        }
+      } catch {
+        /* continue */
+      }
     }
 
     let parentId: string | null = null;
@@ -298,11 +336,7 @@ export default function AgentDetailPage() {
         pendingStepId: result.pendingStepId,
         pendingStepIndex: result.pendingStepIndex,
       } as any);
-      try {
-        await recordAgentRun();
-      } catch {
-        /* */
-      }
+      // Run quota is recorded by POST /api/agents/[id]/run above — do not double-count.
       if (!result.ok && result.error) {
         if (isNotionParentSetupError(result.error)) {
           setError(
