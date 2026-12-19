@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { loadOperatorState, saveOperatorState } from "@/lib/operatorStore";
 import { fetchServerAgents } from "@/lib/serverAgentClient";
 import { Agent, AgentRun, defaultPermissions } from "@/types";
+import { fetchBillingStatus } from "@/lib/clientBilling";
 
 function greeting() {
   const h = new Date().getHours();
@@ -67,6 +68,9 @@ export default function HomePage() {
   const [name, setName] = useState("");
   const [agents, setAgents] = useState<Agent[]>([]);
   const [runs, setRuns] = useState<AgentRun[]>([]);
+  const [seatMax, setSeatMax] = useState(3);
+  const [runsUsed, setRunsUsed] = useState(0);
+  const [runsMax, setRunsMax] = useState(100);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,14 +103,27 @@ export default function HomePage() {
 
       try {
         const remote = await fetchServerAgents();
-        if (cancelled || !remote.ok) return;
-        const merged = mergeAgents(localAgents, remote.agents || [], uid);
-        const st = loadOperatorState();
-        st.agents = merged;
-        saveOperatorState(st);
-        if (!cancelled) setAgents(merged);
+        if (cancelled || !remote.ok) {
+          /* still load billing */
+        } else {
+          const merged = mergeAgents(localAgents, remote.agents || [], uid);
+          const st = loadOperatorState();
+          st.agents = merged;
+          saveOperatorState(st);
+          if (!cancelled) setAgents(merged);
+        }
       } catch {
         /* keep local */
+      }
+
+      try {
+        const bill = await fetchBillingStatus();
+        if (cancelled) return;
+        if (bill?.limits?.maxAgents) setSeatMax(bill.limits.maxAgents);
+        setRunsUsed(Number(bill.runsUsedThisPeriod) || 0);
+        setRunsMax(Number(bill.limits?.maxRunsPerMonth) || 100);
+      } catch {
+        /* defaults */
       }
     };
     void run();
@@ -135,12 +152,21 @@ export default function HomePage() {
           subtitle="Hire AI employees. Connect apps. Get real work done."
           actions={
             <>
-              <Link
-                href="/agents/new"
-                className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-600/20 hover:bg-indigo-500"
-              >
-                Hire employee
-              </Link>
+              {agents.length >= seatMax ? (
+                <Link
+                  href="/settings#plan"
+                  className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+                >
+                  Seats full · Upgrade
+                </Link>
+              ) : (
+                <Link
+                  href="/agents/new"
+                  className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-600/20 hover:bg-indigo-500"
+                >
+                  Hire employee
+                </Link>
+              )}
               <Link
                 href="/connections"
                 className="rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
@@ -150,6 +176,20 @@ export default function HomePage() {
             </>
           }
         />
+
+        <p className="text-xs text-zinc-500">
+          Seats {agents.length}/{seatMax}
+          {" · "}
+          Runs {runsUsed}/{runsMax} this month
+          {agents.length >= seatMax || runsUsed >= runsMax ? (
+            <>
+              {" · "}
+              <Link href="/settings#plan" className="text-indigo-600 hover:underline">
+                Upgrade
+              </Link>
+            </>
+          ) : null}
+        </p>
 
         <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
@@ -168,11 +208,17 @@ export default function HomePage() {
 
         <section className="grid gap-3 sm:grid-cols-3">
           <Link
-            href="/agents/new"
+            href={agents.length >= seatMax ? "/settings#plan" : "/agents/new"}
             className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
           >
-            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Hire</div>
-            <p className="mt-1 text-xs text-zinc-500">Create an AI employee for real work</p>
+            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+              {agents.length >= seatMax ? "Seats full" : "Hire"}
+            </div>
+            <p className="mt-1 text-xs text-zinc-500">
+              {agents.length >= seatMax
+                ? "Upgrade for more AI employees"
+                : "Create an AI employee for real work"}
+            </p>
           </Link>
           <Link
             href="/connections"
