@@ -25,12 +25,12 @@ const fredoka = Fredoka({
 });
 
 const SEO_DESCRIPTION =
-  "Nexa is the AI employee and AI team platform. Hire AI agents, connect Notion, Slack, HubSpot, and Buffer, then run real work with approvals, schedules, and a Work Board.";
+  "Nexa is the AI employee and AI team platform. Hire AI employees, connect Notion, Slack, HubSpot, and Buffer, then run real work with approvals, schedules, and a Work Board.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Nexa — AI Employees & AI Team Platform | Hire AI Agents",
+    default: "Nexa — AI Employees & AI Team Platform",
     template: "%s · Nexa",
   },
   description: SEO_DESCRIPTION,
@@ -160,7 +160,7 @@ const jsonLd = {
       featureList: [
         "AI employees",
         "AI team management",
-        "AI agent builder",
+        "AI employee builder",
         "Notion, Slack, HubSpot, Buffer connections",
         "Work Board and approvals",
         "Scheduling and work history",
