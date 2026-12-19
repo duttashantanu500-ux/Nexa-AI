@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Create a Nexa account — Hire AI employees",
     description:
-      "Start free. Hire AI agents, connect your tools, and run real work.",
+      "Start free. Hire AI employees, connect your tools, and run real work.",
     url: "https://www.nexaiintelligence.online/signup",
   },
 };
