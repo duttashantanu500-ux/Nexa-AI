@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export const metadata: Metadata = {
   title: "Plans — Free & Pro for AI Employees",
   description:
-    "Nexa Free and Pro plans for hiring AI employees and building your AI team. Start free with up to 3 AI agents; upgrade for more capacity.",
+    "Nexa Free and Pro plans for hiring AI employees and building your AI team. Start free with up to 3 AI employees and 5 app connections; upgrade for more capacity.",
   alternates: { canonical: "/plans" },
   openGraph: {
     title: "Nexa Plans — AI Employees Free & Pro",
