@@ -23,6 +23,26 @@ import { PLAN_FREE, PLAN_PRO, MAX_COMPOSIO_CONNECTIONS } from "@/lib/plans";
 import { getStableUserId } from "@/lib/sessionUser";
 import { fetchServerAgents } from "@/lib/serverAgentClient";
 
+function UsageBar({ used, max, warn }: { used: number; max: number; warn?: boolean }) {
+  const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+  const critical = warn || (max > 0 && used >= max);
+  const high = max > 0 && used / max >= 0.8;
+  return (
+    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+      <div
+        className={`h-full rounded-full transition-all ${
+          critical
+            ? "bg-amber-500"
+            : high
+              ? "bg-indigo-400"
+              : "bg-indigo-600"
+        }`}
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -330,27 +350,56 @@ export default function SettingsPage() {
               </span>
             </div>
 
-            <ul className="mt-3 space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
-              <li>
-                AI employees: {agentsShown} / {maxAgents}
-              </li>
-              <li>
-                App connections: {usage.connections} / {maxConn}
-              </li>
-              <li>
-                Work runs: {runsUsed} / {maxRuns}
-              </li>
-              <li>
-                Chat messages: {chatUsed.toLocaleString()} /{" "}
-                {maxChat.toLocaleString()}
-              </li>
-              <li>
-                Vault: {formatSize(usage.vaultBytes)} /{" "}
-                {vaultLimit >= 1024 * 1024 * 1024
-                  ? `${(vaultLimit / (1024 * 1024 * 1024)).toFixed(0)} GB`
-                  : `${(vaultLimit / (1024 * 1024)).toFixed(0)} MB`}
-              </li>
-            </ul>
+            <div className="mt-3 space-y-3 text-xs text-zinc-600 dark:text-zinc-400">
+              <div>
+                <div className="flex justify-between">
+                  <span>AI employees</span>
+                  <span>
+                    {agentsShown} / {maxAgents}
+                  </span>
+                </div>
+                <UsageBar used={agentsShown} max={maxAgents} />
+              </div>
+              <div>
+                <div className="flex justify-between">
+                  <span>App connections</span>
+                  <span>
+                    {usage.connections} / {maxConn}
+                  </span>
+                </div>
+                <UsageBar used={usage.connections} max={maxConn} />
+              </div>
+              <div>
+                <div className="flex justify-between">
+                  <span>Work runs</span>
+                  <span>
+                    {runsUsed} / {maxRuns}
+                  </span>
+                </div>
+                <UsageBar used={runsUsed} max={maxRuns} />
+              </div>
+              <div>
+                <div className="flex justify-between">
+                  <span>Chat messages</span>
+                  <span>
+                    {chatUsed.toLocaleString()} / {maxChat.toLocaleString()}
+                  </span>
+                </div>
+                <UsageBar used={chatUsed} max={maxChat} />
+              </div>
+              <div>
+                <div className="flex justify-between">
+                  <span>Vault</span>
+                  <span>
+                    {formatSize(usage.vaultBytes)} /{" "}
+                    {vaultLimit >= 1024 * 1024 * 1024
+                      ? `${(vaultLimit / (1024 * 1024 * 1024)).toFixed(0)} GB`
+                      : `${(vaultLimit / (1024 * 1024)).toFixed(0)} MB`}
+                  </span>
+                </div>
+                <UsageBar used={usage.vaultBytes} max={vaultLimit} />
+              </div>
+            </div>
 
             {billingMsg && (
               <p className="mt-3 text-xs text-zinc-600 dark:text-zinc-400">
@@ -394,7 +443,7 @@ export default function SettingsPage() {
           <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               Link up to {MAX_COMPOSIO_CONNECTIONS} app accounts for your AI
-              employees. Browse 1,000+ apps on the Connections page.
+              employees. Browse the full toolkit catalog on the Connections page.
             </p>
             <p className="mt-2 text-xs text-zinc-500">
               {usage.connections} of {MAX_COMPOSIO_CONNECTIONS} slots in use
