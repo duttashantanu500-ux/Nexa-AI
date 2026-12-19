@@ -4,14 +4,14 @@ import { NexaLogo } from "@/components/NexaLogo";
 import { BLOG_POSTS } from "@/lib/blog/posts";
 
 export const metadata: Metadata = {
-  title: "Blog — AI Employees, AI Teams & AI Agents",
+  title: "Blog — AI Employees & AI Teams",
   description:
-    "Guides on AI employees, building an AI team, and AI agents that do real work. From the team behind Nexa.",
+    "Guides on AI employees and building an AI team that does real work. From the team behind Nexa.",
   alternates: { canonical: "/blog" },
   openGraph: {
     title: "Nexa Blog — AI Employees & AI Teams",
     description:
-      "Practical guides on hiring AI employees, building an AI team, and using AI agents for real work.",
+      "Practical guides on hiring AI employees, building an AI team, and running real work.",
     url: "https://www.nexaiintelligence.online/blog",
   },
 };
@@ -42,8 +42,8 @@ export default function BlogIndexPage() {
       <main className="mx-auto max-w-3xl px-4 pb-16 pt-6">
         <h1 className="text-3xl font-semibold tracking-tight">Nexa Blog</h1>
         <p className="mt-2 max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
-          Practical writing on AI employees, AI teams, and AI agents — how to hire them, connect
-          tools, and run real work.
+          Practical writing on AI employees and AI teams — how to hire them, connect tools, and run
+          real work.
         </p>
 
         <ul className="mt-10 space-y-6">
