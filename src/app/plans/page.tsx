@@ -9,9 +9,10 @@ import { getSupabase } from "@/lib/supabase";
 import { startProCheckout } from "@/lib/clientBilling";
 
 const FREE = [
-  "Up to 3 AI Employees",
-  "Up to 3 Connections",
+  "Up to 3 AI employees",
+  "Up to 5 app connections",
   "100 work runs/month",
+  "5,000 chat messages/month",
   "Vault 500 MB",
   "Scheduling",
   "AI Employee Builder",
@@ -19,9 +20,10 @@ const FREE = [
 ];
 
 const PRO = [
-  "Up to 20 AI Employees",
-  "Unlimited Connections",
+  "Up to 20 AI employees",
+  "Unlimited app connection slots",
   "1,000 work runs/month",
+  "200,000 chat messages/month",
   "Vault 5 GB",
   "Scheduling",
   "AI Employee Builder",
