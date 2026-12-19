@@ -138,7 +138,7 @@ export default function LandingPage() {
           <div className="nexa-enter space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-medium text-indigo-700 shadow-sm dark:border-indigo-900 dark:bg-zinc-900 dark:text-indigo-300">
               <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-              AI employees · AI team · AI agents
+              AI employees · AI team
             </div>
             <h1 className="max-w-xl text-4xl font-semibold leading-[1.08] tracking-tight md:text-5xl lg:text-[3.25rem]">
               Nexa — hire AI employees and build your AI team
@@ -183,13 +183,12 @@ export default function LandingPage() {
               }}
             >
               <span className="bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 bg-clip-text text-transparent">
-                Over 1,000+
-              </span>{" "}
-              <span className="text-zinc-900 dark:text-zinc-50">connections</span>
+                Connect your stack
+              </span>
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-sm text-zinc-500 dark:text-zinc-400 md:text-base">
-              Link the tools your team already lives in. Each account uses one
-              of three connection slots — your AI employees only use what you
+              Link the tools your team already lives in. Free includes up to
+              five app connection slots — your AI employees only use what you
               authorize.
             </p>
           </div>
@@ -217,7 +216,7 @@ export default function LandingPage() {
               {
                 avatar: "moss" as const,
                 title: "Connect your tools",
-                body: "Gmail, Slack, Notion, GitHub, and 1,000+ more — your AI team works where you already do.",
+                body: "Gmail, Slack, Notion, GitHub, and more — your AI team works where you already do.",
               },
               {
                 avatar: "violet" as const,
@@ -278,7 +277,7 @@ export default function LandingPage() {
             </div>
             <div className="mt-1 text-2xl font-semibold">$0</div>
             <p className="mt-2 text-sm text-zinc-500">
-              Up to 3 AI employees, core connections, and monthly work runs.
+              Up to 3 AI employees, 5 app connections, and monthly work runs.
             </p>
           </div>
           <div className="nexa-card border-indigo-200 bg-indigo-50/40 p-6 dark:border-indigo-900 dark:bg-indigo-950/30">
