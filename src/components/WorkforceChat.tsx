@@ -163,6 +163,7 @@ export function WorkforceChat({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const sendLockRef = useRef(false);
+  const navigationPendingRef = useRef(false);
   const [accounts, setAccounts] = useState<ConnAccount[]>([]);
   const [used, setUsed] = useState(0);
   const [limit, setLimit] = useState(5);
@@ -332,6 +333,7 @@ export function WorkforceChat({
             if (onEmployeeCreated) {
               try { await onEmployeeCreated(); } catch { /* */ }
             }
+            navigationPendingRef.current = true;
             window.setTimeout(() => router.push(`/agents/${data.id}`), 500);
 
             return;
@@ -409,6 +411,7 @@ export function WorkforceChat({
             if (onEmployeeCreated) {
               try { await onEmployeeCreated(); } catch { /* */ }
             }
+            navigationPendingRef.current = true;
             window.setTimeout(() => router.push(`/agents/${data.id}`), 500);
 
             return;
@@ -449,8 +452,10 @@ export function WorkforceChat({
     } catch {
       setLines((prev) => [...prev, { role: "assistant", content: "Something went wrong. Please try again." }]);
     } finally {
-      setBusy(false);
-      sendLockRef.current = false;
+      if (!navigationPendingRef.current) {
+        setBusy(false);
+        sendLockRef.current = false;
+      }
     }
   };
 
