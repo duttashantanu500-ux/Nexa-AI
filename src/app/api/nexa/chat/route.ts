@@ -179,7 +179,11 @@ export async function POST(req: NextRequest) {
 
     // Gemini first — at most 2 model ids (GEMINI_MODEL overrides)
     if (geminiKey) {
-      const preferred = getApiKey("GEMINI_MODEL");
+      const configuredModel = getApiKey("GEMINI_MODEL");
+      const preferred = configuredModel &&
+        ["gemini-3.8-flash", "gemini-3.5-flash-lite"].includes(configuredModel)
+        ? configuredModel
+        : null;
       const geminiModels = preferred
         ? [preferred, "gemini-3.8-flash"].filter(
             (v, i, a) => a.indexOf(v) === i
