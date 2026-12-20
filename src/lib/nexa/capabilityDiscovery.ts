@@ -176,7 +176,7 @@ export async function discoverToolsForToolkit(
 export function extractAppCandidates(text: string): string[] {
   const t = (text || "").toLowerCase();
   const stop = new Set(
-    "check list show get fetch read search find open connect link my the a an to for with from then and or of on in is are can you please help app apps account accounts employee team work board".split(
+    "check list show get fetch read search find open connect link my the a an to for with from then and or of on in is are can you please help app apps account accounts employee team activity".split(
       " "
     )
   );
