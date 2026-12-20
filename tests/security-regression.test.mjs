@@ -426,9 +426,11 @@ test("employee chat history writes are serialized so older saves cannot overwrit
 test("main chat hiring request is consumed by the newly created employee builder", async () => {
   const workforce = await source("src/components/WorkforceChat.tsx");
   const builder = await source("src/components/EmployeeBuilderChat.tsx");
-  assert.match(workforce, /sessionStorage\.setItem\("nexa_hire_hint", text\)/);
-  assert.match(builder, /sessionStorage\.getItem\("nexa_hire_hint"\)/);
-  assert.match(builder, /sessionStorage\.removeItem\("nexa_hire_hint"\)/);
+  assert.match(workforce, /sessionStorage\.setItem\(\`nexa_hire_hint:\$\{data\.id\}\`, text\)/);
+  assert.match(workforce, /result\.hireHint \|\| text/);
+  assert.match(builder, /const hiringKey = \`nexa_hire_hint:\$\{agentId\}\`/);
+  assert.match(builder, /sessionStorage\.getItem\(hiringKey\)/);
+  assert.match(builder, /sessionStorage\.removeItem\(hiringKey\)/);
   assert.match(builder, /Configure this employee using my original hiring request/);
   assert.match(builder, /void sendText\([\s\S]*?hiringRequest/);
 });
