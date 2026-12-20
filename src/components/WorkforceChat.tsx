@@ -318,7 +318,7 @@ export function WorkforceChat({
           });
           const data = await res.json().catch(() => ({}));
           if (data.ok && data.id) {
-            try { sessionStorage.setItem("nexa_hire_hint", text); } catch { /* */ }
+            try { sessionStorage.setItem(`nexa_hire_hint:${data.id}`, text); } catch { /* */ }
             try { clearBillingCache(); } catch { /* */ }
             setLines((prev) => [
               ...prev,
@@ -373,10 +373,6 @@ export function WorkforceChat({
 
       const result = classifyWorkforceMessage(text, ctx);
 
-      if (result.hireHint && typeof window !== "undefined") {
-        try { sessionStorage.setItem("nexa_hire_hint", result.hireHint); } catch { /* */ }
-      }
-
       if (result.intent === "hire") {
         try {
           const profile = deriveHireProfile(text);
@@ -394,6 +390,12 @@ export function WorkforceChat({
           });
           const data = await res.json().catch(() => ({}));
           if (data.ok && data.id) {
+            try {
+              sessionStorage.setItem(
+                `nexa_hire_hint:${data.id}`,
+                result.hireHint || text
+              );
+            } catch { /* */ }
             try { clearBillingCache(); } catch { /* */ }
             setLines((prev) => [
               ...prev,
