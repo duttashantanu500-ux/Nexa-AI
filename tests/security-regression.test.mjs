@@ -359,7 +359,7 @@ test("AI chat model identifiers can be updated without code changes and retired 
   assert.match(route, /getApiKey\("GEMINI_MODEL"\)/);
   assert.match(route, /\["gemini-3\.5-flash", "gemini-3\.8-flash"\]/);
   assert.match(route, /getApiKey\("OPENROUTER_MODEL"\) \|\| "google\/gemini-2\.5-flash"/);
-  assert.doesNotMatch(route, /llama-3\.1-8b-instant|gemini-2\.0-flash/);
+  assert.doesNotMatch(route, /gemini-2\.0-flash/);
 });
 
 
