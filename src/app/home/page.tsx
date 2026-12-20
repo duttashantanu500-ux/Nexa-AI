@@ -117,7 +117,7 @@ export default function HomePage() {
       }
 
       try {
-        const bill = await fetchBillingStatus();
+        const bill = await fetchBillingStatus(true);
         if (cancelled) return;
         if (bill?.limits?.maxAgents) setSeatMax(bill.limits.maxAgents);
         setRunsUsed(Number(bill.runsUsedThisPeriod) || 0);
