@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   employeeScopeId,
   loadBuilderChatHydrated,
@@ -45,7 +45,9 @@ export function EmployeeBuilderChat({
   const bottomRef = useRef<HTMLDivElement>(null);
   const [, bump] = useState(0);
 
-  const intentCtxBase = useMemo((): Omit<IntentContext, "connected"> => {
+  // Read the latest local employee on every render. The parent may hydrate a newly
+  // created employee after this component first mounts.
+  const intentCtxBase: Omit<IntentContext, "connected"> = (() => {
     const a = getAgent(agentId);
     const schedule = a?.schedule;
     let scheduleLabel = "";
@@ -63,7 +65,7 @@ export function EmployeeBuilderChat({
       hasSteps: Boolean(a?.steps?.length),
       scheduleLabel,
     };
-  }, [agentId]);
+  })();
 
   const agentName = intentCtxBase.agentName;
 
