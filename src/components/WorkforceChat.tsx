@@ -260,7 +260,7 @@ export function WorkforceChat({
     for (const step of steps) {
       const label = friendlyAppName(step.toolkit);
       if (step.requiresApproval) {
-        setLines((prev) => [...prev, { role: "assistant", content: `${label} — this step needs approval. Open the Work Board to approve.` }]);
+        setLines((prev) => [...prev, { role: "assistant", content: `${label} — this step needs your approval. Review it in Activity.` }]);
         continue;
       }
       try {
