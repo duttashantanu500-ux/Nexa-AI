@@ -492,3 +492,17 @@ test("employee chat hydration never syncs an unverified local cache over server 
   assert.match(builder, /const ready = hydrated\?\.scope === scope/);
   assert.match(builder, /let cancelled = false/);
 });
+
+
+test("AI employee builder uses current free Gemini models and never silently calls metered providers", async () => {
+  const builder = await source("src/lib/agentBuilder/complete.ts");
+  assert.match(builder, /const tryMeteredProviders = process\.env\.NEXA_TRY_ALL_PROVIDERS === "1"/);
+  assert.match(builder, /const groqModel = getApiKey\("GROQ_MODEL"\)/);
+  assert.match(builder, /if \(groqKey && groqModel\)/);
+  assert.match(builder, /\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
+  assert.match(builder, /preferredGeminiModel/);
+  assert.match(builder, /tryMeteredProviders \? getApiKey\("OPENAI_API_KEY"\) : null/);
+  assert.match(builder, /tryMeteredProviders \? getApiKey\("DEEPSEEK_API_KEY"\) : null/);
+  assert.match(builder, /tryMeteredProviders && openrouterModel/);
+  assert.doesNotMatch(builder, /gemini-2\.0-flash|gemini-2\.5-flash|llama-3\.1-8b-instant|llama-3\.3-70b-versatile/);
+});
