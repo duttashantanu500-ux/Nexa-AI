@@ -591,3 +591,21 @@ test("AI Team form controls use a mobile-safe font size to avoid Android focus z
   assert.match(page, /className="agents-page /);
   assert.match(css, /@media \(max-width: 767px\)[\s\S]*?\.agents-page input[\s\S]*?font-size: 16px/);
 });
+
+
+test("existing accounts can password-verify into login while new accounts still require email confirmation", async () => {
+  const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
+  const auth = await source("src/lib/auth.ts");
+  assert.match(route, /signInWithPassword\(\{ email, password \}\)/);
+  assert.match(route, /EXISTING_ACCOUNT_CUTOFF/);
+  assert.match(route, /createdAt >= EXISTING_ACCOUNT_CUTOFF/);
+  assert.match(route, /needsEmailConfirmation:\s*true/);
+  assert.match(route, /admin\.auth\.admin\.updateUserById/);
+  assert.match(route, /email_confirm:\s*true/);
+  assert.match(route, /MAX_BODY_BYTES/);
+  assert.match(route, /req\.text\(\)/);
+  assert.match(auth, /fetch\("\/api\/auth\/ensure-confirmed"/);
+  assert.match(auth, /sb\.auth\.signInWithPassword\(\{ email, password \}\)/);
+  assert.match(auth, /hydrateLocalFromCloud\(retry\.data\.user\.id\)/);
+});
+
