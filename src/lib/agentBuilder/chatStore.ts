@@ -105,6 +105,11 @@ export async function syncBuilderChatToServer(
   agentId?: string
 ): Promise<void> {
   if (!scopeId) return;
+  const employeeId =
+    agentId ||
+    (scopeId.startsWith("employee:")
+      ? scopeId.slice("employee:".length)
+      : undefined);
   const previous = chatSyncQueues.get(scopeId) || Promise.resolve();
   const pending = previous.catch(() => undefined).then(async () => {
     const headers = await authHeader();
@@ -115,7 +120,7 @@ export async function syncBuilderChatToServer(
       body: JSON.stringify({
         scopeId,
         messages: lines.slice(-200),
-        agentId: agentId || undefined,
+        agentId,
       }),
     });
     if (!res.ok) {
