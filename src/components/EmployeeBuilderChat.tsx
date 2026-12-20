@@ -39,10 +39,15 @@ export function EmployeeBuilderChat({
   const [lines, setLines] = useState<BuilderLine[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [hydrated, setHydrated] = useState<{
+    scope: string;
+    serverAvailable: boolean;
+  } | null>(null);
   const [error, setError] = useState("");
   const scope = employeeScopeId(agentId);
+  const ready = hydrated?.scope === scope;
   const bottomRef = useRef<HTMLDivElement>(null);
+  const skipInitialSaveScope = useRef<string | null>(null);
   const [, bump] = useState(0);
 
   // Read the latest local employee on every render. The parent may hydrate a newly
@@ -70,16 +75,33 @@ export function EmployeeBuilderChat({
   const agentName = intentCtxBase.agentName;
 
   useEffect(() => {
-    void loadBuilderChatHydrated(scope).then((msgs) => {
-      setLines(msgs.length ? msgs : []);
-      setReady(true);
-    });
+    let cancelled = false;
+    void loadBuilderChatHydrated(scope)
+      .then(({ messages, serverAvailable }) => {
+        if (cancelled) return;
+        skipInitialSaveScope.current = scope;
+        setLines(messages);
+        setHydrated({ scope, serverAvailable });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        skipInitialSaveScope.current = scope;
+        setLines([]);
+        setHydrated({ scope, serverAvailable: false });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [scope]);
 
   useEffect(() => {
     if (!ready) return;
-    saveBuilderChat(scope, lines);
-  }, [lines, ready, scope]);
+    if (skipInitialSaveScope.current === scope) {
+      skipInitialSaveScope.current = null;
+      return;
+    }
+    saveBuilderChat(scope, lines, Boolean(hydrated?.serverAvailable));
+  }, [lines, ready, scope, hydrated?.serverAvailable]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
