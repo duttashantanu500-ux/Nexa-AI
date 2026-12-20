@@ -301,8 +301,9 @@ export function EmployeeBuilderChat({
     if (!ready || typeof window === "undefined") return;
     let hiringRequest = "";
     try {
-      hiringRequest = sessionStorage.getItem("nexa_hire_hint") || "";
-      if (hiringRequest) sessionStorage.removeItem("nexa_hire_hint");
+      const hiringKey = `nexa_hire_hint:${agentId}`;
+      hiringRequest = sessionStorage.getItem(hiringKey) || "";
+      if (hiringRequest) sessionStorage.removeItem(hiringKey);
     } catch {
       /* session storage may be unavailable */
     }
