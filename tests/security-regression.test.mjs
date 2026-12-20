@@ -506,3 +506,23 @@ test("AI employee builder uses current free Gemini models and never silently cal
   assert.match(builder, /tryMeteredProviders && openrouterModel/);
   assert.doesNotMatch(builder, /gemini-2\.0-flash|gemini-2\.5-flash|llama-3\.1-8b-instant|llama-3\.3-70b-versatile/);
 });
+
+
+test("legacy AI router uses free Gemini defaults and explicitly gates metered providers", async () => {
+  const router = await source("src/lib/ai.ts");
+  assert.match(router, /DEFAULT_GEMINI_MODELS = \["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
+  assert.match(router, /tryMeteredProviders = process\.env\.NEXA_TRY_ALL_PROVIDERS === "1"/);
+  assert.match(router, /const groqModel = getApiKey\("GROQ_MODEL"\)/);
+  assert.match(router, /if \(!groqKey \|\| !groqModel \|\| hasImage\)/);
+  assert.match(router, /tryMeteredProviders \? getApiKey\("DEEPSEEK_API_KEY"\) : null/);
+  assert.match(router, /tryMeteredProviders && openrouterModel/);
+  assert.doesNotMatch(router, /gemini-2\.5-flash|openai\/gpt-oss-20b|openai\/gpt-oss-120b/);
+});
+
+test("Gemini Google Search grounding is explicitly opt-in and no longer tries retired model IDs", async () => {
+  const search = await source("src/lib/tools/webSearch.ts");
+  assert.match(search, /NEXA_ENABLE_GEMINI_GROUNDING !== "1"/);
+  assert.match(search, /GEMINI_SEARCH_MODEL/);
+  assert.match(search, /\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
+  assert.doesNotMatch(search, /gemini-2\.0-flash|gemini-2\.5-flash|gemini-1\.5-flash/);
+});
