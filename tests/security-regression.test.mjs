@@ -434,3 +434,11 @@ test("main chat hiring request is consumed by the newly created employee builder
   assert.match(builder, /Configure this employee using my original hiring request/);
   assert.match(builder, /void sendText\([\s\S]*?hiringRequest/);
 });
+
+
+test("employee builder refreshes role and step context after parent hydration", async () => {
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(builder, /Read the latest local employee on every render/);
+  assert.match(builder, /const intentCtxBase: Omit<IntentContext, "connected"> = \(\(\) =>/);
+  assert.doesNotMatch(builder, /const intentCtxBase = useMemo/);
+});
