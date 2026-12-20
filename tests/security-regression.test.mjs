@@ -432,7 +432,8 @@ test("main chat hiring request is consumed by the newly created employee builder
   assert.match(builder, /sessionStorage\.getItem\(hiringKey\)/);
   assert.match(builder, /sessionStorage\.removeItem\(hiringKey\)/);
   assert.match(builder, /Configure this employee using my original hiring request/);
-  assert.match(builder, /void sendText\([\s\S]*?hiringRequest/);
+  assert.match(builder, /void sendTextRef\.current\([\s\S]*?hiringRequest/);
+  assert.match(builder, /\}, \[ready, agentId\]\);/);
 });
 
 
