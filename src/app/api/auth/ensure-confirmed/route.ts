@@ -4,12 +4,11 @@ import { createClient } from "@supabase/supabase-js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/**
- * POST /api/auth/ensure-confirmed
- * When an existing account is blocked only by "email not confirmed",
- * confirm it via service role so login can proceed immediately.
- * New signups still go through normal signup + confirmation UX.
- */
+// Accounts created before this rollout are existing accounts. New accounts
+// must complete Supabase's normal signed email-verification flow.
+const EXISTING_ACCOUNT_CUTOFF = Date.parse("2026-12-11T10:08:18.000Z");
+const MAX_BODY_BYTES = 8 * 1024;
+
 export async function POST(req: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -18,104 +17,116 @@ export async function POST(req: NextRequest) {
     process.env.SUPABASE_SERVICE_KEY ||
     "";
 
-  if (!url || !anon) {
+  if (!url || !anon || !service) {
     return NextResponse.json(
       { ok: false, error: "Account service is not available." },
-      { status: 503 }
-    );
-  }
-  if (!service) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error:
-          "Could not complete sign-in automatically. Please contact support.",
-      },
-      { status: 503 }
+      { status: 503, headers: { "Cache-Control": "no-store" } }
     );
   }
 
-  const body = await req.json().catch(() => ({}));
-  const email = String(body.email || "")
-    .trim()
-    .toLowerCase();
-  const password = String(body.password || "");
-
-  if (!email || !password) {
-    return NextResponse.json(
-      { ok: false, error: "Email and password required." },
-      { status: 400 }
-    );
+  const declaredLength = Number(req.headers.get("content-length") || 0);
+  if (declaredLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
   }
 
-  // Verify the password is correct first (anon client).
+  const rawBody = await req.text();
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  }
+
+  let body: unknown;
+  try {
+    body = rawBody ? JSON.parse(rawBody) : null;
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+  }
+
+  const input = body as Record<string, unknown>;
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const password = typeof input.password === "string" ? input.password : "";
+
+  if (!email || email.length > 320 || !password || password.length > 1024) {
+    return NextResponse.json({ ok: false, error: "Invalid email or password." }, { status: 400 });
+  }
+
+  // First prove possession of the account password using Supabase Auth.
+  // The service-role client is never used to validate credentials.
   const anonClient = createClient(url, anon, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-
   const attempt = await anonClient.auth.signInWithPassword({ email, password });
 
-  // Already confirmed / success — nothing to do
   if (attempt.data?.user && !attempt.error) {
     await anonClient.auth.signOut();
-    return NextResponse.json({ ok: true, alreadyConfirmed: true });
+    return NextResponse.json({ ok: true, alreadyConfirmed: true }, {
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
-  const msg = attempt.error?.message || "";
-  const needsConfirm = /email not confirmed|not confirmed|confirm your email/i.test(
-    msg
-  );
-
-  if (!needsConfirm) {
-    // Wrong password or other error — do not confirm anything
-    return NextResponse.json(
-      { ok: false, error: "Invalid email or password." },
-      { status: 401 }
-    );
+  const message = attempt.error?.message || "";
+  const isOnlyUnconfirmed = /email not confirmed|not confirmed|confirm your email/i.test(message);
+  if (!isOnlyUnconfirmed) {
+    return NextResponse.json({ ok: false, error: "Invalid email or password." }, {
+      status: 401,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
-  // Password is valid; only email confirmation is blocking.
   const admin = createClient(url, service, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Find user by email (paginate a few pages if needed)
-  let userId: string | null = null;
-  for (let page = 1; page <= 5 && !userId; page++) {
-    const { data, error } = await admin.auth.admin.listUsers({
-      page,
-      perPage: 200,
-    });
+  // Locate the exact account and enforce the rollout boundary: only accounts
+  // that already existed before this release can use password-only sign-in.
+  let account: { id: string; created_at?: string; email?: string } | null = null;
+  for (let page = 1; page <= 10 && !account; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
     if (error) {
-      return NextResponse.json(
-        { ok: false, error: "Could not update account. Try again." },
-        { status: 500 }
-      );
+      return NextResponse.json({ ok: false, error: "Could not complete sign-in. Try again." }, {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      });
     }
-    const found = (data?.users || []).find(
-      (u) => (u.email || "").toLowerCase() === email
-    );
-    if (found) userId = found.id;
-    if ((data?.users || []).length < 200) break;
+    account = (data.users || []).find(
+      (user) => (user.email || "").toLowerCase() === email
+    ) || null;
+    if (data.users.length < 200) break;
   }
 
-  if (!userId) {
-    return NextResponse.json(
-      { ok: false, error: "Account not found." },
-      { status: 404 }
-    );
+  if (!account) {
+    return NextResponse.json({ ok: false, error: "Invalid email or password." }, {
+      status: 401,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
-  const { error: updErr } = await admin.auth.admin.updateUserById(userId, {
+  const createdAt = account.created_at ? Date.parse(account.created_at) : NaN;
+  if (!Number.isFinite(createdAt) || createdAt >= EXISTING_ACCOUNT_CUTOFF) {
+    return NextResponse.json({
+      ok: false,
+      needsEmailConfirmation: true,
+      error: "Please verify your email using the link sent to your inbox.",
+    }, {
+      status: 403,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
+  const { error: updateError } = await admin.auth.admin.updateUserById(account.id, {
     email_confirm: true,
   });
-
-  if (updErr) {
-    return NextResponse.json(
-      { ok: false, error: "Could not activate account. Try again." },
-      { status: 500 }
-    );
+  if (updateError) {
+    return NextResponse.json({ ok: false, error: "Could not activate account. Try again." }, {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
-  return NextResponse.json({ ok: true, confirmed: true });
+  return NextResponse.json({ ok: true, confirmed: true }, {
+    headers: { "Cache-Control": "no-store" },
+  });
 }
