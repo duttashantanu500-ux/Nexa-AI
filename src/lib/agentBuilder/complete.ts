@@ -131,11 +131,19 @@ export async function completeAgentBuilder(params: {
   thinking.push(mode === "edit" ? "Updating workflow from the registry" : "Designing a workflow from the registry");
 
   const geminiKey = getApiKey("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY");
-  const groqKey = getApiKey("GROQ_API_KEY");
-  const deepseekKey = getApiKey("DEEPSEEK_API_KEY");
-  const openrouterKey = getApiKey("OPENROUTER_API_KEY");
-  const openaiKey = getApiKey("OPENAI_API_KEY");
-  const ollamaKey = getApiKey("OLLAMA_API_KEY");
+  const preferredGeminiModel = getApiKey("GEMINI_MODEL");
+  // Metered providers are opt-in; the default employee builder stays on Gemini's free tier.
+  const tryMeteredProviders = process.env.NEXA_TRY_ALL_PROVIDERS === "1";
+  const groqModel = getApiKey("GROQ_MODEL");
+  const groqKey = groqModel ? getApiKey("GROQ_API_KEY") : null;
+  const deepseekKey = tryMeteredProviders ? getApiKey("DEEPSEEK_API_KEY") : null;
+  const openrouterModel = getApiKey("OPENROUTER_MODEL");
+  const openrouterKey =
+    tryMeteredProviders && openrouterModel
+      ? getApiKey("OPENROUTER_API_KEY")
+      : null;
+  const openaiKey = tryMeteredProviders ? getApiKey("OPENAI_API_KEY") : null;
+  const ollamaKey = tryMeteredProviders ? getApiKey("OLLAMA_API_KEY") : null;
   const ollamaBase = (
     process.env.OLLAMA_API_BASE ||
     process.env.OLLAMA_HOST ||
@@ -167,22 +175,25 @@ export async function completeAgentBuilder(params: {
     }
   }
 
-  if (groqKey) {
-    for (const model of ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]) {
-      attempts.push(async () => {
-        const res = await callOpenAICompat({
-          baseUrl: "https://api.groq.com/openai/v1",
-          model,
-          apiKey: groqKey,
-          messages: textMessages,
-          jsonMode: true,
-        });
-        return res.ok ? { text: res.text, provider: `groq:${model}` } : null;
+  if (groqKey && groqModel) {
+    attempts.push(async () => {
+      const res = await callOpenAICompat({
+        baseUrl: "https://api.groq.com/openai/v1",
+        model: groqModel,
+        apiKey: groqKey,
+        messages: textMessages,
+        jsonMode: true,
       });
-    }
+      return res.ok ? { text: res.text, provider: `groq:${groqModel}` } : null;
+    });
   }
   if (geminiKey) {
-    for (const model of ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]) {
+    const geminiModels = preferredGeminiModel
+      ? [preferredGeminiModel, "gemini-3.8-flash"].filter(
+          (model, index, all) => all.indexOf(model) === index
+        )
+      : ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+    for (const model of geminiModels) {
       attempts.push(async () => {
         const res = await callGemini({
           apiKey: geminiKey,
@@ -221,23 +232,22 @@ export async function completeAgentBuilder(params: {
       });
     }
   }
-  if (openrouterKey) {
-    for (const model of ["deepseek/deepseek-chat-v3-0324", "google/gemini-2.5-flash"]) {
-      attempts.push(async () => {
-        const res = await callOpenAICompat({
-          baseUrl: "https://openrouter.ai/api/v1",
-          model,
-          apiKey: openrouterKey,
-          messages: textMessages,
-          jsonMode: true,
-          extraHeaders: {
-            "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://www.nexaiintelligence.online",
-            "X-Title": "Nexa AI Employee Builder",
-          },
-        });
-        return res.ok ? { text: res.text, provider: `openrouter:${model}` } : null;
+  if (openrouterKey && openrouterModel) {
+    const model = openrouterModel;
+    attempts.push(async () => {
+      const res = await callOpenAICompat({
+        baseUrl: "https://openrouter.ai/api/v1",
+        model,
+        apiKey: openrouterKey,
+        messages: textMessages,
+        jsonMode: true,
+        extraHeaders: {
+          "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://www.nexaiintelligence.online",
+          "X-Title": "Nexa AI Employee Builder",
+        },
       });
-    }
+      return res.ok ? { text: res.text, provider: `openrouter:${model}` } : null;
+    });
   }
 
   const nexaBase = (process.env.NEXA_MODEL_BASE_URL || "").replace(/\/$/, "");
