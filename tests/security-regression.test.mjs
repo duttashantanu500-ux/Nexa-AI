@@ -420,3 +420,14 @@ test("employee chat history writes are serialized so older saves cannot overwrit
   assert.match(store, /if \(chatSyncQueues\.get\(scopeId\) === pending\)/);
   assert.match(store, /if \(!res\.ok\)/);
 });
+
+
+test("main chat hiring request is consumed by the newly created employee builder", async () => {
+  const workforce = await source("src/components/WorkforceChat.tsx");
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(workforce, /sessionStorage\.setItem\("nexa_hire_hint", text\)/);
+  assert.match(builder, /sessionStorage\.getItem\("nexa_hire_hint"\)/);
+  assert.match(builder, /sessionStorage\.removeItem\("nexa_hire_hint"\)/);
+  assert.match(builder, /Configure this employee using my original hiring request/);
+  assert.match(builder, /void sendText\([\s\S]*?hiringRequest/);
+});
