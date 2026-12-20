@@ -442,3 +442,13 @@ test("employee builder refreshes role and step context after parent hydration", 
   assert.match(builder, /const intentCtxBase: Omit<IntentContext, "connected"> = \(\(\) =>/);
   assert.doesNotMatch(builder, /const intentCtxBase = useMemo/);
 });
+
+
+test("production build does not depend on fetching Google Fonts", async () => {
+  const layout = await source("src/app/layout.tsx");
+  const css = await source("src/app/globals.css");
+  assert.doesNotMatch(layout, /next\/font\/google/);
+  assert.doesNotMatch(layout, /Geist_Mono|Fredoka|\bGeist\(/);
+  assert.match(css, /--font-geist-sans:.*system-ui/);
+  assert.match(css, /--font-geist-mono:.*monospace/);
+});
