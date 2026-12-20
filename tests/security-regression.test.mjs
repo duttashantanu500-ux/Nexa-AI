@@ -550,3 +550,16 @@ test("employee builder chat locks rapid duplicate submissions and releases after
   assert.match(employeeChat, /sendLockRef\.current = true/);
   assert.match(employeeChat, /finally \{[\s\S]*?setBusy\(false\);[\s\S]*?sendLockRef\.current = false/);
 });
+
+
+test("legacy employee chat rows remain readable by owner and scope even when agent_id is null", async () => {
+  const server = await source("src/lib/employeeChatServer.ts");
+  const loadStart = server.indexOf("export async function loadEmployeeChat(");
+  const loadEnd = server.indexOf("\nexport async function saveEmployeeChat(", loadStart);
+  assert.ok(loadStart >= 0 && loadEnd > loadStart, "employee chat loader should be present");
+  const loader = server.slice(loadStart, loadEnd);
+  assert.match(loader, /\.eq\("owner_user_id", userId\)/);
+  assert.match(loader, /\.eq\("scope_id", scopeId\)/);
+  assert.doesNotMatch(loader, /\.eq\("agent_id"/);
+  assert.match(server, /if \(params\.agentId\) row\.agent_id = params\.agentId/);
+});
