@@ -355,9 +355,11 @@ test("interrupted executions are recovered for the owner without automatically r
 
 test("AI chat model identifiers can be updated without code changes and retired defaults are removed", async () => {
   const route = await source("src/app/api/nexa/chat/route.ts");
-  assert.match(route, /getApiKey\("GROQ_MODEL"\) \|\| "openai\/gpt-oss-20b"/);
+  assert.match(route, /const groqModel = getApiKey\("GROQ_MODEL"\)/);
+  assert.match(route, /const groqKey = groqModel \? getApiKey\("GROQ_API_KEY"\) : null/);
+  assert.match(route, /if \(groqKey && groqModel\)/);
   assert.match(route, /getApiKey\("GEMINI_MODEL"\)/);
-  assert.match(route, /\["gemini-3\.5-flash", "gemini-3\.8-flash"\]/);
+  assert.match(route, /\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
   assert.match(route, /getApiKey\("OPENROUTER_MODEL"\) \|\| "google\/gemini-2\.5-flash"/);
   assert.doesNotMatch(route, /gemini-2\.0-flash/);
 });
