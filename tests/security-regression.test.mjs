@@ -542,3 +542,11 @@ test("workforce chat locks rapid duplicate submissions and always releases the l
   assert.match(workforce, /navigationPendingRef\.current = true/);
   assert.match(workforce, /if \(!navigationPendingRef\.current\) \{[\s\S]*?setBusy\(false\);[\s\S]*?sendLockRef\.current = false/);
 });
+
+test("employee builder chat locks rapid duplicate submissions and releases after completion", async () => {
+  const employeeChat = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(employeeChat, /const sendLockRef = useRef\(false\)/);
+  assert.match(employeeChat, /if \(!trimmed \|\| busy \|\| sendLockRef\.current\) return/);
+  assert.match(employeeChat, /sendLockRef\.current = true/);
+  assert.match(employeeChat, /finally \{[\s\S]*?setBusy\(false\);[\s\S]*?sendLockRef\.current = false/);
+});
