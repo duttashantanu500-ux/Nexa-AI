@@ -174,7 +174,7 @@ export default function AgentsPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
+      <div className="agents-page mx-auto max-w-3xl space-y-6 px-4 py-8">
         <PageHeader
           title="Your digital team"
           subtitle="Hire AI employees once. Assign work, review results, and reuse them — like a real workforce."
