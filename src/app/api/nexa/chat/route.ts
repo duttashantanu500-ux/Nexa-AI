@@ -165,7 +165,9 @@ export async function POST(req: NextRequest) {
     const tryAll = process.env.NEXA_TRY_ALL_PROVIDERS === "1";
     const openaiKey = tryAll ? getApiKey("OPENAI_API_KEY") : null;
     const deepseekKey = tryAll ? getApiKey("DEEPSEEK_API_KEY") : null;
-    const openrouterKey = tryAll ? getApiKey("OPENROUTER_API_KEY") : null;
+    const openrouterModel = getApiKey("OPENROUTER_MODEL");
+    const openrouterKey =
+      tryAll && openrouterModel ? getApiKey("OPENROUTER_API_KEY") : null;
     const ollamaKey = tryAll ? getApiKey("OLLAMA_API_KEY") : null;
 
     type NamedAttempt = {
@@ -243,8 +245,8 @@ export async function POST(req: NextRequest) {
           }),
       });
     }
-    if (openrouterKey) {
-      const model = getApiKey("OPENROUTER_MODEL") || "google/gemini-2.5-flash";
+    if (openrouterKey && openrouterModel) {
+      const model = openrouterModel;
       attempts.push({
         name: "openrouter",
         model,
