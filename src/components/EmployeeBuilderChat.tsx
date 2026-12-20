@@ -126,6 +126,17 @@ export function EmployeeBuilderChat({
           resolved.parentLabel
         );
       }
+      const saved = await patchServerAgent(agentId, {
+        name: proposal.name,
+        description: proposal.description || proposal.purpose,
+        steps,
+        schedule: proposal.schedule,
+      });
+      if (!saved.ok) {
+        throw new Error(
+          saved.message || "Could not save this employee. Your changes have not been saved yet."
+        );
+      }
       updateAgent(agentId, {
         name: proposal.name,
         purpose: proposal.purpose || proposal.description,
@@ -137,12 +148,6 @@ export function EmployeeBuilderChat({
           timezone: proposal.schedule?.timezone || "UTC",
           enabled: Boolean(proposal.schedule?.enabled),
         },
-      });
-      void patchServerAgent(agentId, {
-        name: proposal.name,
-        description: proposal.description || proposal.purpose,
-        steps,
-        schedule: proposal.schedule,
       });
       bump((n) => n + 1);
     },
@@ -189,6 +194,10 @@ export function EmployeeBuilderChat({
     ]);
     if (data.ok && data.proposal) {
       await applyProposalToAgent(data.proposal as AgentProposal);
+      setLines((prev) => [
+        ...prev,
+        { role: "assistant", content: "Saved to your AI Team." },
+      ]);
     }
   };
 
@@ -278,8 +287,12 @@ export function EmployeeBuilderChat({
           /* parent surfaces errors */
         }
       }
-    } catch {
-      setError("Something went wrong. Please try again.");
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message
+          ? e.message
+          : "Could not save this employee. Please try again."
+      );
     }
     setBusy(false);
   };
