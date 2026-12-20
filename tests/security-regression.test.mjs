@@ -461,3 +461,19 @@ test("employee chat sync associates employee-scoped history with its employee id
   assert.match(store, /scopeId\.slice\("employee:"\.length\)/);
   assert.match(store, /agentId: employeeId/);
 });
+
+
+test("temporary employee chat read failures never masquerade as empty history or overwrite saved messages", async () => {
+  const server = await source("src/lib/employeeChatServer.ts");
+  const route = await source("src/app/api/employee-chat/route.ts");
+  const store = await source("src/lib/agentBuilder/chatStore.ts");
+  assert.match(server, /Promise<ChatMessageRow\[\] \| null>/);
+  assert.match(server, /if \(error\)[\s\S]*?return null/);
+  assert.match(server, /if \(msgs === null\) return false/);
+  assert.match(server, /if \(existing === null\) return false/);
+  assert.match(route, /if \(messages === null\)/);
+  assert.match(route, /status: 503/);
+  assert.match(route, /Your saved messages have not been changed/);
+  assert.match(store, /if \(remote && remote\.length >= local\.length\)/);
+  assert.match(store, /if \(local\.length && remote !== null && remote\.length < local\.length\)/);
+});
