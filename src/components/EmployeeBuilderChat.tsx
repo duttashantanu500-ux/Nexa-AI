@@ -299,6 +299,9 @@ export function EmployeeBuilderChat({
     setBusy(false);
   };
 
+  const sendTextRef = useRef(sendText);
+  sendTextRef.current = sendText;
+
   useEffect(() => {
     if (!ready || typeof window === "undefined") return;
     let hiringRequest = "";
@@ -310,11 +313,11 @@ export function EmployeeBuilderChat({
       /* session storage may be unavailable */
     }
     if (hiringRequest) {
-      void sendText(
+      void sendTextRef.current(
         `Configure this employee using my original hiring request: ${hiringRequest}`
       );
     }
-  }, [ready, agentId, sendText]);
+  }, [ready, agentId]);
 
   const send = async () => {
     const text = input.trim();
