@@ -24,9 +24,9 @@ export type ChatMessageRow = {
 export async function loadEmployeeChat(
   userId: string,
   scopeId: string
-): Promise<ChatMessageRow[]> {
+): Promise<ChatMessageRow[] | null> {
   const sb = adminClient();
-  if (!sb || !userId || !scopeId) return [];
+  if (!sb || !userId || !scopeId) return null;
   const { data, error } = await sb
     .from("nexa_employee_chats")
     .select("messages")
@@ -35,7 +35,7 @@ export async function loadEmployeeChat(
     .maybeSingle();
   if (error) {
     console.error("loadEmployeeChat", error.message);
-    return [];
+    return null;
   }
   const msgs = data?.messages;
   if (!Array.isArray(msgs)) return [];
@@ -97,8 +97,10 @@ export async function migrateEmployeeChatScope(params: {
   agentId?: string;
 }): Promise<boolean> {
   const msgs = await loadEmployeeChat(params.userId, params.fromScope);
+  if (msgs === null) return false;
   if (!msgs.length) return true;
   const existing = await loadEmployeeChat(params.userId, params.toScope);
+  if (existing === null) return false;
   const merged = existing.length ? [...existing, ...msgs] : msgs;
   const res = await saveEmployeeChat({
     userId: params.userId,
