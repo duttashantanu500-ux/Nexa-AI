@@ -156,7 +156,10 @@ export async function POST(req: NextRequest) {
       "GOOGLE_API_KEY",
       "GOOGLE_GENERATIVE_AI_API_KEY"
     );
-    const groqKey = getApiKey("GROQ_API_KEY");
+    // Groq's current production model catalog is metered. Only enable it when
+    // an operator explicitly selects a model; never spend on a silent fallback.
+    const groqModel = getApiKey("GROQ_MODEL");
+    const groqKey = groqModel ? getApiKey("GROQ_API_KEY") : null;
     // Only hit paid/secondary providers when explicitly enabled — avoids 504
     // from chaining empty OpenAI/DeepSeek/Ollama calls after Gemini fails.
     const tryAll = process.env.NEXA_TRY_ALL_PROVIDERS === "1";
@@ -179,7 +182,7 @@ export async function POST(req: NextRequest) {
         ? [preferred, "gemini-3.8-flash"].filter(
             (v, i, a) => a.indexOf(v) === i
           )
-        : ["gemini-3.5-flash", "gemini-3.8-flash"];
+        : ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
       for (const model of geminiModels.slice(0, 2)) {
         attempts.push({
           name: "gemini",
@@ -195,9 +198,8 @@ export async function POST(req: NextRequest) {
         });
       }
     }
-    if (groqKey) {
-      // llama-3.1-8b-instant retired on many free accounts — use current Groq free models
-      const model = getApiKey("GROQ_MODEL") || "openai/gpt-oss-20b";
+    if (groqKey && groqModel) {
+      const model = groqModel;
       attempts.push({
         name: "groq",
         model,
