@@ -120,7 +120,7 @@ export async function syncBuilderChatToServer(
       body: JSON.stringify({
         scopeId,
         messages: lines.slice(-200),
-        agentId,
+        agentId: employeeId,
       }),
     });
     if (!res.ok) {
