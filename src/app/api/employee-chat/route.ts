@@ -17,7 +17,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, message: "Missing conversation." }, { status: 400 });
   }
   const messages = await loadEmployeeChat(auth.userId, scopeId);
-  return NextResponse.json({ ok: true, messages, server: true });
+  if (messages === null) {
+    return NextResponse.json(
+      { ok: false, message: "Chat history is temporarily unavailable. Your saved messages have not been changed." },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  return NextResponse.json(
+    { ok: true, messages, server: true },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(req: NextRequest) {
