@@ -131,7 +131,11 @@ export async function completeAgentBuilder(params: {
   thinking.push(mode === "edit" ? "Updating workflow from the registry" : "Designing a workflow from the registry");
 
   const geminiKey = getApiKey("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY");
-  const preferredGeminiModel = getApiKey("GEMINI_MODEL");
+  const configuredGeminiModel = getApiKey("GEMINI_MODEL");
+  const preferredGeminiModel = configuredGeminiModel &&
+    ["gemini-3.8-flash", "gemini-3.5-flash-lite"].includes(configuredGeminiModel)
+    ? configuredGeminiModel
+    : null;
   // Metered providers are opt-in; the default employee builder stays on Gemini's free tier.
   const tryMeteredProviders = process.env.NEXA_TRY_ALL_PROVIDERS === "1";
   const groqModel = getApiKey("GROQ_MODEL");
