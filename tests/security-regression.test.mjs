@@ -398,3 +398,15 @@ test("Slack and Notion OAuth state signs and verifies the same full HMAC digest"
   assert.doesNotMatch(verifier, /\.slice\(0, 32\)/);
   assert.match(verifier, /timingSafeEqual\(supplied, calculated\)/);
 });
+
+
+test("employee builder confirms server persistence before changing the local employee", async () => {
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(builder, /const saved = await patchServerAgent\(agentId/);
+  assert.match(builder, /if \(!saved\.ok\)[\s\S]*?throw new Error/);
+  assert.match(builder, /Saved to your AI Team/);
+  assert.ok(
+    builder.indexOf("if (!saved.ok)") < builder.indexOf("updateAgent(agentId"),
+    "local employee state must not be updated before the server confirms the save"
+  );
+});
