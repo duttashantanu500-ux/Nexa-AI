@@ -143,7 +143,11 @@ async function searchGeminiGrounded(q: string, limit: number): Promise<SearchHit
   );
   if (!key) return [];
 
-  const preferred = env("GEMINI_SEARCH_MODEL", "GEMINI_MODEL");
+  const configuredModel = env("GEMINI_SEARCH_MODEL", "GEMINI_MODEL");
+  const preferred = configuredModel &&
+    ["gemini-3.8-flash", "gemini-3.5-flash-lite"].includes(configuredModel)
+    ? configuredModel
+    : null;
   const models = preferred
     ? [preferred, "gemini-3.8-flash"].filter((model, index, all) => all.indexOf(model) === index)
     : ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
