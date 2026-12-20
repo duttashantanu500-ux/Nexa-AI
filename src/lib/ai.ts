@@ -86,7 +86,11 @@ export async function generateNexaResponse(request: AIRequest): Promise<AIResult
     "GOOGLE_API_KEY",
     "GOOGLE_GENERATIVE_AI_API_KEY"
   );
-  const preferredGeminiModel = getApiKey("GEMINI_MODEL");
+  const configuredGeminiModel = getApiKey("GEMINI_MODEL");
+  const preferredGeminiModel = configuredGeminiModel &&
+    DEFAULT_GEMINI_MODELS.includes(configuredGeminiModel)
+    ? configuredGeminiModel
+    : null;
   // Paid providers are disabled by default to preserve Nexa's free product promise.
   const tryMeteredProviders = process.env.NEXA_TRY_ALL_PROVIDERS === "1";
   const groqModel = getApiKey("GROQ_MODEL");
