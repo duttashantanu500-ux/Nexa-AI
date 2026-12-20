@@ -39,6 +39,7 @@ export function EmployeeBuilderChat({
   const [lines, setLines] = useState<BuilderLine[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const sendLockRef = useRef(false);
   const [hydrated, setHydrated] = useState<{
     scope: string;
     serverAvailable: boolean;
@@ -227,7 +228,8 @@ export function EmployeeBuilderChat({
 
   const sendText = async (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || sendLockRef.current) return;
+    sendLockRef.current = true;
     setError("");
     const next = [...lines, { role: "user" as const, content: trimmed }];
     setLines(next);
@@ -249,7 +251,6 @@ export function EmployeeBuilderChat({
           ]);
         }
         await sendConfigure(next);
-        setBusy(false);
         return;
       }
 
@@ -291,7 +292,6 @@ export function EmployeeBuilderChat({
                 /* */
               }
             }
-            setBusy(false);
             return;
           }
         } catch {
@@ -317,8 +317,10 @@ export function EmployeeBuilderChat({
           ? e.message
           : "Could not save this employee. Please try again."
       );
+    } finally {
+      setBusy(false);
+      sendLockRef.current = false;
     }
-    setBusy(false);
   };
 
   const sendTextRef = useRef(sendText);
