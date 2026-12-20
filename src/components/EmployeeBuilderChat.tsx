@@ -297,6 +297,22 @@ export function EmployeeBuilderChat({
     setBusy(false);
   };
 
+  useEffect(() => {
+    if (!ready || typeof window === "undefined") return;
+    let hiringRequest = "";
+    try {
+      hiringRequest = sessionStorage.getItem("nexa_hire_hint") || "";
+      if (hiringRequest) sessionStorage.removeItem("nexa_hire_hint");
+    } catch {
+      /* session storage may be unavailable */
+    }
+    if (hiringRequest) {
+      void sendText(
+        `Configure this employee using my original hiring request: ${hiringRequest}`
+      );
+    }
+  }, [ready, agentId, sendText]);
+
   const send = async () => {
     const text = input.trim();
     if (!text || busy) return;
