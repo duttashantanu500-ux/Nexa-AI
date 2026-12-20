@@ -536,7 +536,9 @@ test("Gemini Google Search grounding is explicitly opt-in and no longer tries re
 test("workforce chat locks rapid duplicate submissions and always releases the lock", async () => {
   const workforce = await source("src/components/WorkforceChat.tsx");
   assert.match(workforce, /const sendLockRef = useRef\(false\)/);
+  assert.match(workforce, /const navigationPendingRef = useRef\(false\)/);
   assert.match(workforce, /if \(!text \|\| busy \|\| sendLockRef\.current\) return/);
   assert.match(workforce, /sendLockRef\.current = true/);
-  assert.match(workforce, /finally \{[\s\S]*?setBusy\(false\);[\s\S]*?sendLockRef\.current = false/);
+  assert.match(workforce, /navigationPendingRef\.current = true/);
+  assert.match(workforce, /if \(!navigationPendingRef\.current\) \{[\s\S]*?setBusy\(false\);[\s\S]*?sendLockRef\.current = false/);
 });
