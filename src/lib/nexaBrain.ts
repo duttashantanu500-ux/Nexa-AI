@@ -167,6 +167,6 @@ export function chatSuggestions(ctx: {
   const out: string[] = [];
   if (ctx.connectedLabels?.[0]) out.push(`Check ${ctx.connectedLabels[0]}`);
   if (ctx.agentNames?.[0]) out.push(`Open ${ctx.agentNames[0]}`);
-  out.push("What's connected", "List my team", "Hire a research employee", "Work board");
+  out.push("What's connected", "List my team", "Hire a research employee", "Activity");
   return out.slice(0, 5);
 }
