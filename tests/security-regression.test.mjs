@@ -563,3 +563,31 @@ test("legacy employee chat rows remain readable by owner and scope even when age
   assert.doesNotMatch(loader, /\.eq\("agent_id"/);
   assert.match(server, /if \(params\.agentId\) row\.agent_id = params\.agentId/);
 });
+
+
+test("the employee experience uses Activity wording instead of Work Board", async () => {
+  const paths = [
+    "src/app/layout.tsx",
+    "src/app/home/page.tsx",
+    "src/app/activity/page.tsx",
+    "src/components/AppShell.tsx",
+    "src/app/agents/[id]/page.tsx",
+    "src/components/WorkforceChat.tsx",
+    "src/lib/workforceIntent.ts",
+    "src/lib/nexaBrain.ts",
+    "src/app/page.tsx",
+    "src/lib/blog/posts.ts",
+    "src/lib/agentBuilder/complete.ts",
+  ];
+  for (const path of paths) {
+    const content = await source(path);
+    assert.doesNotMatch(content, /work board/i, `${path} should not expose the retired label`);
+  }
+});
+
+test("AI Team form controls use a mobile-safe font size to avoid Android focus zoom", async () => {
+  const page = await source("src/app/agents/page.tsx");
+  const css = await source("src/app/globals.css");
+  assert.match(page, /className="agents-page /);
+  assert.match(css, /@media \(max-width: 767px\)[\s\S]*?\.agents-page input[\s\S]*?font-size: 16px/);
+});
