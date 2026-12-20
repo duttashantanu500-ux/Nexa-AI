@@ -477,3 +477,16 @@ test("temporary employee chat read failures never masquerade as empty history or
   assert.match(store, /if \(remote && remote\.length >= local\.length\)/);
   assert.match(store, /if \(local\.length && remote !== null && remote\.length < local\.length\)/);
 });
+
+
+test("employee chat hydration never syncs an unverified local cache over server history", async () => {
+  const store = await source("src/lib/agentBuilder/chatStore.ts");
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(store, /serverAvailable: remote !== null/);
+  assert.match(store, /if \(syncToServer\) void syncBuilderChatToServer/);
+  assert.match(builder, /skipInitialSaveScope\.current = scope/);
+  assert.match(builder, /if \(skipInitialSaveScope\.current === scope\)/);
+  assert.match(builder, /saveBuilderChat\(scope, lines, Boolean\(hydrated\?\.serverAvailable\)\)/);
+  assert.match(builder, /const ready = hydrated\?\.scope === scope/);
+  assert.match(builder, /let cancelled = false/);
+});
