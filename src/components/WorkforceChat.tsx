@@ -162,6 +162,7 @@ export function WorkforceChat({
   const [lines, setLines] = useState<Line[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const sendLockRef = useRef(false);
   const [accounts, setAccounts] = useState<ConnAccount[]>([]);
   const [used, setUsed] = useState(0);
   const [limit, setLimit] = useState(5);
@@ -289,14 +290,15 @@ export function WorkforceChat({
 
   const send = async () => {
     const text = input.trim();
-    if (!text || busy) return;
+    if (!text || busy || sendLockRef.current) return;
+    sendLockRef.current = true;
     setInput("");
     setLines((prev) => [...prev, { role: "user", content: text }]);
     setBusy(true);
     try {
       if (/^(run it|run the plan|execute plan|go ahead|do it|approve|approve and run it|approve and execute|approve then run|yes|confirm)$/i.test(text.trim())) {
         await runPendingPlan();
-        setBusy(false);
+
         return;
       }
 
@@ -331,7 +333,7 @@ export function WorkforceChat({
               try { await onEmployeeCreated(); } catch { /* */ }
             }
             window.setTimeout(() => router.push(`/agents/${data.id}`), 500);
-            setBusy(false);
+
             return;
           }
           if (data.limitReached || res.status === 403) {
@@ -340,7 +342,7 @@ export function WorkforceChat({
               { role: "assistant", content: hireLimitMessage(data) },
             ]);
             window.setTimeout(() => router.push("/settings#plan"), 1200);
-            setBusy(false);
+
             return;
           }
           setLines((prev) => [
@@ -353,21 +355,21 @@ export function WorkforceChat({
             },
           ]);
           window.setTimeout(() => router.push("/agents/new"), 400);
-          setBusy(false);
+
           return;
         } catch {
           setLines((prev) => [
             ...prev,
             { role: "assistant", content: "Could not hire that employee right now. Open Hiring Desk to try again." },
           ]);
-          setBusy(false);
+
           return;
         }
       }
 
       if (looksMultiStep(text)) {
         await requestPlan(text);
-        setBusy(false);
+
         return;
       }
 
@@ -408,7 +410,7 @@ export function WorkforceChat({
               try { await onEmployeeCreated(); } catch { /* */ }
             }
             window.setTimeout(() => router.push(`/agents/${data.id}`), 500);
-            setBusy(false);
+
             return;
           }
           if (data.limitReached || res.status === 403) {
@@ -417,25 +419,25 @@ export function WorkforceChat({
               { role: "assistant", content: hireLimitMessage(data) },
             ]);
             window.setTimeout(() => router.push("/settings#plan"), 1200);
-            setBusy(false);
+
             return;
           }
         } catch { /* fall through */ }
         setLines((prev) => [...prev, { role: "assistant", content: result.message || "Open Hiring Desk to hire." }]);
-        setBusy(false);
+
         return;
       }
 
       if (result.intent === "app_operation" && result.toolkit) {
         await requestPlan(text);
-        setBusy(false);
+
         return;
       }
 
       if (result.navigateTo) {
         setLines((prev) => [...prev, { role: "assistant", content: result.message }]);
         window.setTimeout(() => router.push(result.navigateTo!), 300);
-        setBusy(false);
+
         return;
       }
 
@@ -446,8 +448,10 @@ export function WorkforceChat({
       ]);
     } catch {
       setLines((prev) => [...prev, { role: "assistant", content: "Something went wrong. Please try again." }]);
+    } finally {
+      setBusy(false);
+      sendLockRef.current = false;
     }
-    setBusy(false);
   };
 
   return (
