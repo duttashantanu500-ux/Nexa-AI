@@ -360,7 +360,9 @@ test("AI chat model identifiers can be updated without code changes and retired 
   assert.match(route, /if \(groqKey && groqModel\)/);
   assert.match(route, /getApiKey\("GEMINI_MODEL"\)/);
   assert.match(route, /\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
-  assert.match(route, /getApiKey\("OPENROUTER_MODEL"\) \|\| "google\/gemini-2\.5-flash"/);
+  assert.match(route, /const openrouterModel = getApiKey\("OPENROUTER_MODEL"\)/);
+  assert.match(route, /tryAll && openrouterModel/);
+  assert.match(route, /if \(openrouterKey && openrouterModel\)/);
   assert.doesNotMatch(route, /gemini-2\.0-flash/);
 });
 
