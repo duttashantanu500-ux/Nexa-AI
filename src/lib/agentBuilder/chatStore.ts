@@ -69,14 +69,18 @@ export function loadBuilderChat(scopeId: string): BuilderLine[] {
   }
 }
 
-export function saveBuilderChat(scopeId: string, lines: BuilderLine[]): void {
+export function saveBuilderChat(
+  scopeId: string,
+  lines: BuilderLine[],
+  syncToServer = true
+): void {
   if (typeof window === "undefined" || !scopeId) return;
   try {
     localStorage.setItem(key(scopeId), JSON.stringify(lines.slice(-200)));
   } catch {
     /* quota */
   }
-  void syncBuilderChatToServer(scopeId, lines);
+  if (syncToServer) void syncBuilderChatToServer(scopeId, lines);
 }
 
 export async function fetchBuilderChatFromServer(
@@ -180,7 +184,9 @@ export function migrateBuilderChat(fromScope: string, toScope: string): void {
   void migrateBuilderChatServer(fromScope, toScope);
 }
 
-export async function loadBuilderChatHydrated(scopeId: string): Promise<BuilderLine[]> {
+export async function loadBuilderChatHydrated(
+  scopeId: string
+): Promise<{ messages: BuilderLine[]; serverAvailable: boolean }> {
   const local = loadBuilderChat(scopeId);
   const remote = await fetchBuilderChatFromServer(scopeId);
   if (remote && remote.length >= local.length) {
@@ -189,12 +195,14 @@ export async function loadBuilderChatHydrated(scopeId: string): Promise<BuilderL
     } catch {
       /* */
     }
-    return remote;
+    return { messages: remote, serverAvailable: true };
   }
   if (local.length && remote !== null && remote.length < local.length) {
     void syncBuilderChatToServer(scopeId, local);
   }
-  return local;
+  // A failed/unauthenticated read is not proof that the server has no history.
+  // Keep local edits, but don't overwrite remote history until a read succeeds.
+  return { messages: local, serverAvailable: remote !== null };
 }
 
 export function draftScopeId(userId: string): string {
