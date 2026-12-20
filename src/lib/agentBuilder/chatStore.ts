@@ -7,6 +7,9 @@ import { getSupabase } from "../supabase";
 
 const KEY_PREFIX = "nexa_employee_builder_chat_v2:";
 
+// Serialize writes per employee so a slower, older request cannot overwrite newer history.
+const chatSyncQueues = new Map<string, Promise<void>>();
+
 export type BuilderLine = {
   role: "user" | "assistant";
   content: string;
@@ -101,10 +104,12 @@ export async function syncBuilderChatToServer(
   lines: BuilderLine[],
   agentId?: string
 ): Promise<void> {
-  const headers = await authHeader();
-  if (!headers.Authorization) return;
-  try {
-    await fetch("/api/employee-chat", {
+  if (!scopeId) return;
+  const previous = chatSyncQueues.get(scopeId) || Promise.resolve();
+  const pending = previous.catch(() => undefined).then(async () => {
+    const headers = await authHeader();
+    if (!headers.Authorization) return;
+    const res = await fetch("/api/employee-chat", {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -113,8 +118,23 @@ export async function syncBuilderChatToServer(
         agentId: agentId || undefined,
       }),
     });
+    if (!res.ok) {
+      throw new Error("Employee chat could not be saved on the server.");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!data.ok) {
+      throw new Error("Employee chat could not be saved on the server.");
+    }
+  });
+  chatSyncQueues.set(scopeId, pending);
+  try {
+    await pending;
   } catch {
-    /* offline */
+    /* Keep the local history available while the connection is offline. */
+  } finally {
+    if (chatSyncQueues.get(scopeId) === pending) {
+      chatSyncQueues.delete(scopeId);
+    }
   }
 }
 
