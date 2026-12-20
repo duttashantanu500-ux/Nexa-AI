@@ -410,3 +410,13 @@ test("employee builder confirms server persistence before changing the local emp
     "local employee state must not be updated before the server confirms the save"
   );
 });
+
+
+test("employee chat history writes are serialized so older saves cannot overwrite newer messages", async () => {
+  const store = await source("src/lib/agentBuilder/chatStore.ts");
+  assert.match(store, /const chatSyncQueues = new Map<string, Promise<void>>\(\)/);
+  assert.match(store, /const previous = chatSyncQueues\.get\(scopeId\) \|\| Promise\.resolve\(\)/);
+  assert.match(store, /previous\.catch\(\(\) => undefined\)\.then\(async \(\) =>/);
+  assert.match(store, /if \(chatSyncQueues\.get\(scopeId\) === pending\)/);
+  assert.match(store, /if \(!res\.ok\)/);
+});
