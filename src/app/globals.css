@@ -224,3 +224,13 @@ button:active:not(:disabled) {
     transform: none;
   }
 }
+
+
+/* Prevent Android Chrome from auto-zooming when AI Team fields receive focus. */
+@media (max-width: 767px) {
+  .agents-page input,
+  .agents-page textarea,
+  .agents-page select {
+    font-size: 16px;
+  }
+}
