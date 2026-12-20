@@ -452,3 +452,11 @@ test("production build does not depend on fetching Google Fonts", async () => {
   assert.match(css, /--font-geist-sans:.*system-ui/);
   assert.match(css, /--font-geist-mono:.*monospace/);
 });
+
+
+test("employee chat sync associates employee-scoped history with its employee id", async () => {
+  const store = await source("src/lib/agentBuilder/chatStore.ts");
+  assert.match(store, /scopeId\.startsWith\("employee:"\)/);
+  assert.match(store, /scopeId\.slice\("employee:"\.length\)/);
+  assert.match(store, /agentId: employeeId/);
+});
