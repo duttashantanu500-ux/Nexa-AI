@@ -135,5 +135,9 @@ export function normalizeLaunchSlug(value: string): string {
 
 export function getLaunchIntegration(slug: string): LaunchIntegration | undefined {
   const normalized = normalizeLaunchSlug(slug);
-  return LAUNCH_INTEGRATIONS.find((item) => normalizeLaunchSlug(item.slug) === normalized);
+  return LAUNCH_INTEGRATIONS.find((item) =>
+    [item.slug, ...(item.aliases || [])].some(
+      (candidate) => normalizeLaunchSlug(candidate) === normalized
+    )
+  );
 }
