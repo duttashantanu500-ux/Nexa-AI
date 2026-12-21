@@ -713,3 +713,12 @@ test("Composio connect flow redirects only to its official hosted Connect Link",
   assert.doesNotMatch(route, /const initiatedBodies =/);
   assert.match(route, /connected_accounts\/link/);
 });
+
+
+test("AI app discovery is restricted to the 100 curated launch integrations", async () => {
+  const discovery = await source("src/lib/nexa/capabilityDiscovery.ts");
+  const brain = await source("src/lib/nexaBrain.ts");
+  assert.match(discovery, /getLaunchIntegration/);
+  assert.match(discovery, /if \(!slug \|\| !launchItem \|\| bySlug\.has\(slug\)\) continue/);
+  assert.match(brain, /only the 100 selected launch apps/);
+});
