@@ -1,6 +1,6 @@
 /**
  * Deterministic workflow runner.
- * End-to-end: employee steps → connected apps (real execute) → Work Board.
+ * End-to-end: employee steps → connected apps (real execute) → Activity.
  * App actions always hit live tools — never mock success.
  */
 

@@ -145,8 +145,7 @@ export default function LandingPage() {
             </h1>
             <p className="max-w-lg text-base text-zinc-600 dark:text-zinc-400 md:text-lg">
               Create AI employees that connect to the apps you already use —
-              then assign real work with approvals, schedules, and a shared Work
-              Board.
+              then assign real work with approvals, schedules, and a shared Activity.
             </p>
             <div className="flex flex-wrap gap-3">
               <Link
@@ -226,7 +225,7 @@ export default function LandingPage() {
               {
                 avatar: "ember" as const,
                 title: "Run and schedule",
-                body: "Run once or on a schedule. Track every run on the Work Board — history, outputs, and what needs you.",
+                body: "Run once or on a schedule. Track every run in Activity — history, outputs, and what needs you.",
               },
             ].map((card) => (
               <div key={card.title} className="nexa-card p-5">
@@ -264,8 +263,7 @@ export default function LandingPage() {
             </p>
             <p>
               Hire for research, marketing, sales, or operations. Connect the
-              apps you use, assign real work, and track results on the Work
-              Board.
+              apps you use, assign real work, and track results on the Activity.
             </p>
           </div>
         </section>

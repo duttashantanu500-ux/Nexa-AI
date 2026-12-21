@@ -50,13 +50,8 @@ async function fetchWithTimeout(
   }
 }
 
-const GEMINI_MODELS = ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
-const GROQ_MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"];
+const DEFAULT_GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const DEEPSEEK_MODELS = ["deepseek-chat"];
-const OPENROUTER_MODELS = [
-  "deepseek/deepseek-chat-v3-0324",
-  "google/gemini-2.5-flash",
-];
 
 /** Main entry: Nexa Intelligence → AI Router → Provider */
 export async function generateNexaResponse(request: AIRequest): Promise<AIResult> {
@@ -91,9 +86,21 @@ export async function generateNexaResponse(request: AIRequest): Promise<AIResult
     "GOOGLE_API_KEY",
     "GOOGLE_GENERATIVE_AI_API_KEY"
   );
-  const groqKey = getApiKey("GROQ_API_KEY");
-  const deepseekKey = getApiKey("DEEPSEEK_API_KEY");
-  const openrouterKey = getApiKey("OPENROUTER_API_KEY");
+  const configuredGeminiModel = getApiKey("GEMINI_MODEL");
+  const preferredGeminiModel = configuredGeminiModel &&
+    DEFAULT_GEMINI_MODELS.includes(configuredGeminiModel)
+    ? configuredGeminiModel
+    : null;
+  // Paid providers are disabled by default to preserve Nexa's free product promise.
+  const tryMeteredProviders = process.env.NEXA_TRY_ALL_PROVIDERS === "1";
+  const groqModel = getApiKey("GROQ_MODEL");
+  const groqKey = groqModel ? getApiKey("GROQ_API_KEY") : null;
+  const deepseekKey = tryMeteredProviders ? getApiKey("DEEPSEEK_API_KEY") : null;
+  const openrouterModel = getApiKey("OPENROUTER_MODEL");
+  const openrouterKey =
+    tryMeteredProviders && openrouterModel
+      ? getApiKey("OPENROUTER_API_KEY")
+      : null;
 
   // Prefer fast/cheap first when no image; Gemini first when image present
   const hasImage = Boolean(request.imageDataUrl);
@@ -103,7 +110,12 @@ export async function generateNexaResponse(request: AIRequest): Promise<AIResult
 
   const pushGemini = () => {
     if (!geminiKey) return;
-    for (const model of GEMINI_MODELS) {
+    const models = preferredGeminiModel
+      ? [preferredGeminiModel, ...DEFAULT_GEMINI_MODELS].filter(
+          (model, index, all) => all.indexOf(model) === index
+        )
+      : DEFAULT_GEMINI_MODELS;
+    for (const model of models) {
       attempts.push(async () => {
         const content = await callGeminiNative({
           apiKey: geminiKey,
@@ -119,19 +131,17 @@ export async function generateNexaResponse(request: AIRequest): Promise<AIResult
   };
 
   const pushGroq = () => {
-    if (!groqKey || hasImage) return;
-    for (const model of GROQ_MODELS) {
-      attempts.push(async () => {
-        const content = await callOpenAICompatible({
-          baseUrl: "https://api.groq.com/openai/v1",
-          model,
-          apiKey: groqKey,
-          messages: textMessages,
-        });
-        if (content?.trim()) return { content: content.trim(), provider: "groq", model };
-        return null;
+    if (!groqKey || !groqModel || hasImage) return;
+    attempts.push(async () => {
+      const content = await callOpenAICompatible({
+        baseUrl: "https://api.groq.com/openai/v1",
+        model: groqModel,
+        apiKey: groqKey,
+        messages: textMessages,
       });
-    }
+      if (content?.trim()) return { content: content.trim(), provider: "groq", model: groqModel };
+      return null;
+    });
   };
 
   const pushDeepseek = () => {
@@ -151,25 +161,24 @@ export async function generateNexaResponse(request: AIRequest): Promise<AIResult
   };
 
   const pushOpenRouter = () => {
-    if (!openrouterKey || hasImage) return;
-    for (const model of OPENROUTER_MODELS) {
-      attempts.push(async () => {
-        const content = await callOpenAICompatible({
-          baseUrl: "https://openrouter.ai/api/v1",
-          model,
-          apiKey: openrouterKey,
-          messages: textMessages,
-          extraHeaders: {
-            "HTTP-Referer":
-              process.env.NEXT_PUBLIC_APP_URL ||
-              "https://nexa-ai-beryl-one.vercel.app",
-            "X-Title": "Nexa",
-          },
-        });
-        if (content?.trim()) return { content: content.trim(), provider: "openrouter", model };
-        return null;
+    if (!openrouterKey || !openrouterModel || hasImage) return;
+    const model = openrouterModel;
+    attempts.push(async () => {
+      const content = await callOpenAICompatible({
+        baseUrl: "https://openrouter.ai/api/v1",
+        model,
+        apiKey: openrouterKey,
+        messages: textMessages,
+        extraHeaders: {
+          "HTTP-Referer":
+            process.env.NEXT_PUBLIC_APP_URL ||
+            "https://www.nexaiintelligence.online",
+          "X-Title": "Nexa",
+        },
       });
-    }
+      if (content?.trim()) return { content: content.trim(), provider: "openrouter", model };
+      return null;
+    });
   };
 
   if (hasImage) {

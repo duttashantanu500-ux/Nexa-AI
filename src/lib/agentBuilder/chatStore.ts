@@ -7,6 +7,9 @@ import { getSupabase } from "../supabase";
 
 const KEY_PREFIX = "nexa_employee_builder_chat_v2:";
 
+// Serialize writes per employee so a slower, older request cannot overwrite newer history.
+const chatSyncQueues = new Map<string, Promise<void>>();
+
 export type BuilderLine = {
   role: "user" | "assistant";
   content: string;
@@ -66,14 +69,18 @@ export function loadBuilderChat(scopeId: string): BuilderLine[] {
   }
 }
 
-export function saveBuilderChat(scopeId: string, lines: BuilderLine[]): void {
+export function saveBuilderChat(
+  scopeId: string,
+  lines: BuilderLine[],
+  syncToServer = true
+): void {
   if (typeof window === "undefined" || !scopeId) return;
   try {
     localStorage.setItem(key(scopeId), JSON.stringify(lines.slice(-200)));
   } catch {
     /* quota */
   }
-  void syncBuilderChatToServer(scopeId, lines);
+  if (syncToServer) void syncBuilderChatToServer(scopeId, lines);
 }
 
 export async function fetchBuilderChatFromServer(
@@ -101,20 +108,42 @@ export async function syncBuilderChatToServer(
   lines: BuilderLine[],
   agentId?: string
 ): Promise<void> {
-  const headers = await authHeader();
-  if (!headers.Authorization) return;
-  try {
-    await fetch("/api/employee-chat", {
+  if (!scopeId) return;
+  const employeeId =
+    agentId ||
+    (scopeId.startsWith("employee:")
+      ? scopeId.slice("employee:".length)
+      : undefined);
+  const previous = chatSyncQueues.get(scopeId) || Promise.resolve();
+  const pending = previous.catch(() => undefined).then(async () => {
+    const headers = await authHeader();
+    if (!headers.Authorization) return;
+    const res = await fetch("/api/employee-chat", {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({
         scopeId,
         messages: lines.slice(-200),
-        agentId: agentId || undefined,
+        agentId: employeeId,
       }),
     });
+    if (!res.ok) {
+      throw new Error("Employee chat could not be saved on the server.");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!data.ok) {
+      throw new Error("Employee chat could not be saved on the server.");
+    }
+  });
+  chatSyncQueues.set(scopeId, pending);
+  try {
+    await pending;
   } catch {
-    /* offline */
+    /* Keep the local history available while the connection is offline. */
+  } finally {
+    if (chatSyncQueues.get(scopeId) === pending) {
+      chatSyncQueues.delete(scopeId);
+    }
   }
 }
 
@@ -155,7 +184,9 @@ export function migrateBuilderChat(fromScope: string, toScope: string): void {
   void migrateBuilderChatServer(fromScope, toScope);
 }
 
-export async function loadBuilderChatHydrated(scopeId: string): Promise<BuilderLine[]> {
+export async function loadBuilderChatHydrated(
+  scopeId: string
+): Promise<{ messages: BuilderLine[]; serverAvailable: boolean }> {
   const local = loadBuilderChat(scopeId);
   const remote = await fetchBuilderChatFromServer(scopeId);
   if (remote && remote.length >= local.length) {
@@ -164,12 +195,14 @@ export async function loadBuilderChatHydrated(scopeId: string): Promise<BuilderL
     } catch {
       /* */
     }
-    return remote;
+    return { messages: remote, serverAvailable: true };
   }
   if (local.length && remote !== null && remote.length < local.length) {
     void syncBuilderChatToServer(scopeId, local);
   }
-  return local;
+  // A failed/unauthenticated read is not proof that the server has no history.
+  // Keep local edits, but don't overwrite remote history until a read succeeds.
+  return { messages: local, serverAvailable: remote !== null };
 }
 
 export function draftScopeId(userId: string): string {

@@ -11,7 +11,7 @@ const NAV = [
   { href: "/home", label: "Home" },
   { href: "/agents", label: "AI Team" },
   { href: "/team", label: "Teams" },
-  { href: "/activity", label: "Work Board" },
+  { href: "/activity", label: "Activity" },
   { href: "/connections", label: "Connections" },
   { href: "/vault", label: "Vault" },
   { href: "/settings", label: "Settings" },

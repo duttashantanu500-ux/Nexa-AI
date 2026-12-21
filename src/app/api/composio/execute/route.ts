@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { listUserAccounts } from "@/lib/composio/accounts";
 import {
   composioConfigured,
+  composioFetch,
   composioUserId,
   executeComposioTool,
 } from "@/lib/composio/client";
@@ -123,37 +124,60 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Resolve the authoritative toolkit for every execution, including when the
+    // caller supplies an account ID. A user-owned account from a different app
+    // must never be usable to execute this tool.
+    const metadata = await composioFetch(`/tools/${encodeURIComponent(toolSlug)}`);
+    const canonicalToolkit = String(
+      metadata.data?.toolkit?.slug ||
+      metadata.data?.tool?.toolkit?.slug ||
+      ""
+    ).toLowerCase().trim();
+    if (!metadata.ok || !canonicalToolkit) {
+      return NextResponse.json(
+        { ok: false, error: "This action could not be matched to a supported app. Please refresh the action list." },
+        { status:  422 }
+      );
+    }
+    const requestedToolkit = toolkitHint.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const resolvedToolkit = canonicalToolkit.replace(/[^a-z0-9]/g, "");
+    if (requestedToolkit && requestedToolkit !== resolvedToolkit) {
+      return NextResponse.json(
+        { ok: false, error: "The selected action does not match the selected app. Refresh and try again." },
+        { status: 400 }
+      );
+    }
+
+    const matchingAccounts = active.filter((account) => {
+      const accountToolkit = String(account.toolkit || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+      return Boolean(accountToolkit) && accountToolkit === resolvedToolkit;
+    });
+
     if (connectedAccountId) {
-      const owned = active.find((a) => a.id === connectedAccountId);
+      const owned = matchingAccounts.find((account) => account.id === connectedAccountId);
       if (!owned) {
         return NextResponse.json(
           {
             ok: false,
-            error: "That connection is not available on your account.",
+            error: "That connection is not available for this app on your account.",
           },
           { status: 403 }
         );
       }
     } else {
-      const hint = toolkitHint || toolkitHintFromSlug(toolSlug);
-      if (hint) {
-        const match = active.find((a) => {
-          const at = String(a.toolkit || "").toLowerCase();
-          return at === hint || at.includes(hint) || hint.includes(at);
-        });
-        if (match) {
-          connectedAccountId = match.id;
-        } else {
-          return NextResponse.json(
-            {
-              ok: false,
-              error: `Connect ${hint} under Connections before this action can run.`,
-            },
-            { status: 403 }
-          );
-        }
-      } else if (active.length === 1) {
-        connectedAccountId = active[0].id;
+      const match = matchingAccounts[0];
+      if (match) {
+        connectedAccountId = match.id;
+      } else {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Connect ${canonicalToolkit} under Connections before this action can run.`,
+          },
+          { status: 403 }
+        );
       }
     }
 

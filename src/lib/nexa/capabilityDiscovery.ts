@@ -5,6 +5,7 @@
  */
 
 import { composioConfigured, composioFetch } from "@/lib/composio/client";
+import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 
 export type DiscoveredApp = {
   slug: string;
@@ -29,6 +30,32 @@ function extractItems(data: any): any[] {
   }
   if (data.data && Array.isArray(data.data.items)) return data.data.items;
   return [];
+}
+
+/** Read a bounded number of Composio cursor pages; never assume the first page is the full catalogue. */
+async function fetchCatalogItems(path: string, maxPages = 4): Promise<any[]> {
+  const all: any[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < maxPages; page += 1) {
+    const separator = path.includes("?") ? "&" : "?";
+    const url = cursor
+      ? `${path}${separator}cursor=${encodeURIComponent(cursor)}`
+      : path;
+    const res = await composioFetch(url);
+    if (!res.ok) break;
+    for (const item of extractItems(res.data)) {
+      const key = String(item.slug || item.key || item.name || "");
+      if (!key || !seen.has(key)) {
+        if (key) seen.add(key);
+        all.push(item);
+      }
+    }
+    const next = res.data?.next_cursor || res.data?.nextCursor || res.data?.pagination?.next_cursor;
+    if (!next || !extractItems(res.data).length) break;
+    cursor = String(next);
+  }
+  return all;
 }
 
 /** Rank toolkit rows by simple keyword overlap with the query. */
@@ -74,18 +101,19 @@ export async function discoverAppsForIntent(
   const bySlug = new Map<string, DiscoveredApp>();
 
   for (const search of searches) {
-    const res = await composioFetch(
-      `/toolkits?limit=50&search=${encodeURIComponent(search)}`
+    const items = await fetchCatalogItems(
+      `/toolkits?limit=1000&search=${encodeURIComponent(search)}`,
+      3
     );
-    const items = extractItems(res.data);
     for (const t of items) {
       const slug = String(t.slug || t.key || t.name || "")
         .toLowerCase()
         .replace(/\s+/g, "");
-      if (!slug || bySlug.has(slug)) continue;
+      const launchItem = getLaunchIntegration(slug);
+      if (!slug || !launchItem || bySlug.has(slug)) continue;
       bySlug.set(slug, {
         slug,
-        name: String(t.name || t.displayName || slug),
+        name: launchItem.name,
         description: String(t.description || t.meta?.description || ""),
         connected: connected.has(slug),
       });
@@ -109,9 +137,11 @@ export async function resolveToolkitFromText(
 
   if (hints.length === 1) {
     const slug = hints[0];
+    const launchItem = getLaunchIntegration(slug);
+    if (!launchItem) return null;
     return {
       slug,
-      name: slug,
+      name: launchItem.name,
       description: "",
       connected: connected.has(slug),
     };
@@ -134,20 +164,12 @@ export async function discoverToolsForToolkit(
   const tk = toolkit.toLowerCase().trim();
   if (!tk) return [];
 
-  const paths = [
-    `/tools?toolkit_slug=${encodeURIComponent(tk)}&limit=40`,
-    `/tools?toolkit=${encodeURIComponent(tk)}&limit=40`,
-    `/toolkits/${encodeURIComponent(tk)}/tools?limit=40`,
-  ];
-
-  let items: any[] = [];
-  for (const path of paths) {
-    const res = await composioFetch(path);
-    if (res.ok) {
-      items = extractItems(res.data);
-      if (items.length) break;
-    }
-  }
+  const base = `/tools?toolkit_slug=${encodeURIComponent(tk)}&limit=1000&toolkit_versions=latest`;
+  let items = query
+    ? await fetchCatalogItems(`${base}&query=${encodeURIComponent(query)}`, 4)
+    : [];
+  // Some Composio search terms are too specific; fall back to the toolkit's full catalogue.
+  if (!items.length) items = await fetchCatalogItems(base, 4);
 
   const tools: DiscoveredTool[] = items
     .map((t: any) => {
@@ -176,7 +198,7 @@ export async function discoverToolsForToolkit(
 export function extractAppCandidates(text: string): string[] {
   const t = (text || "").toLowerCase();
   const stop = new Set(
-    "check list show get fetch read search find open connect link my the a an to for with from then and or of on in is are can you please help app apps account accounts employee team work board".split(
+    "check list show get fetch read search find open connect link my the a an to for with from then and or of on in is are can you please help app apps account accounts employee team activity".split(
       " "
     )
   );

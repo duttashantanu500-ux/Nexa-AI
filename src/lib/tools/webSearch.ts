@@ -133,6 +133,9 @@ async function searchSerper(q: string, limit: number): Promise<SearchHit[]> {
  * Tries multiple model + tool shapes used by the Generative Language API.
  */
 async function searchGeminiGrounded(q: string, limit: number): Promise<SearchHit[]> {
+  // Google Search grounding is not included in Gemini's free-tier model access.
+  // Require explicit opt-in so ordinary free chat never incurs grounding charges.
+  if (process.env.NEXA_ENABLE_GEMINI_GROUNDING !== "1") return [];
   const key = env(
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
@@ -140,13 +143,14 @@ async function searchGeminiGrounded(q: string, limit: number): Promise<SearchHit
   );
   if (!key) return [];
 
-  const models = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-001",
-    "gemini-1.5-flash",
-    "gemini-1.5-flash-latest",
-  ];
+  const configuredModel = env("GEMINI_SEARCH_MODEL", "GEMINI_MODEL");
+  const preferred = configuredModel &&
+    ["gemini-3.8-flash", "gemini-3.5-flash-lite"].includes(configuredModel)
+    ? configuredModel
+    : null;
+  const models = preferred
+    ? [preferred, "gemini-3.8-flash"].filter((model, index, all) => all.indexOf(model) === index)
+    : ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 
   // Different tool payload shapes Google has used
   const toolVariants: any[] = [

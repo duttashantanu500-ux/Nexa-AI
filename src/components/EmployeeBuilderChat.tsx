@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   employeeScopeId,
   loadBuilderChatHydrated,
@@ -39,13 +39,21 @@ export function EmployeeBuilderChat({
   const [lines, setLines] = useState<BuilderLine[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
+  const sendLockRef = useRef(false);
+  const [hydrated, setHydrated] = useState<{
+    scope: string;
+    serverAvailable: boolean;
+  } | null>(null);
   const [error, setError] = useState("");
   const scope = employeeScopeId(agentId);
+  const ready = hydrated?.scope === scope;
   const bottomRef = useRef<HTMLDivElement>(null);
+  const skipInitialSaveScope = useRef<string | null>(null);
   const [, bump] = useState(0);
 
-  const intentCtxBase = useMemo((): Omit<IntentContext, "connected"> => {
+  // Read the latest local employee on every render. The parent may hydrate a newly
+  // created employee after this component first mounts.
+  const intentCtxBase: Omit<IntentContext, "connected"> = (() => {
     const a = getAgent(agentId);
     const schedule = a?.schedule;
     let scheduleLabel = "";
@@ -63,21 +71,38 @@ export function EmployeeBuilderChat({
       hasSteps: Boolean(a?.steps?.length),
       scheduleLabel,
     };
-  }, [agentId]);
+  })();
 
   const agentName = intentCtxBase.agentName;
 
   useEffect(() => {
-    void loadBuilderChatHydrated(scope).then((msgs) => {
-      setLines(msgs.length ? msgs : []);
-      setReady(true);
-    });
+    let cancelled = false;
+    void loadBuilderChatHydrated(scope)
+      .then(({ messages, serverAvailable }) => {
+        if (cancelled) return;
+        skipInitialSaveScope.current = scope;
+        setLines(messages);
+        setHydrated({ scope, serverAvailable });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        skipInitialSaveScope.current = scope;
+        setLines([]);
+        setHydrated({ scope, serverAvailable: false });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [scope]);
 
   useEffect(() => {
     if (!ready) return;
-    saveBuilderChat(scope, lines);
-  }, [lines, ready, scope]);
+    if (skipInitialSaveScope.current === scope) {
+      skipInitialSaveScope.current = null;
+      return;
+    }
+    saveBuilderChat(scope, lines, Boolean(hydrated?.serverAvailable));
+  }, [lines, ready, scope, hydrated?.serverAvailable]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -126,6 +151,17 @@ export function EmployeeBuilderChat({
           resolved.parentLabel
         );
       }
+      const saved = await patchServerAgent(agentId, {
+        name: proposal.name,
+        description: proposal.description || proposal.purpose,
+        steps,
+        schedule: proposal.schedule,
+      });
+      if (!saved.ok) {
+        throw new Error(
+          saved.message || "Could not save this employee. Your changes have not been saved yet."
+        );
+      }
       updateAgent(agentId, {
         name: proposal.name,
         purpose: proposal.purpose || proposal.description,
@@ -137,12 +173,6 @@ export function EmployeeBuilderChat({
           timezone: proposal.schedule?.timezone || "UTC",
           enabled: Boolean(proposal.schedule?.enabled),
         },
-      });
-      void patchServerAgent(agentId, {
-        name: proposal.name,
-        description: proposal.description || proposal.purpose,
-        steps,
-        schedule: proposal.schedule,
       });
       bump((n) => n + 1);
     },
@@ -189,12 +219,17 @@ export function EmployeeBuilderChat({
     ]);
     if (data.ok && data.proposal) {
       await applyProposalToAgent(data.proposal as AgentProposal);
+      setLines((prev) => [
+        ...prev,
+        { role: "assistant", content: "Saved to your AI Team." },
+      ]);
     }
   };
 
   const sendText = async (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || sendLockRef.current) return;
+    sendLockRef.current = true;
     setError("");
     const next = [...lines, { role: "user" as const, content: trimmed }];
     setLines(next);
@@ -216,7 +251,6 @@ export function EmployeeBuilderChat({
           ]);
         }
         await sendConfigure(next);
-        setBusy(false);
         return;
       }
 
@@ -258,7 +292,6 @@ export function EmployeeBuilderChat({
                 /* */
               }
             }
-            setBusy(false);
             return;
           }
         } catch {
@@ -278,11 +311,37 @@ export function EmployeeBuilderChat({
           /* parent surfaces errors */
         }
       }
-    } catch {
-      setError("Something went wrong. Please try again.");
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message
+          ? e.message
+          : "Could not save this employee. Please try again."
+      );
+    } finally {
+      setBusy(false);
+      sendLockRef.current = false;
     }
-    setBusy(false);
   };
+
+  const sendTextRef = useRef(sendText);
+  sendTextRef.current = sendText;
+
+  useEffect(() => {
+    if (!ready || typeof window === "undefined") return;
+    let hiringRequest = "";
+    try {
+      const hiringKey = `nexa_hire_hint:${agentId}`;
+      hiringRequest = sessionStorage.getItem(hiringKey) || "";
+      if (hiringRequest) sessionStorage.removeItem(hiringKey);
+    } catch {
+      /* session storage may be unavailable */
+    }
+    if (hiringRequest) {
+      void sendTextRef.current(
+        `Configure this employee using my original hiring request: ${hiringRequest}`
+      );
+    }
+  }, [ready, agentId]);
 
   const send = async () => {
     const text = input.trim();

@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Fredoka, Geist, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/react";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -7,25 +6,8 @@ import { DeployRefresh } from "@/components/DeployRefresh";
 
 const SITE_URL = "https://www.nexaiintelligence.online";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-/** Rounded, blocky — LEGO-style labels in the sidebar only */
-const fredoka = Fredoka({
-  variable: "--font-lego",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-});
-
 const SEO_DESCRIPTION =
-  "Nexa is the AI employee and AI team platform. Hire AI employees, connect Notion, Slack, HubSpot, and Buffer, then run real work with approvals, schedules, and a Work Board.";
+  "Nexa is the AI employee and AI team platform. Hire AI employees, connect Notion, Slack, HubSpot, and Buffer, then run real work with approvals, schedules, and the Activity page.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -162,7 +144,7 @@ const jsonLd = {
         "AI team management",
         "AI employee builder",
         "Notion, Slack, HubSpot, Buffer connections",
-        "Work Board and approvals",
+        "Activity and approvals",
         "Scheduling and work history",
       ],
     },
@@ -177,7 +159,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${fredoka.variable} min-h-full antialiased bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50`}
+        className="min-h-full antialiased bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50"
       >
         <script
           type="application/ld+json"

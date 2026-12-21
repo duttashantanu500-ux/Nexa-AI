@@ -133,30 +133,35 @@ export async function signInWithEmail(params: {
   );
 
   if (needsConfirm) {
-    // Existing user with valid password — confirm account and retry login.
+    // Existing accounts created before the new-signup verification rule can
+    // continue using their password. The server verifies the password with
+    // Supabase Auth and only activates accounts that predate the rollout.
     try {
-      const res = await fetch("/api/auth/ensure-confirmed", {
+      const response = await fetch("/api/auth/ensure-confirmed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
         body: JSON.stringify({ email, password }),
       });
-      const body = await res.json().catch(() => ({}));
-      if (body?.ok) {
-        const second = await sb.auth.signInWithPassword({ email, password });
-        if (!second.error && second.data.user) {
-          await hydrateLocalFromCloud(second.data.user.id);
+      const activation = await response.json().catch(() => ({}));
+      if (response.ok && activation.ok) {
+        const retry = await sb.auth.signInWithPassword({ email, password });
+        if (!retry.error && retry.data.user) {
+          await hydrateLocalFromCloud(retry.data.user.id);
           return {};
         }
       }
+
+      if (activation.needsEmailConfirmation) {
+        return {
+          needsEmailConfirm: true,
+          error: "Please verify your email using the link sent to your inbox.",
+        };
+      }
     } catch {
-      /* fall through */
+      // Preserve the normal login error if the activation service is unavailable.
     }
-    // Fallback only if auto-confirm is unavailable
-    return {
-      needsEmailConfirm: true,
-      error:
-        "Could not finish sign-in automatically. Please try again in a moment.",
-    };
+    return { error: "Invalid email or password. Please try again." };
   }
 
   if (/invalid login credentials|invalid email or password|invalid/i.test(msg)) {

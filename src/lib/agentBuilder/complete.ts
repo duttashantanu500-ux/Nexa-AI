@@ -1,7 +1,7 @@
 /**
  * AI Employee Builder LLM call — multi-provider with local fallback.
  * Supports create (new hire) and edit (existing employee) modes.
- * Product loop: connect apps → hire AI employee → run work → Work Board results.
+ * Product loop: connect apps → hire AI employee → run work → Activity results.
  */
 import { registryCatalogForPrompt } from "./validate";
 import { callOpenAICompat, callGemini, callOllama } from "./modelClients";
@@ -79,7 +79,7 @@ function buildSystemPrompt(
     return `You are Nexa employee editor for one EXISTING AI employee. Not a general chatbot. Not the new-hire desk.\n${existingAgentSummary(existing)}\n\nRegistry (plus composio:TOOL_SLUG for connected apps):\n${registryCatalogForPrompt()}\n\n${connBlock}\n\nRespond with ONLY valid JSON:\n{"off_topic":false,"intent":"update","message":"short note about what you changed","proposal":{"name":"string","description":"string","purpose":"string","trigger":"manual|schedule","schedule":{"frequency":"once|daily|weekly|monthly","time":"HH:MM","timezone":"UTC","enabled":true},"steps":[{"actionId":"from_registry_or_composio:TOOL","name":"label","config":{},"onError":"stop","requiresApproval":false}],"notes":""}}\n\nRules: preserve steps the user did not ask to change; fewest changes; prefer registry actions; for Gmail/GitHub/Outlook/Drive use actionId \"composio:TOOL_SLUG\" (e.g. composio:GMAIL_FETCH_EMAILS).\nWhen the user names a page/channel, map it to LIVE ACCOUNT TARGETS. Never invent targets or claim work already ran.\nIf the user only greets, respond with {"off_topic":true,"message":"warm redirect toward changing schedule, apps, or steps"}. You edit this employee only.`;
   }
 
-  return `You are Nexa Hiring Desk. You design one AI employee at a time for a digital workforce product.\nUsers connect apps, hire employees with real steps, run work, and review outcomes on the Work Board.\nPropose one AI employee using this registry and connected-app tools:\n\n${registryCatalogForPrompt()}\n\n${connBlock}\n\nRespond with ONLY valid JSON:\n{"off_topic":false,"intent":"create","message":"short note","proposal":{"name":"string","description":"string","purpose":"string","trigger":"manual|schedule","schedule":{"frequency":"once|daily|weekly|monthly","time":"HH:MM","timezone":"UTC","enabled":true},"steps":[{"actionId":"from_registry_or_composio:TOOL","name":"label","config":{},"onError":"stop","requiresApproval":false}],"notes":""}}\n\nProduct loop: connect apps → hire AI employee with clear steps → user starts work → results appear on Work Board.\nRules: fewest steps; prefer registry actions (slack.*, notion.*, local_data.*). For Gmail/GitHub/Outlook/Drive use actionId \"composio:TOOL_SLUG\" (e.g. composio:GMAIL_FETCH_EMAILS, composio:GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER). Never invent tool results.\nIf an app is not connected: still propose the employee and mark connection required. When connected, use LIVE ACCOUNT TARGETS — never invent page/channel IDs.\nNever claim work already ran. Schedules: once/daily/weekly/monthly only.\nGreetings or off-topic → {"off_topic":true,"message":"redirect to describing a role"}. Never invent a fake employee for small talk.\nSpeak to the user in plain language. Prefer "AI employee" over "agent". Never mention internal providers or model names.`;
+  return `You are Nexa Hiring Desk. You design one AI employee at a time for a digital workforce product.\nUsers connect apps, hire employees with real steps, run work, and review outcomes on the Activity.\nPropose one AI employee using this registry and connected-app tools:\n\n${registryCatalogForPrompt()}\n\n${connBlock}\n\nRespond with ONLY valid JSON:\n{"off_topic":false,"intent":"create","message":"short note","proposal":{"name":"string","description":"string","purpose":"string","trigger":"manual|schedule","schedule":{"frequency":"once|daily|weekly|monthly","time":"HH:MM","timezone":"UTC","enabled":true},"steps":[{"actionId":"from_registry_or_composio:TOOL","name":"label","config":{},"onError":"stop","requiresApproval":false}],"notes":""}}\n\nProduct loop: connect apps → hire AI employee with clear steps → user starts work → results appear on Activity.\nRules: fewest steps; prefer registry actions (slack.*, notion.*, local_data.*). For Gmail/GitHub/Outlook/Drive use actionId \"composio:TOOL_SLUG\" (e.g. composio:GMAIL_FETCH_EMAILS, composio:GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER). Never invent tool results.\nIf an app is not connected: still propose the employee and mark connection required. When connected, use LIVE ACCOUNT TARGETS — never invent page/channel IDs.\nNever claim work already ran. Schedules: once/daily/weekly/monthly only.\nGreetings or off-topic → {"off_topic":true,"message":"redirect to describing a role"}. Never invent a fake employee for small talk.\nSpeak to the user in plain language. Prefer "AI employee" over "agent". Never mention internal providers or model names.`;
 }
 
 export type BuilderCompleteResult =
@@ -131,11 +131,23 @@ export async function completeAgentBuilder(params: {
   thinking.push(mode === "edit" ? "Updating workflow from the registry" : "Designing a workflow from the registry");
 
   const geminiKey = getApiKey("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY");
-  const groqKey = getApiKey("GROQ_API_KEY");
-  const deepseekKey = getApiKey("DEEPSEEK_API_KEY");
-  const openrouterKey = getApiKey("OPENROUTER_API_KEY");
-  const openaiKey = getApiKey("OPENAI_API_KEY");
-  const ollamaKey = getApiKey("OLLAMA_API_KEY");
+  const configuredGeminiModel = getApiKey("GEMINI_MODEL");
+  const preferredGeminiModel = configuredGeminiModel &&
+    ["gemini-3.8-flash", "gemini-3.5-flash-lite"].includes(configuredGeminiModel)
+    ? configuredGeminiModel
+    : null;
+  // Metered providers are opt-in; the default employee builder stays on Gemini's free tier.
+  const tryMeteredProviders = process.env.NEXA_TRY_ALL_PROVIDERS === "1";
+  const groqModel = getApiKey("GROQ_MODEL");
+  const groqKey = groqModel ? getApiKey("GROQ_API_KEY") : null;
+  const deepseekKey = tryMeteredProviders ? getApiKey("DEEPSEEK_API_KEY") : null;
+  const openrouterModel = getApiKey("OPENROUTER_MODEL");
+  const openrouterKey =
+    tryMeteredProviders && openrouterModel
+      ? getApiKey("OPENROUTER_API_KEY")
+      : null;
+  const openaiKey = tryMeteredProviders ? getApiKey("OPENAI_API_KEY") : null;
+  const ollamaKey = tryMeteredProviders ? getApiKey("OLLAMA_API_KEY") : null;
   const ollamaBase = (
     process.env.OLLAMA_API_BASE ||
     process.env.OLLAMA_HOST ||
@@ -167,22 +179,25 @@ export async function completeAgentBuilder(params: {
     }
   }
 
-  if (groqKey) {
-    for (const model of ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]) {
-      attempts.push(async () => {
-        const res = await callOpenAICompat({
-          baseUrl: "https://api.groq.com/openai/v1",
-          model,
-          apiKey: groqKey,
-          messages: textMessages,
-          jsonMode: true,
-        });
-        return res.ok ? { text: res.text, provider: `groq:${model}` } : null;
+  if (groqKey && groqModel) {
+    attempts.push(async () => {
+      const res = await callOpenAICompat({
+        baseUrl: "https://api.groq.com/openai/v1",
+        model: groqModel,
+        apiKey: groqKey,
+        messages: textMessages,
+        jsonMode: true,
       });
-    }
+      return res.ok ? { text: res.text, provider: `groq:${groqModel}` } : null;
+    });
   }
   if (geminiKey) {
-    for (const model of ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"]) {
+    const geminiModels = preferredGeminiModel
+      ? [preferredGeminiModel, "gemini-3.8-flash"].filter(
+          (model, index, all) => all.indexOf(model) === index
+        )
+      : ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+    for (const model of geminiModels) {
       attempts.push(async () => {
         const res = await callGemini({
           apiKey: geminiKey,
@@ -221,23 +236,22 @@ export async function completeAgentBuilder(params: {
       });
     }
   }
-  if (openrouterKey) {
-    for (const model of ["deepseek/deepseek-chat-v3-0324", "google/gemini-2.5-flash"]) {
-      attempts.push(async () => {
-        const res = await callOpenAICompat({
-          baseUrl: "https://openrouter.ai/api/v1",
-          model,
-          apiKey: openrouterKey,
-          messages: textMessages,
-          jsonMode: true,
-          extraHeaders: {
-            "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://www.nexaiintelligence.online",
-            "X-Title": "Nexa AI Employee Builder",
-          },
-        });
-        return res.ok ? { text: res.text, provider: `openrouter:${model}` } : null;
+  if (openrouterKey && openrouterModel) {
+    const model = openrouterModel;
+    attempts.push(async () => {
+      const res = await callOpenAICompat({
+        baseUrl: "https://openrouter.ai/api/v1",
+        model,
+        apiKey: openrouterKey,
+        messages: textMessages,
+        jsonMode: true,
+        extraHeaders: {
+          "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://www.nexaiintelligence.online",
+          "X-Title": "Nexa AI Employee Builder",
+        },
       });
-    }
+      return res.ok ? { text: res.text, provider: `openrouter:${model}` } : null;
+    });
   }
 
   const nexaBase = (process.env.NEXA_MODEL_BASE_URL || "").replace(/\/$/, "");
@@ -412,7 +426,7 @@ function formatLocalStructuredMessage(
     tips.push("Buffer: pick a channel for create/schedule post steps.");
   }
   if (tips.length) lines.push(tips.join(" "));
-  lines.push("After you hire, open the employee and start work. Results show on the Work Board.");
+  lines.push("After you hire, open the employee and start work. Results show on the Activity.");
   return lines.join("\n\n");
 }
 

@@ -258,9 +258,12 @@ export async function buildExecutionPlan(params: {
     }
   }
 
-  apps = apps
-    .filter((a) => connected.has(a.slug) || hints.includes(a.slug))
-    .slice(0, 4);
+  // When no hard-coded hint matches, keep live catalogue results so unfamiliar
+  // Composio toolkits can be offered as connectable apps instead of being discarded.
+  apps = (hints.length
+    ? apps.filter((a) => connected.has(a.slug) || hints.includes(a.slug))
+    : apps
+  ).slice(0, 4);
 
   if (!apps.length && connected.size && isReadIntent(text)) {
     const first = Array.from(connected)[0];

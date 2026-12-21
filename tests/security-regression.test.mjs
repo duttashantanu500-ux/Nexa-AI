@@ -265,7 +265,7 @@ test("background Composio execution enforces connected-account ownership", async
   assert.match(server, /active\.find\(\(account\) => account\.id === params\.connectedAccountId\)/);
   assert.match(server, /That connection is not available on your account/);
   assert.match(route, /!a\.isDisabled/);
-  assert.match(route, /active\.find\(\(a\) => a\.id === connectedAccountId\)/);
+  assert.match(route, /matchingAccounts\.find\(\(account\) => account\.id === connectedAccountId\)/);
 });
 
 
@@ -355,10 +355,15 @@ test("interrupted executions are recovered for the owner without automatically r
 
 test("AI chat model identifiers can be updated without code changes and retired defaults are removed", async () => {
   const route = await source("src/app/api/nexa/chat/route.ts");
-  assert.match(route, /getApiKey\("GROQ_MODEL"\) \|\| "llama-3\.3-70b-versatile"/);
-  assert.match(route, /getApiKey\("GEMINI_MODEL"\) \|\| "gemini-3\.8-flash"/);
-  assert.match(route, /getApiKey\("OPENROUTER_MODEL"\) \|\| "google\/gemini-3\.8-flash"/);
-  assert.doesNotMatch(route, /llama-3\.1-8b-instant|gemini-2\.0-flash|google\/gemini-2\.5-flash/);
+  assert.match(route, /const groqModel = getApiKey\("GROQ_MODEL"\)/);
+  assert.match(route, /const groqKey = groqModel \? getApiKey\("GROQ_API_KEY"\) : null/);
+  assert.match(route, /if \(groqKey && groqModel\)/);
+  assert.match(route, /configuredModel &&[\s\S]*?\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]\.includes\(configuredModel\)/);
+  assert.match(route, /\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
+  assert.match(route, /const openrouterModel = getApiKey\("OPENROUTER_MODEL"\)/);
+  assert.match(route, /tryAll && openrouterModel/);
+  assert.match(route, /if \(openrouterKey && openrouterModel\)/);
+  assert.doesNotMatch(route, /gemini-2\.0-flash/);
 });
 
 
@@ -397,4 +402,326 @@ test("Slack and Notion OAuth state signs and verifies the same full HMAC digest"
   assert.match(verifier, /\.digest\("base64url"\);/);
   assert.doesNotMatch(verifier, /\.slice\(0, 32\)/);
   assert.match(verifier, /timingSafeEqual\(supplied, calculated\)/);
+});
+
+
+test("employee builder confirms server persistence before changing the local employee", async () => {
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(builder, /const saved = await patchServerAgent\(agentId/);
+  assert.match(builder, /if \(!saved\.ok\)[\s\S]*?throw new Error/);
+  assert.match(builder, /Saved to your AI Team/);
+  assert.ok(
+    builder.indexOf("if (!saved.ok)") < builder.indexOf("updateAgent(agentId"),
+    "local employee state must not be updated before the server confirms the save"
+  );
+});
+
+
+test("employee chat history writes are serialized so older saves cannot overwrite newer messages", async () => {
+  const store = await source("src/lib/agentBuilder/chatStore.ts");
+  assert.match(store, /const chatSyncQueues = new Map<string, Promise<void>>\(\)/);
+  assert.match(store, /const previous = chatSyncQueues\.get\(scopeId\) \|\| Promise\.resolve\(\)/);
+  assert.match(store, /previous\.catch\(\(\) => undefined\)\.then\(async \(\) =>/);
+  assert.match(store, /if \(chatSyncQueues\.get\(scopeId\) === pending\)/);
+  assert.match(store, /if \(!res\.ok\)/);
+});
+
+
+test("main chat hiring request is consumed by the newly created employee builder", async () => {
+  const workforce = await source("src/components/WorkforceChat.tsx");
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(workforce, /sessionStorage\.setItem\(\`nexa_hire_hint:\$\{data\.id\}\`, text\)/);
+  assert.match(workforce, /result\.hireHint \|\| text/);
+  assert.match(builder, /const hiringKey = \`nexa_hire_hint:\$\{agentId\}\`/);
+  assert.match(builder, /sessionStorage\.getItem\(hiringKey\)/);
+  assert.match(builder, /sessionStorage\.removeItem\(hiringKey\)/);
+  assert.match(builder, /Configure this employee using my original hiring request/);
+  assert.match(builder, /void sendTextRef\.current\([\s\S]*?hiringRequest/);
+  assert.match(builder, /\}, \[ready, agentId\]\);/);
+});
+
+
+test("employee builder refreshes role and step context after parent hydration", async () => {
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(builder, /Read the latest local employee on every render/);
+  assert.match(builder, /const intentCtxBase: Omit<IntentContext, "connected"> = \(\(\) =>/);
+  assert.doesNotMatch(builder, /const intentCtxBase = useMemo/);
+});
+
+
+test("production build does not depend on fetching Google Fonts", async () => {
+  const layout = await source("src/app/layout.tsx");
+  const css = await source("src/app/globals.css");
+  assert.doesNotMatch(layout, /next\/font\/google/);
+  assert.doesNotMatch(layout, /Geist_Mono|Fredoka|\bGeist\(/);
+  assert.match(css, /--font-geist-sans:.*system-ui/);
+  assert.match(css, /--font-geist-mono:.*monospace/);
+});
+
+
+test("employee chat sync associates employee-scoped history with its employee id", async () => {
+  const store = await source("src/lib/agentBuilder/chatStore.ts");
+  assert.match(store, /scopeId\.startsWith\("employee:"\)/);
+  assert.match(store, /scopeId\.slice\("employee:"\.length\)/);
+  assert.match(store, /agentId: employeeId/);
+});
+
+
+test("temporary employee chat read failures never masquerade as empty history or overwrite saved messages", async () => {
+  const server = await source("src/lib/employeeChatServer.ts");
+  const route = await source("src/app/api/employee-chat/route.ts");
+  const store = await source("src/lib/agentBuilder/chatStore.ts");
+  assert.match(server, /Promise<ChatMessageRow\[\] \| null>/);
+  assert.match(server, /if \(error\)[\s\S]*?return null/);
+  assert.match(server, /if \(msgs === null\) return false/);
+  assert.match(server, /if \(existing === null\) return false/);
+  assert.match(route, /if \(messages === null\)/);
+  assert.match(route, /status: 503/);
+  assert.match(route, /Your saved messages have not been changed/);
+  assert.match(store, /if \(remote && remote\.length >= local\.length\)/);
+  assert.match(store, /if \(local\.length && remote !== null && remote\.length < local\.length\)/);
+});
+
+
+test("employee chat hydration never syncs an unverified local cache over server history", async () => {
+  const store = await source("src/lib/agentBuilder/chatStore.ts");
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(store, /serverAvailable: remote !== null/);
+  assert.match(store, /if \(syncToServer\) void syncBuilderChatToServer/);
+  assert.match(builder, /skipInitialSaveScope\.current = scope/);
+  assert.match(builder, /if \(skipInitialSaveScope\.current === scope\)/);
+  assert.match(builder, /saveBuilderChat\(scope, lines, Boolean\(hydrated\?\.serverAvailable\)\)/);
+  assert.match(builder, /const ready = hydrated\?\.scope === scope/);
+  assert.match(builder, /let cancelled = false/);
+});
+
+
+test("AI employee builder uses current free Gemini models and never silently calls metered providers", async () => {
+  const builder = await source("src/lib/agentBuilder/complete.ts");
+  assert.match(builder, /const tryMeteredProviders = process\.env\.NEXA_TRY_ALL_PROVIDERS === "1"/);
+  assert.match(builder, /const groqModel = getApiKey\("GROQ_MODEL"\)/);
+  assert.match(builder, /if \(groqKey && groqModel\)/);
+  assert.match(builder, /\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
+  assert.match(builder, /configuredGeminiModel &&[\s\S]*?\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]\.includes\(configuredGeminiModel\)/);
+  assert.match(builder, /preferredGeminiModel/);
+  assert.match(builder, /tryMeteredProviders \? getApiKey\("OPENAI_API_KEY"\) : null/);
+  assert.match(builder, /tryMeteredProviders \? getApiKey\("DEEPSEEK_API_KEY"\) : null/);
+  assert.match(builder, /tryMeteredProviders && openrouterModel/);
+  assert.doesNotMatch(builder, /gemini-2\.0-flash|gemini-2\.5-flash|llama-3\.1-8b-instant|llama-3\.3-70b-versatile/);
+});
+
+
+test("legacy AI router uses free Gemini defaults and explicitly gates metered providers", async () => {
+  const router = await source("src/lib/ai.ts");
+  assert.match(router, /DEFAULT_GEMINI_MODELS = \["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
+  assert.match(router, /DEFAULT_GEMINI_MODELS\.includes\(configuredGeminiModel\)/);
+  assert.match(router, /tryMeteredProviders = process\.env\.NEXA_TRY_ALL_PROVIDERS === "1"/);
+  assert.match(router, /const groqModel = getApiKey\("GROQ_MODEL"\)/);
+  assert.match(router, /if \(!groqKey \|\| !groqModel \|\| hasImage\)/);
+  assert.match(router, /tryMeteredProviders \? getApiKey\("DEEPSEEK_API_KEY"\) : null/);
+  assert.match(router, /tryMeteredProviders && openrouterModel/);
+  assert.doesNotMatch(router, /gemini-2\.5-flash|openai\/gpt-oss-20b|openai\/gpt-oss-120b/);
+});
+
+test("Gemini Google Search grounding is explicitly opt-in and no longer tries retired model IDs", async () => {
+  const search = await source("src/lib/tools/webSearch.ts");
+  assert.match(search, /NEXA_ENABLE_GEMINI_GROUNDING !== "1"/);
+  assert.match(search, /GEMINI_SEARCH_MODEL/);
+  assert.match(search, /configuredModel &&[\s\S]*?\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]\.includes\(configuredModel\)/);
+  assert.match(search, /\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
+  assert.doesNotMatch(search, /gemini-2\.0-flash|gemini-2\.5-flash|gemini-1\.5-flash/);
+});
+
+
+test("workforce chat locks rapid duplicate submissions and always releases the lock", async () => {
+  const workforce = await source("src/components/WorkforceChat.tsx");
+  assert.match(workforce, /const sendLockRef = useRef\(false\)/);
+  assert.match(workforce, /const navigationPendingRef = useRef\(false\)/);
+  assert.match(workforce, /if \(!text \|\| busy \|\| sendLockRef\.current\) return/);
+  assert.match(workforce, /sendLockRef\.current = true/);
+  assert.match(workforce, /navigationPendingRef\.current = true/);
+  assert.match(workforce, /if \(!navigationPendingRef\.current\) \{[\s\S]*?setBusy\(false\);[\s\S]*?sendLockRef\.current = false/);
+});
+
+test("employee builder chat locks rapid duplicate submissions and releases after completion", async () => {
+  const employeeChat = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(employeeChat, /const sendLockRef = useRef\(false\)/);
+  assert.match(employeeChat, /if \(!trimmed \|\| busy \|\| sendLockRef\.current\) return/);
+  assert.match(employeeChat, /sendLockRef\.current = true/);
+  assert.match(employeeChat, /finally \{[\s\S]*?setBusy\(false\);[\s\S]*?sendLockRef\.current = false/);
+});
+
+
+test("legacy employee chat rows remain readable by owner and scope even when agent_id is null", async () => {
+  const server = await source("src/lib/employeeChatServer.ts");
+  const loadStart = server.indexOf("export async function loadEmployeeChat(");
+  const loadEnd = server.indexOf("\nexport async function saveEmployeeChat(", loadStart);
+  assert.ok(loadStart >= 0 && loadEnd > loadStart, "employee chat loader should be present");
+  const loader = server.slice(loadStart, loadEnd);
+  assert.match(loader, /\.eq\("owner_user_id", userId\)/);
+  assert.match(loader, /\.eq\("scope_id", scopeId\)/);
+  assert.doesNotMatch(loader, /\.eq\("agent_id"/);
+  assert.match(server, /agent_id: verifiedAgentId/);
+});
+
+
+test("the employee experience uses Activity wording instead of Work Board", async () => {
+  const paths = [
+    "src/app/layout.tsx",
+    "src/app/home/page.tsx",
+    "src/app/activity/page.tsx",
+    "src/components/AppShell.tsx",
+    "src/app/agents/[id]/page.tsx",
+    "src/components/WorkforceChat.tsx",
+    "src/lib/workforceIntent.ts",
+    "src/lib/nexaBrain.ts",
+    "src/app/page.tsx",
+    "src/lib/blog/posts.ts",
+    "src/app/api/nexa/chat/route.ts",
+    "src/lib/agentBuilder/complete.ts",
+  ];
+  for (const path of paths) {
+    const content = await source(path);
+    assert.doesNotMatch(content, /work\\s+board/i, `${path} should not expose the retired label`);
+  }
+});
+
+test("AI Team form controls use a mobile-safe font size to avoid Android focus zoom", async () => {
+  const page = await source("src/app/agents/page.tsx");
+  const css = await source("src/app/globals.css");
+  assert.match(page, /className="agents-page /);
+  assert.match(css, /@media \(max-width: 767px\)[\s\S]*?\.agents-page input[\s\S]*?font-size: 16px/);
+});
+
+
+test("existing accounts can password-verify into login while new accounts still require email confirmation", async () => {
+  const route = await source("src/app/api/auth/ensure-confirmed/route.ts");
+  const auth = await source("src/lib/auth.ts");
+  assert.match(route, /signInWithPassword\(\{ email, password \}\)/);
+  assert.match(route, /EXISTING_ACCOUNT_CUTOFF/);
+  assert.match(route, /createdAt >= EXISTING_ACCOUNT_CUTOFF/);
+  assert.match(route, /needsEmailConfirmation:\s*true/);
+  assert.match(route, /admin\.auth\.admin\.updateUserById/);
+  assert.match(route, /email_confirm:\s*true/);
+  assert.match(route, /MAX_BODY_BYTES/);
+  assert.match(route, /req\.text\(\)/);
+  assert.match(auth, /fetch\("\/api\/auth\/ensure-confirmed"/);
+  assert.match(auth, /sb\.auth\.signInWithPassword\(\{ email, password \}\)/);
+  assert.match(auth, /hydrateLocalFromCloud\(retry\.data\.user\.id\)/);
+});
+
+test("employee chat API authenticates, bounds raw payloads, and validates migration and message shapes", async () => {
+  const route = await source("src/app/api/employee-chat/route.ts");
+  assert.match(route, /requireAuthUser/);
+  assert.match(route, /MAX_BODY_BYTES/);
+  assert.match(route, /req\.text\(\)/);
+  assert.match(route, /TextEncoder/);
+  assert.match(route, /validScope\(input\.migrateFrom\)/);
+  assert.match(route, /input\.migrateFrom === input\.migrateTo/);
+  assert.match(route, /validMessages\(input\.messages\)/);
+  assert.match(route, /MAX_MESSAGES/);
+  assert.match(route, /MAX_MESSAGE_LENGTH/);
+  assert.match(route, /MAX_THINKING_ITEMS/);
+  assert.match(route, /typeof item[.]content !== "string"/);
+  assert.match(route, /status: 413/);
+  assert.match(route, /status: 400/);
+});
+
+
+test("employee chat persistence derives and verifies employee ownership from its scope", async () => {
+  const server = await source("src/lib/employeeChatServer.ts");
+  assert.match(server, /params\.scopeId\.startsWith\("employee:"\)/);
+  assert.match(server, /params\.scopeId\.slice\("employee:"\.length\)/);
+  assert.match(server, /\.eq\("id", scopedAgentId\)/);
+  assert.match(server, /\.eq\("owner_user_id", params\.userId\)/);
+  assert.match(server, /params\.agentId !== scopedAgentId/);
+  assert.match(server, /agent_id: verifiedAgentId/);
+});
+
+test("Composio catalogue discovery searches and paginates instead of truncating at the first 40 tools", async () => {
+  const discovery = await source("src/lib/nexa/capabilityDiscovery.ts");
+  const client = await source("src/lib/composio/client.ts");
+  assert.match(discovery, /limit=1000/);
+  assert.match(discovery, /toolkit_versions=latest/);
+  assert.match(discovery, /query=/);
+  assert.match(discovery, /next_cursor/);
+  assert.match(discovery, /fetchCatalogItems/);
+  assert.match(client, /version: "latest"/);
+});
+
+test("Composio execution resolves unfamiliar toolkit names from canonical tool metadata", async () => {
+  const route = await source("src/app/api/composio/execute/route.ts");
+  assert.match(route, /composioFetch/);
+  assert.match(route, /metadata\.data\?\.toolkit\?\.slug/);
+  assert.match(route, /canonicalToolkit/);
+});
+
+test("main AI chat hands the original hiring request to the matching employee builder", async () => {
+  const workforce = await source("src/components/WorkforceChat.tsx");
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(workforce, /nexa_hire_hint:/);
+  assert.match(workforce, /router\.push/);
+  assert.match(builder, /nexa_hire_hint:/);
+  assert.match(builder, /Configure this employee using my original hiring request/);
+});
+
+test("execution planning keeps live-discovered Composio apps even when no hard-coded toolkit hint matches", async () => {
+  const planner = await source("src/lib/nexa/executionPlan.ts");
+  assert.match(planner, /When no hard-coded hint matches, keep live catalogue results/);
+  assert.match(planner, /hints\.length\s*\?/);
+  assert.match(planner, /: apps\s*\)/);
+});
+
+test("Composio execution selects only an exact canonical toolkit account match", async () => {
+  const route = await source("src/app/api/composio/execute/route.ts");
+  assert.match(route, /const canonicalToolkit = String/);
+  assert.match(route, /if \(!metadata\.ok \|\| !canonicalToolkit\)/);
+  assert.match(route, /accountToolkit === resolvedToolkit/);
+  assert.match(route, /Boolean\(accountToolkit\)/);
+  assert.doesNotMatch(route, /at\.includes\(hint\) \|\| hint\.includes\(at\)/);
+});
+
+
+test("Composio execution validates a supplied account against the canonical toolkit", async () => {
+  const route = await source("src/app/api/composio/execute/route.ts");
+  const metadataIndex = route.indexOf('const metadata = await composioFetch');
+  const suppliedAccountIndex = route.indexOf('if (connectedAccountId)');
+  assert.ok(metadataIndex >= 0 && suppliedAccountIndex > metadataIndex);
+  const selection = route.slice(metadataIndex, route.indexOf("const result = await executeComposioTool"));
+  assert.match(selection, /const matchingAccounts = active\.filter/);
+  assert.match(selection, /accountToolkit === resolvedToolkit/);
+  assert.match(selection, /matchingAccounts\.find\(\(account\) => account\.id === connectedAccountId\)/);
+  assert.match(selection, /status: 403/);
+});
+
+test("Nexa Connections exposes only the curated 100-app launch catalogue", async () => {
+  const catalogue = await source("src/lib/composio/launchIntegrations.ts");
+  const page = await source("src/app/connections/page.tsx");
+  const entries = catalogue.match(/\{ slug: "/g) || [];
+  assert.equal(entries.length, 100);
+  assert.match(page, /LAUNCH_INTEGRATIONS/);
+  assert.match(page, /normalizeLaunchSlug/);
+  assert.match(page, /launchCategory/);
+  const slugs = [...catalogue.matchAll(/\{ slug: "([^"]+)"/g)].map((match) => match[1].toLowerCase());
+  assert.equal(slugs.length, 100);
+  assert.equal(slugs.some((slug) => ["stripe", "razorpay", "paypal", "square", "banking", "bank", "payment", "dodo_payments"].includes(slug)), false);
+});
+
+test("Composio connect flow redirects only to its official hosted Connect Link", async () => {
+  const route = await source("src/app/api/composio/connect/route.ts");
+  assert.match(route, /obj\.redirect_url \|\| obj\.redirectUrl/);
+  assert.match(route, /parsed\.hostname === "connect\.composio\.dev"/);
+  assert.match(route, /parsed\.pathname\.startsWith\("\/link\/"\)/);
+  assert.match(route, /parsed\.protocol === "https:"/);
+  assert.doesNotMatch(route, /const initiatedBodies =/);
+  assert.match(route, /connected_accounts\/link/);
+});
+
+
+test("AI app discovery is restricted to the 100 curated launch integrations", async () => {
+  const discovery = await source("src/lib/nexa/capabilityDiscovery.ts");
+  const brain = await source("src/lib/nexaBrain.ts");
+  assert.match(discovery, /getLaunchIntegration/);
+  assert.match(discovery, /if \(!slug \|\| !launchItem \|\| bySlug\.has\(slug\)\) continue/);
+  assert.match(brain, /only the 100 selected launch apps/);
 });

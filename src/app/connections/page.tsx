@@ -8,6 +8,7 @@ import { loadOperatorState } from "@/lib/operatorStore";
 import { getStableUserId } from "@/lib/sessionUser";
 import { MAX_COMPOSIO_CONNECTIONS } from "@/lib/plans";
 import { authHeaders } from "@/lib/authHeaders";
+import { LAUNCH_INTEGRATIONS, LAUNCH_INTEGRATION_COUNT, normalizeLaunchSlug } from "@/lib/composio/launchIntegrations";
 
 type Toolkit = {
   slug: string;
@@ -15,6 +16,7 @@ type Toolkit = {
   logo?: string;
   description?: string;
   categories?: string[];
+  launchCategory?: string;
 };
 
 type Account = {
@@ -154,11 +156,32 @@ export default function ConnectionsPage() {
         setToolkits([]);
         setTotalApps(0);
       } else {
-        const list = Array.isArray(data.toolkits) ? data.toolkits : [];
-        setToolkits(list);
-        setTotalApps(
-          typeof data.total === "number" ? data.total : list.length
+        const liveList = Array.isArray(data.toolkits) ? data.toolkits : [];
+        const bySlug = new Map<string, Toolkit>(
+          liveList.map((item: Toolkit) => [normalizeLaunchSlug(item.slug), item] as [string, Toolkit])
         );
+        const curated = LAUNCH_INTEGRATIONS.flatMap((launchItem) => {
+          const candidates = [launchItem.slug, ...(launchItem.aliases || [])];
+          const live = candidates
+            .map((candidate) => bySlug.get(normalizeLaunchSlug(candidate)))
+            .find(Boolean);
+          if (!live) return [];
+          return [{
+            ...live,
+            name: launchItem.name,
+            launchCategory: launchItem.category,
+          }];
+        });
+        const filtered = query.trim()
+          ? curated.filter((item) => {
+              const needle = query.trim().toLowerCase();
+              return item.name.toLowerCase().includes(needle) ||
+                item.slug.toLowerCase().includes(needle) ||
+                item.launchCategory.toLowerCase().includes(needle);
+            })
+          : curated;
+        setToolkits(filtered);
+        setTotalApps(curated.length);
         setError("");
         setConfigured(true);
       }
@@ -425,14 +448,14 @@ export default function ConnectionsPage() {
               Available apps
               {!loadingCat && totalApps > 0 && (
                 <span className="ml-2 font-normal normal-case tracking-normal text-zinc-400">
-                  ({totalApps.toLocaleString()})
+                  ({totalApps} / {LAUNCH_INTEGRATION_COUNT})
                 </span>
               )}
             </h2>
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search apps (Gmail, Slack, Notion…)"
+              placeholder="Search 100 selected apps (Gmail, Slack, Notion…)"
               className="w-full max-w-xs rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 sm:w-64"
             />
           </div>
@@ -480,6 +503,11 @@ export default function ConnectionsPage() {
                       <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-50">
                         {label}
                       </p>
+                      {t.launchCategory && (
+                        <p className="mt-0.5 text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+                          {t.launchCategory}
+                        </p>
+                      )}
                       {t.description && (
                         <p className="mt-0.5 line-clamp-2 text-xs text-zinc-500">
                           {t.description}
