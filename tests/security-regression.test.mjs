@@ -622,7 +622,7 @@ test("employee chat API authenticates, bounds raw payloads, and validates migrat
   assert.match(route, /MAX_MESSAGES/);
   assert.match(route, /MAX_MESSAGE_LENGTH/);
   assert.match(route, /MAX_THINKING_ITEMS/);
-  assert.match(route, /typeof item\.content === "string"/);
+  assert.match(route, /typeof item[.]content !== "string"/);
   assert.match(route, /status: 413/);
   assert.match(route, /status: 400/);
 });
