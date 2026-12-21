@@ -265,7 +265,7 @@ test("background Composio execution enforces connected-account ownership", async
   assert.match(server, /active\.find\(\(account\) => account\.id === params\.connectedAccountId\)/);
   assert.match(server, /That connection is not available on your account/);
   assert.match(route, /!a\.isDisabled/);
-  assert.match(route, /active\.find\(\(a\) => a\.id === connectedAccountId\)/);
+  assert.match(route, /matchingAccounts\.find\(\(account\) => account\.id === connectedAccountId\)/);
 });
 
 
