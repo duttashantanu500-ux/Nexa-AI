@@ -136,31 +136,44 @@ export async function POST(req: NextRequest) {
         );
       }
     } else {
-      let hint = toolkitHint || toolkitHintFromSlug(toolSlug);
-      // Unknown and multi-word toolkit prefixes are resolved from Composio's canonical tool metadata.
-      if (!toolkitHint && hint) {
-        const metadata = await composioFetch(`/tools/${encodeURIComponent(toolSlug)}`);
-        const canonicalToolkit = String(metadata.data?.toolkit?.slug || metadata.data?.tool?.toolkit?.slug || "").toLowerCase();
-        if (canonicalToolkit) hint = canonicalToolkit;
+      // Always resolve the authoritative toolkit from Composio metadata. Slug-prefix
+      // guesses are unsafe for multi-word toolkit names and can select the wrong account.
+      const metadata = await composioFetch(`/tools/${encodeURIComponent(toolSlug)}`);
+      const canonicalToolkit = String(
+        metadata.data?.toolkit?.slug ||
+        metadata.data?.tool?.toolkit?.slug ||
+        ""
+      ).toLowerCase().trim();
+      if (!metadata.ok || !canonicalToolkit) {
+        return NextResponse.json(
+          { ok: false, error: "This action could not be matched to a supported app. Please refresh the action list." },
+          { status: 422 }
+        );
       }
-      if (hint) {
-        const match = active.find((a) => {
-          const at = String(a.toolkit || "").toLowerCase();
-          return at === hint || at.includes(hint) || hint.includes(at);
-        });
-        if (match) {
-          connectedAccountId = match.id;
-        } else {
-          return NextResponse.json(
-            {
-              ok: false,
-              error: `Connect ${hint} under Connections before this action can run.`,
-            },
-            { status: 403 }
-          );
-        }
-      } else if (active.length === 1) {
-        connectedAccountId = active[0].id;
+      const requestedToolkit = toolkitHint.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const resolvedToolkit = canonicalToolkit.replace(/[^a-z0-9]/g, "");
+      if (requestedToolkit && requestedToolkit !== resolvedToolkit) {
+        return NextResponse.json(
+          { ok: false, error: "The selected action does not match the selected app. Refresh and try again." },
+          { status: 400 }
+        );
+      }
+      const match = active.find((account) => {
+        const accountToolkit = String(account.toolkit || "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "");
+        return Boolean(accountToolkit) && accountToolkit === resolvedToolkit;
+      });
+      if (match) {
+        connectedAccountId = match.id;
+      } else {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Connect ${canonicalToolkit} under Connections before this action can run.`,
+          },
+          { status: 403 }
+        );
       }
     }
 
