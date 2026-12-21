@@ -157,7 +157,7 @@ export default function ConnectionsPage() {
         setTotalApps(0);
       } else {
         const liveList = Array.isArray(data.toolkits) ? data.toolkits : [];
-        const bySlug = new Map(
+        const bySlug = new Map<string, Toolkit>(
           liveList.map((item: Toolkit) => [normalizeLaunchSlug(item.slug), item])
         );
         const curated = LAUNCH_INTEGRATIONS.flatMap((launchItem) => {
