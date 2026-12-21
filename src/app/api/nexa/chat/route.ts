@@ -30,7 +30,7 @@ function deliverableFallback(message: string, agentName?: string): string | null
       `${who} — draft content calendar (edit before publishing):\n\n` +
       `Day 1 — Launch teaser\nCaption: We're building something teams will actually use. Soft launch this week.\nHashtags: #SaaS #ProductLaunch #Startup\n\n` +
       `Day 2 — Problem framing\nCaption: Context-switching kills focus. Here's the workflow pain we're solving.\nHashtags: #Productivity #WorkOS #Founders\n\n` +
-      `Day 3 — Feature highlight\nCaption: One place for AI employees, connections, and the Work Board.\nHashtags: #AIagents #Automation #B2B\n\n` +
+      `Day 3 — Feature highlight\nCaption: One place for AI employees, connections, and Activity.\nHashtags: #AIagents #Automation #B2B\n\n` +
       `Day 4 — Social proof / use case\nCaption: Hire a role once. Reuse it for weekly content, research, and ops.\nHashtags: #AIEmployees #NoCode #Growth\n\n` +
       `Day 5 — CTA\nCaption: Start free — hire your first AI employee in minutes.\nHashtags: #GetStarted #SaaSTools #BuildInPublic\n\n` +
       `Note: This is a draft only. Nothing was posted to connected apps.`
@@ -359,7 +359,7 @@ export async function POST(req: NextRequest) {
       ? body.connectedLabels.map(String)
       : [];
     let fallback =
-      "I help with your AI team, connected apps, hiring, and Work Board. ";
+      "I help with your AI team, connected apps, hiring, and Activity. ";
     if (labels[0]) fallback += `Try “check ${labels[0]}”. `;
     if (agents[0]) fallback += `Or open “${agents[0]}”. `;
     fallback += "Say list my team, what’s connected, or hire an employee.";
