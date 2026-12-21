@@ -37,7 +37,6 @@ function passThroughArgs(
       out.content = body;
     }
   }
-  // Allow explicit toolSlug in config without sending it as arg
   return out;
 }
 
@@ -160,6 +159,94 @@ const MAP: Record<string, BridgedTool> = {
     toolSlug: "AIRTABLE_LIST_BASES",
     buildArgs: () => ({}),
   },
+  "googlesheets.list_spreadsheets": {
+    toolkit: "googlesheets",
+    toolSlug: "GOOGLESHEETS_LIST_SPREADSHEETS",
+    buildArgs: () => ({}),
+  },
+  "googledocs.create_document": {
+    toolkit: "googledocs",
+    toolSlug: "GOOGLEDOCS_CREATE_DOCUMENT",
+    buildArgs: (config, ctx) => ({
+      title: config.title || "Nexa document",
+      text:
+        config.text ||
+        config.content ||
+        ctx?.report ||
+        (ctx?.notes || []).join("\n") ||
+        "",
+    }),
+  },
+  "onedrive.list_files": {
+    toolkit: "onedrive",
+    toolSlug: "ONEDRIVE_LIST_FILES",
+    buildArgs: () => ({}),
+  },
+  "discord.send_message": {
+    toolkit: "discord",
+    toolSlug: "DISCORD_SEND_MESSAGE",
+    buildArgs: (config, ctx) => ({
+      channel_id: config.channelId || config.channel_id || config.channel || "",
+      content:
+        config.text ||
+        config.message ||
+        config.content ||
+        ctx?.report ||
+        (ctx?.notes || []).join("\n") ||
+        "",
+    }),
+  },
+  "buffer.create_post": {
+    toolkit: "buffer",
+    toolSlug: "BUFFER_CREATE_POST",
+    buildArgs: (config, ctx) => ({
+      text:
+        config.text ||
+        config.message ||
+        ctx?.report ||
+        (ctx?.notes || []).join("\n") ||
+        "",
+    }),
+  },
+  "linkedin.create_post": {
+    toolkit: "linkedin",
+    toolSlug: "LINKEDIN_CREATE_POST",
+    buildArgs: (config, ctx) => ({
+      text:
+        config.text ||
+        config.message ||
+        ctx?.report ||
+        (ctx?.notes || []).join("\n") ||
+        "",
+    }),
+  },
+  "twitter.create_tweet": {
+    toolkit: "twitter",
+    toolSlug: "TWITTER_CREATION_OF_A_TWEET",
+    buildArgs: (config, ctx) => ({
+      text:
+        config.text ||
+        config.message ||
+        ctx?.report ||
+        (ctx?.notes || []).join("\n") ||
+        "",
+    }),
+  },
+  "youtube.list_videos": {
+    toolkit: "youtube",
+    toolSlug: "YOUTUBE_LIST_CHANNEL_VIDEOS",
+    buildArgs: () => ({}),
+  },
+  "supabase.list_tables": {
+    toolkit: "supabase",
+    toolSlug: "SUPABASE_LIST_TABLES",
+    buildArgs: () => ({}),
+  },
+  "dropbox.list_files": {
+    toolkit: "dropbox",
+    toolSlug: "DROPBOX_LIST_FILES",
+    buildArgs: () => ({}),
+  },
 };
 
 const ALIASES: Record<string, string> = {
@@ -189,13 +276,24 @@ function toolkitFromSlug(toolSlug: string): string {
     "GOOGLEDRIVE",
     "GOOGLESHEETS",
     "GOOGLEDOCS",
+    "GOOGLEADS",
+    "GOOGLEANALYTICS",
+    "GOOGLESEARCHCONSOLE",
+    "GOOGLEMEET",
+    "GOOGLEFORMS",
+    "GOOGLETASKS",
     "MICROSOFTTEAMS",
     "GMAIL",
     "SLACK",
     "NOTION",
     "GITHUB",
+    "GITLAB",
+    "BITBUCKET",
     "OUTLOOK",
+    "ONEDRIVE",
     "HUBSPOT",
+    "SALESFORCE",
+    "PIPEDRIVE",
     "SHOPIFY",
     "AIRTABLE",
     "LINEAR",
@@ -203,9 +301,9 @@ function toolkitFromSlug(toolSlug: string): string {
     "TRELLO",
     "JIRA",
     "DISCORD",
-    "STRIPE",
     "ZENDESK",
-    "SALESFORCE",
+    "FRESHDESK",
+    "INTERCOM",
     "FIGMA",
     "CLICKUP",
     "MONDAY",
@@ -213,6 +311,31 @@ function toolkitFromSlug(toolSlug: string): string {
     "TWITTER",
     "LINKEDIN",
     "YOUTUBE",
+    "INSTAGRAM",
+    "FACEBOOK",
+    "REDDIT",
+    "PINTEREST",
+    "SUPABASE",
+    "FIREBASE",
+    "DROPBOX",
+    "BOX",
+    "CALENDLY",
+    "SENDGRID",
+    "RESEND",
+    "MAILCHIMP",
+    "BREVO",
+    "KLAVIYO",
+    "ZOOM",
+    "TWILIO",
+    "WHATSAPP",
+    "SENTRY",
+    "POSTMAN",
+    "VERCEL",
+    "OPENAI",
+    "ANTHROPIC",
+    "GEMINI",
+    "PERPLEXITYAI",
+    "GROQCLOUD",
   ];
   for (const k of known) {
     if (s.startsWith(k + "_") || s === k) return k.toLowerCase();
@@ -231,7 +354,6 @@ export function resolveBridgedTool(actionId: string): BridgedTool | null {
   const raw = String(actionId || "").trim();
   if (!raw) return null;
 
-  // local_data.* stays in workflow engine — not a remote app tool
   if (raw.startsWith("local_data.") || raw.startsWith("local.")) {
     return null;
   }
@@ -257,7 +379,6 @@ export function resolveBridgedTool(actionId: string): BridgedTool | null {
     };
   }
 
-  // toolkit.action / toolkit.multi_word → TOOLKIT_MULTI_WORD
   const parts = raw.split(".");
   if (parts.length >= 2) {
     const toolkit = parts[0].toLowerCase().replace(/\s+/g, "");
@@ -295,12 +416,10 @@ export function toolkitFromActionId(actionId: string): string {
   return String(actionId || "").split(".")[0] || "";
 }
 
-/** Fixed-map toolkits (dynamic composio:* still works for others). */
 export function bridgedToolkits(): string[] {
   return Array.from(new Set(Object.values(MAP).map((m) => m.toolkit)));
 }
 
-/** Build an employee step actionId that runs any catalogue tool. */
 export function composioActionId(toolSlug: string): string {
   return `composio:${String(toolSlug || "").toUpperCase()}`;
 }
