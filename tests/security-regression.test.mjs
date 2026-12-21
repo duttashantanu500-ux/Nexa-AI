@@ -561,7 +561,7 @@ test("legacy employee chat rows remain readable by owner and scope even when age
   assert.match(loader, /\.eq\("owner_user_id", userId\)/);
   assert.match(loader, /\.eq\("scope_id", scopeId\)/);
   assert.doesNotMatch(loader, /\.eq\("agent_id"/);
-  assert.match(server, /if \(params\.agentId\) row\.agent_id = params\.agentId/);
+  assert.match(server, /agent_id: verifiedAgentId/);
 });
 
 
