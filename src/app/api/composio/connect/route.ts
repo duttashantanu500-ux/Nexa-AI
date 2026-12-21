@@ -14,30 +14,24 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function deepPickRedirect(obj: any, depth = 0): string | null {
-  if (!obj || depth > 5) return null;
-  if (typeof obj === "string") {
-    if (/^https?:\/\//i.test(obj)) return obj;
-    return null;
-  }
-  if (typeof obj !== "object") return null;
+  if (!obj || depth > 5 || typeof obj !== "object") return null;
 
-  const directKeys = [
-    "redirectUrl",
-    "redirect_url",
-    "authorizeUrl",
-    "authorize_url",
-    "url",
-    "link",
-    "redirectUri",
-    "redirect_uri",
-  ];
-  for (const k of directKeys) {
-    const v = obj[k];
-    if (typeof v === "string" && /^https?:\/\//i.test(v)) return v;
+  // Composio v3.1's documented response field is redirect_url. Never redirect
+  // users to arbitrary dashboard/platform URLs returned in nested metadata.
+  const direct = obj.redirect_url || obj.redirectUrl;
+  if (typeof direct === "string") {
+    try {
+      const parsed = new URL(direct);
+      if (parsed.protocol === "https:" && parsed.hostname === "connect.composio.dev") {
+        return parsed.toString();
+      }
+    } catch {
+      return null;
+    }
   }
 
-  for (const v of Object.values(obj)) {
-    const found = deepPickRedirect(v, depth + 1);
+  for (const value of Object.values(obj)) {
+    const found = deepPickRedirect(value, depth + 1);
     if (found) return found;
   }
   return null;
@@ -278,44 +272,6 @@ async function createLinkSession(
           link.data?.id ||
           null,
         status: link.status,
-      };
-    }
-  }
-
-  const initiatedBodies = [
-    {
-      auth_config: { id: authConfigId },
-      connection: {
-        user_id: userId,
-        callback_url: callbackUrl,
-      },
-    },
-    {
-      auth_config_id: authConfigId,
-      user_id: userId,
-      callback_url: callbackUrl,
-      toolkit,
-    },
-  ];
-
-  for (const body of initiatedBodies) {
-    const initiated = await composioFetch(`/connected_accounts`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-    lastStatus = initiated.status;
-    lastMsg = String(
-      initiated.data?.error?.message ||
-        initiated.data?.message ||
-        initiated.data?.error ||
-        lastMsg
-    );
-    const url = deepPickRedirect(initiated.data);
-    if (initiated.ok && url) {
-      return {
-        redirectUrl: url,
-        id: initiated.data?.id ? String(initiated.data.id) : null,
-        status: initiated.status,
       };
     }
   }
