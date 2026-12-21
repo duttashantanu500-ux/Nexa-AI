@@ -7,7 +7,7 @@ import { DeployRefresh } from "@/components/DeployRefresh";
 const SITE_URL = "https://www.nexaiintelligence.online";
 
 const SEO_DESCRIPTION =
-  "Nexa is the AI employee and AI team platform. Hire AI employees, connect Notion, Slack, HubSpot, and Buffer, then run real work with approvals, schedules, and a Activity.";
+  "Nexa is the AI employee and AI team platform. Hire AI employees, connect Notion, Slack, HubSpot, and Buffer, then run real work with approvals, schedules, and the Activity page.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
