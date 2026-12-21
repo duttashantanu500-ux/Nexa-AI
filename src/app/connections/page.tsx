@@ -161,7 +161,10 @@ export default function ConnectionsPage() {
           liveList.map((item: Toolkit) => [normalizeLaunchSlug(item.slug), item] as [string, Toolkit])
         );
         const curated = LAUNCH_INTEGRATIONS.flatMap((launchItem) => {
-          const live = bySlug.get(normalizeLaunchSlug(launchItem.slug));
+          const candidates = [launchItem.slug, ...(launchItem.aliases || [])];
+          const live = candidates
+            .map((candidate) => bySlug.get(normalizeLaunchSlug(candidate)))
+            .find(Boolean);
           if (!live) return [];
           return [{
             ...live,
