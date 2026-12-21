@@ -693,3 +693,23 @@ test("Composio execution validates a supplied account against the canonical tool
   assert.match(selection, /matchingAccounts\.find\(\(account\) => account\.id === connectedAccountId\)/);
   assert.match(selection, /status: 403/);
 });
+
+test("Nexa Connections exposes only the curated 100-app launch catalogue", async () => {
+  const catalogue = await source("src/lib/composio/launchIntegrations.ts");
+  const page = await source("src/app/connections/page.tsx");
+  const entries = catalogue.match(/\{ slug: "/g) || [];
+  assert.equal(entries.length, 100);
+  assert.match(page, /LAUNCH_INTEGRATIONS/);
+  assert.match(page, /normalizeLaunchSlug/);
+  assert.match(page, /launchCategory/);
+  assert.doesNotMatch(catalogue, /stripe|razorpay|paypal|square|banking/i);
+});
+
+test("Composio connect flow redirects only to its official hosted Connect Link", async () => {
+  const route = await source("src/app/api/composio/connect/route.ts");
+  assert.match(route, /obj\.redirect_url \|\| obj\.redirectUrl/);
+  assert.match(route, /parsed\.hostname === "connect\.composio\.dev"/);
+  assert.match(route, /parsed\.protocol === "https:"/);
+  assert.doesNotMatch(route, /const initiatedBodies =/);
+  assert.match(route, /connected_accounts\/link/);
+});
