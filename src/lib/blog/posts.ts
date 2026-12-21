@@ -33,7 +33,7 @@ export const BLOG_POSTS: BlogPost[] = [
       {
         heading: "How Nexa treats AI employees",
         paragraphs: [
-          "On Nexa you describe the role, connect tools, and hire an AI employee into your AI team. Runs show up on the Activity with history and approvals. Start free with up to three AI employees, then scale on Pro.",
+          "On Nexa you describe the role, connect tools, and hire an AI employee into your AI team. Runs show up in Activity with history and approvals. Start free with up to three AI employees, then scale on Pro.",
         ],
       },
     ],
