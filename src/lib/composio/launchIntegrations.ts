@@ -3,7 +3,7 @@
  * Only entries returned by the live provider catalogue are exposed/connectable.
  * No payment gateways, banking, financial accounts, or money-movement tools.
  */
-export type LaunchIntegration = { slug: string; name: string; category: string };
+export type LaunchIntegration = { slug: string; name: string; category: string; aliases?: string[] };
 
 export const LAUNCH_INTEGRATIONS: LaunchIntegration[] = [
   // CRM & sales (10)
@@ -14,14 +14,14 @@ export const LAUNCH_INTEGRATIONS: LaunchIntegration[] = [
   { slug: "freshsales", name: "Freshsales", category: "CRM & Sales" },
   { slug: "close", name: "Close", category: "CRM & Sales" },
   { slug: "attio", name: "Attio", category: "CRM & Sales" },
-  { slug: "mondaycrm", name: "Monday CRM", category: "CRM & Sales" },
+  { slug: "mondaycrm", name: "Monday CRM", category: "CRM & Sales", aliases: ["monday"] },
   { slug: "zendesksell", name: "Zendesk Sell", category: "CRM & Sales" },
   { slug: "copper", name: "Copper", category: "CRM & Sales" },
 
   // AI & models (10)
   { slug: "openai", name: "OpenAI", category: "AI & Models" },
   { slug: "anthropic", name: "Anthropic", category: "AI & Models" },
-  { slug: "gemini", name: "Google Gemini", category: "AI & Models" },
+  { slug: "gemini", name: "Google Gemini", category: "AI & Models", aliases: ["google_gemini"] },
   { slug: "perplexity", name: "Perplexity", category: "AI & Models" },
   { slug: "groq", name: "Groq", category: "AI & Models" },
   { slug: "cohere", name: "Cohere", category: "AI & Models" },
@@ -34,7 +34,7 @@ export const LAUNCH_INTEGRATIONS: LaunchIntegration[] = [
   { slug: "instagram", name: "Instagram", category: "Social Media" },
   { slug: "facebook", name: "Facebook Pages", category: "Social Media" },
   { slug: "linkedin", name: "LinkedIn", category: "Social Media" },
-  { slug: "twitter", name: "X", category: "Social Media" },
+  { slug: "twitter", name: "X", category: "Social Media", aliases: ["x"] },
   { slug: "tiktok", name: "TikTok", category: "Social Media" },
   { slug: "youtube", name: "YouTube", category: "Social Media" },
   { slug: "reddit", name: "Reddit", category: "Social Media" },
@@ -69,10 +69,10 @@ export const LAUNCH_INTEGRATIONS: LaunchIntegration[] = [
   // Communication (10)
   { slug: "discord", name: "Discord", category: "Communication" },
   { slug: "telegram", name: "Telegram", category: "Communication" },
-  { slug: "whatsappbusiness", name: "WhatsApp Business", category: "Communication" },
+  { slug: "whatsappbusiness", name: "WhatsApp Business", category: "Communication", aliases: ["whatsapp"] },
   { slug: "twilio", name: "Twilio", category: "Communication" },
   { slug: "zoom", name: "Zoom", category: "Communication" },
-  { slug: "googlemeet", name: "Google Meet", category: "Communication" },
+  { slug: "googlemeet", name: "Google Meet", category: "Communication", aliases: ["google_meet"] },
   { slug: "microsoftteams", name: "Microsoft Teams", category: "Communication" },
   { slug: "sendgrid", name: "SendGrid", category: "Communication" },
   { slug: "mailgun", name: "Mailgun", category: "Communication" },
@@ -84,9 +84,9 @@ export const LAUNCH_INTEGRATIONS: LaunchIntegration[] = [
   { slug: "klaviyo", name: "Klaviyo", category: "Marketing" },
   { slug: "activecampaign", name: "ActiveCampaign", category: "Marketing" },
   { slug: "customerio", name: "Customer.io", category: "Marketing" },
-  { slug: "kit", name: "Kit", category: "Marketing" },
+  { slug: "kit", name: "Kit", category: "Marketing", aliases: ["convertkit"] },
   { slug: "googleads", name: "Google Ads", category: "Marketing" },
-  { slug: "metaads", name: "Meta Ads", category: "Marketing" },
+  { slug: "metaads", name: "Meta Ads", category: "Marketing", aliases: ["facebook_ads", "facebookads"] },
   { slug: "googleanalytics", name: "Google Analytics", category: "Marketing" },
   { slug: "googlesearchconsole", name: "Google Search Console", category: "Marketing" },
 
@@ -110,14 +110,14 @@ export const LAUNCH_INTEGRATIONS: LaunchIntegration[] = [
   { slug: "bigcommerce", name: "BigCommerce", category: "E-commerce & Stores" },
   { slug: "wix", name: "Wix Stores", category: "E-commerce & Stores" },
   { slug: "squarespace", name: "Squarespace Commerce", category: "E-commerce & Stores" },
-  { slug: "magento", name: "Magento / Adobe Commerce", category: "E-commerce & Stores" },
+  { slug: "magento", name: "Magento / Adobe Commerce", category: "E-commerce & Stores", aliases: ["adobe_commerce"] },
   { slug: "prestashop", name: "PrestaShop", category: "E-commerce & Stores" },
   { slug: "ecwid", name: "Ecwid", category: "E-commerce & Stores" },
 
   // Databases, storage & forms (10)
   { slug: "supabase", name: "Supabase", category: "Data & Forms" },
   { slug: "firebase", name: "Firebase", category: "Data & Forms" },
-  { slug: "postgresql", name: "PostgreSQL", category: "Data & Forms" },
+  { slug: "postgresql", name: "PostgreSQL", category: "Data & Forms", aliases: ["postgres"] },
   { slug: "mysql", name: "MySQL", category: "Data & Forms" },
   { slug: "dropbox", name: "Dropbox", category: "Data & Forms" },
   { slug: "box", name: "Box", category: "Data & Forms" },
