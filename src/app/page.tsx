@@ -226,7 +226,7 @@ export default function LandingPage() {
               {
                 avatar: "ember" as const,
                 title: "Run and schedule",
-                body: "Run once or on a schedule. Track every run on the Activity — history, outputs, and what needs you.",
+                body: "Run once or on a schedule. Track every run in Activity — history, outputs, and what needs you.",
               },
             ].map((card) => (
               <div key={card.title} className="nexa-card p-5">
