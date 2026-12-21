@@ -664,3 +664,10 @@ test("main AI chat hands the original hiring request to the matching employee bu
   assert.match(builder, /nexa_hire_hint:/);
   assert.match(builder, /Configure this employee using my original hiring request/);
 });
+
+test("execution planning keeps live-discovered Composio apps even when no hard-coded toolkit hint matches", async () => {
+  const planner = await source("src/lib/nexa/executionPlan.ts");
+  assert.match(planner, /When no hard-coded hint matches, keep live catalogue results/);
+  assert.match(planner, /hints\.length\s*\?/);
+  assert.match(planner, /: apps\s*\)/);
+});
