@@ -680,3 +680,16 @@ test("Composio execution selects only an exact canonical toolkit account match",
   assert.match(route, /Boolean\(accountToolkit\)/);
   assert.doesNotMatch(route, /at\.includes\(hint\) \|\| hint\.includes\(at\)/);
 });
+
+
+test("Composio execution validates a supplied account against the canonical toolkit", async () => {
+  const route = await source("src/app/api/composio/execute/route.ts");
+  const metadataIndex = route.indexOf('const metadata = await composioFetch');
+  const suppliedAccountIndex = route.indexOf('if (connectedAccountId)');
+  assert.ok(metadataIndex >= 0 && suppliedAccountIndex > metadataIndex);
+  const selection = route.slice(metadataIndex, route.indexOf("const result = await executeComposioTool"));
+  assert.match(selection, /const matchingAccounts = active\.filter/);
+  assert.match(selection, /accountToolkit === resolvedToolkit/);
+  assert.match(selection, /matchingAccounts\.find\(\(account\) => account\.id === connectedAccountId\)/);
+  assert.match(selection, /status: 403/);
+});
