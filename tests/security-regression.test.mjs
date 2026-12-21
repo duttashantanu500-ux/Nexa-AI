@@ -671,3 +671,12 @@ test("execution planning keeps live-discovered Composio apps even when no hard-c
   assert.match(planner, /hints\.length\s*\?/);
   assert.match(planner, /: apps\s*\)/);
 });
+
+test("Composio execution selects only an exact canonical toolkit account match", async () => {
+  const route = await source("src/app/api/composio/execute/route.ts");
+  assert.match(route, /const canonicalToolkit = String/);
+  assert.match(route, /if \(!metadata\.ok \|\| !canonicalToolkit\)/);
+  assert.match(route, /accountToolkit === resolvedToolkit/);
+  assert.match(route, /Boolean\(accountToolkit\)/);
+  assert.doesNotMatch(route, /at\.includes\(hint\) \|\| hint\.includes\(at\)/);
+});
