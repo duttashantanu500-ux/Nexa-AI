@@ -711,6 +711,7 @@ test("Composio connect flow redirects only to its official hosted Connect Link",
   const route = await source("src/app/api/composio/connect/route.ts");
   assert.match(route, /obj\.redirect_url \|\| obj\.redirectUrl/);
   assert.match(route, /parsed\.hostname === "connect\.composio\.dev"/);
+  assert.match(route, /parsed\.pathname\.startsWith\("\/link\/"\)/);
   assert.match(route, /parsed\.protocol === "https:"/);
   assert.doesNotMatch(route, /const initiatedBodies =/);
   assert.match(route, /connected_accounts\/link/);
