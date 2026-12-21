@@ -5,6 +5,7 @@
  */
 
 import { composioConfigured, composioFetch } from "@/lib/composio/client";
+import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 
 export type DiscoveredApp = {
   slug: string;
@@ -108,10 +109,11 @@ export async function discoverAppsForIntent(
       const slug = String(t.slug || t.key || t.name || "")
         .toLowerCase()
         .replace(/\s+/g, "");
-      if (!slug || bySlug.has(slug)) continue;
+      const launchItem = getLaunchIntegration(slug);
+      if (!slug || !launchItem || bySlug.has(slug)) continue;
       bySlug.set(slug, {
         slug,
-        name: String(t.name || t.displayName || slug),
+        name: launchItem.name,
         description: String(t.description || t.meta?.description || ""),
         connected: connected.has(slug),
       });
@@ -135,9 +137,11 @@ export async function resolveToolkitFromText(
 
   if (hints.length === 1) {
     const slug = hints[0];
+    const launchItem = getLaunchIntegration(slug);
+    if (!launchItem) return null;
     return {
       slug,
-      name: slug,
+      name: launchItem.name,
       description: "",
       connected: connected.has(slug),
     };
