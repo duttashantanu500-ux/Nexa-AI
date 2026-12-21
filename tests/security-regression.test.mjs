@@ -577,6 +577,7 @@ test("the employee experience uses Activity wording instead of Work Board", asyn
     "src/lib/nexaBrain.ts",
     "src/app/page.tsx",
     "src/lib/blog/posts.ts",
+    "src/app/api/nexa/chat/route.ts",
     "src/lib/agentBuilder/complete.ts",
   ];
   for (const path of paths) {
