@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { listUserAccounts } from "@/lib/composio/accounts";
 import {
   composioConfigured,
+  composioFetch,
   composioUserId,
   executeComposioTool,
 } from "@/lib/composio/client";
@@ -135,7 +136,13 @@ export async function POST(req: NextRequest) {
         );
       }
     } else {
-      const hint = toolkitHint || toolkitHintFromSlug(toolSlug);
+      let hint = toolkitHint || toolkitHintFromSlug(toolSlug);
+      // Unknown and multi-word toolkit prefixes are resolved from Composio's canonical tool metadata.
+      if (!toolkitHint && hint) {
+        const metadata = await composioFetch(`/tools/${encodeURIComponent(toolSlug)}`);
+        const canonicalToolkit = String(metadata.data?.toolkit?.slug || metadata.data?.tool?.toolkit?.slug || "").toLowerCase();
+        if (canonicalToolkit) hint = canonicalToolkit;
+      }
       if (hint) {
         const match = active.find((a) => {
           const at = String(a.toolkit || "").toLowerCase();
