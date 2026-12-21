@@ -90,6 +90,7 @@ export async function executeComposioTool(params: {
 }): Promise<{ ok: boolean; data?: any; error?: string }> {
   const body: Record<string, unknown> = {
     user_id: params.userId,
+    version: "latest",
     arguments: params.arguments || {},
   };
   if (params.connectedAccountId) {
