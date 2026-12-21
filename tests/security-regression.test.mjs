@@ -610,3 +610,19 @@ test("existing accounts can password-verify into login while new accounts still 
   assert.match(auth, /hydrateLocalFromCloud\(retry\.data\.user\.id\)/);
 });
 
+test("employee chat API authenticates, bounds raw payloads, and validates migration and message shapes", async () => {
+  const route = await source("src/app/api/employee-chat/route.ts");
+  assert.match(route, /requireAuthUser/);
+  assert.match(route, /MAX_BODY_BYTES/);
+  assert.match(route, /req\.text\(\)/);
+  assert.match(route, /TextEncoder/);
+  assert.match(route, /validScope\(input\.migrateFrom\)/);
+  assert.match(route, /input\.migrateFrom === input\.migrateTo/);
+  assert.match(route, /validMessages\(input\.messages\)/);
+  assert.match(route, /MAX_MESSAGES/);
+  assert.match(route, /MAX_MESSAGE_LENGTH/);
+  assert.match(route, /MAX_THINKING_ITEMS/);
+  assert.match(route, /typeof item\.content === "string"/);
+  assert.match(route, /status: 413/);
+  assert.match(route, /status: 400/);
+});
