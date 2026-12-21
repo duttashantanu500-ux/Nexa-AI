@@ -124,46 +124,50 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Resolve the authoritative toolkit for every execution, including when the
+    // caller supplies an account ID. A user-owned account from a different app
+    // must never be usable to execute this tool.
+    const metadata = await composioFetch(`/tools/${encodeURIComponent(toolSlug)}`);
+    const canonicalToolkit = String(
+      metadata.data?.toolkit?.slug ||
+      metadata.data?.tool?.toolkit?.slug ||
+      ""
+    ).toLowerCase().trim();
+    if (!metadata.ok || !canonicalToolkit) {
+      return NextResponse.json(
+        { ok: false, error: "This action could not be matched to a supported app. Please refresh the action list." },
+        { status:  422 }
+      );
+    }
+    const requestedToolkit = toolkitHint.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const resolvedToolkit = canonicalToolkit.replace(/[^a-z0-9]/g, "");
+    if (requestedToolkit && requestedToolkit !== resolvedToolkit) {
+      return NextResponse.json(
+        { ok: false, error: "The selected action does not match the selected app. Refresh and try again." },
+        { status: 400 }
+      );
+    }
+
+    const matchingAccounts = active.filter((account) => {
+      const accountToolkit = String(account.toolkit || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+      return Boolean(accountToolkit) && accountToolkit === resolvedToolkit;
+    });
+
     if (connectedAccountId) {
-      const owned = active.find((a) => a.id === connectedAccountId);
+      const owned = matchingAccounts.find((account) => account.id === connectedAccountId);
       if (!owned) {
         return NextResponse.json(
           {
             ok: false,
-            error: "That connection is not available on your account.",
+            error: "That connection is not available for this app on your account.",
           },
           { status: 403 }
         );
       }
     } else {
-      // Always resolve the authoritative toolkit from Composio metadata. Slug-prefix
-      // guesses are unsafe for multi-word toolkit names and can select the wrong account.
-      const metadata = await composioFetch(`/tools/${encodeURIComponent(toolSlug)}`);
-      const canonicalToolkit = String(
-        metadata.data?.toolkit?.slug ||
-        metadata.data?.tool?.toolkit?.slug ||
-        ""
-      ).toLowerCase().trim();
-      if (!metadata.ok || !canonicalToolkit) {
-        return NextResponse.json(
-          { ok: false, error: "This action could not be matched to a supported app. Please refresh the action list." },
-          { status: 422 }
-        );
-      }
-      const requestedToolkit = toolkitHint.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const resolvedToolkit = canonicalToolkit.replace(/[^a-z0-9]/g, "");
-      if (requestedToolkit && requestedToolkit !== resolvedToolkit) {
-        return NextResponse.json(
-          { ok: false, error: "The selected action does not match the selected app. Refresh and try again." },
-          { status: 400 }
-        );
-      }
-      const match = active.find((account) => {
-        const accountToolkit = String(account.toolkit || "")
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, "");
-        return Boolean(accountToolkit) && accountToolkit === resolvedToolkit;
-      });
+      const match = matchingAccounts[0];
       if (match) {
         connectedAccountId = match.id;
       } else {
