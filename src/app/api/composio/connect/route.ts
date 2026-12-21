@@ -22,7 +22,11 @@ function deepPickRedirect(obj: any, depth = 0): string | null {
   if (typeof direct === "string") {
     try {
       const parsed = new URL(direct);
-      if (parsed.protocol === "https:" && parsed.hostname === "connect.composio.dev") {
+      if (
+        parsed.protocol === "https:" &&
+        parsed.hostname === "connect.composio.dev" &&
+        parsed.pathname.startsWith("/link/")
+      ) {
         return parsed.toString();
       }
     } catch {
