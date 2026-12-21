@@ -31,6 +31,32 @@ function extractItems(data: any): any[] {
   return [];
 }
 
+/** Read a bounded number of Composio cursor pages; never assume the first page is the full catalogue. */
+async function fetchCatalogItems(path: string, maxPages = 4): Promise<any[]> {
+  const all: any[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < maxPages; page += 1) {
+    const separator = path.includes("?") ? "&" : "?";
+    const url = cursor
+      ? `${path}${separator}cursor=${encodeURIComponent(cursor)}`
+      : path;
+    const res = await composioFetch(url);
+    if (!res.ok) break;
+    for (const item of extractItems(res.data)) {
+      const key = String(item.slug || item.key || item.name || "");
+      if (!key || !seen.has(key)) {
+        if (key) seen.add(key);
+        all.push(item);
+      }
+    }
+    const next = res.data?.next_cursor || res.data?.nextCursor || res.data?.pagination?.next_cursor;
+    if (!next || !extractItems(res.data).length) break;
+    cursor = String(next);
+  }
+  return all;
+}
+
 /** Rank toolkit rows by simple keyword overlap with the query. */
 export function rankByQuery<
   T extends { name: string; description?: string; slug?: string }
@@ -74,10 +100,10 @@ export async function discoverAppsForIntent(
   const bySlug = new Map<string, DiscoveredApp>();
 
   for (const search of searches) {
-    const res = await composioFetch(
-      `/toolkits?limit=50&search=${encodeURIComponent(search)}`
+    const items = await fetchCatalogItems(
+      `/toolkits?limit=1000&search=${encodeURIComponent(search)}`,
+      3
     );
-    const items = extractItems(res.data);
     for (const t of items) {
       const slug = String(t.slug || t.key || t.name || "")
         .toLowerCase()
@@ -134,20 +160,12 @@ export async function discoverToolsForToolkit(
   const tk = toolkit.toLowerCase().trim();
   if (!tk) return [];
 
-  const paths = [
-    `/tools?toolkit_slug=${encodeURIComponent(tk)}&limit=40`,
-    `/tools?toolkit=${encodeURIComponent(tk)}&limit=40`,
-    `/toolkits/${encodeURIComponent(tk)}/tools?limit=40`,
-  ];
-
-  let items: any[] = [];
-  for (const path of paths) {
-    const res = await composioFetch(path);
-    if (res.ok) {
-      items = extractItems(res.data);
-      if (items.length) break;
-    }
-  }
+  const base = `/tools?toolkit_slug=${encodeURIComponent(tk)}&limit=1000&toolkit_versions=latest`;
+  let items = query
+    ? await fetchCatalogItems(`${base}&query=${encodeURIComponent(query)}`, 4)
+    : [];
+  // Some Composio search terms are too specific; fall back to the toolkit's full catalogue.
+  if (!items.length) items = await fetchCatalogItems(base, 4);
 
   const tools: DiscoveredTool[] = items
     .map((t: any) => {
