@@ -637,3 +637,30 @@ test("employee chat persistence derives and verifies employee ownership from its
   assert.match(server, /params\.agentId !== scopedAgentId/);
   assert.match(server, /agent_id: verifiedAgentId/);
 });
+
+test("Composio catalogue discovery searches and paginates instead of truncating at the first 40 tools", async () => {
+  const discovery = await source("src/lib/nexa/capabilityDiscovery.ts");
+  const client = await source("src/lib/composio/client.ts");
+  assert.match(discovery, /limit=1000/);
+  assert.match(discovery, /toolkit_versions=latest/);
+  assert.match(discovery, /query=/);
+  assert.match(discovery, /next_cursor/);
+  assert.match(discovery, /fetchCatalogItems/);
+  assert.match(client, /version: "latest"/);
+});
+
+test("Composio execution resolves unfamiliar toolkit names from canonical tool metadata", async () => {
+  const route = await source("src/app/api/composio/execute/route.ts");
+  assert.match(route, /composioFetch/);
+  assert.match(route, /metadata\.data\?\.toolkit\?\.slug/);
+  assert.match(route, /canonicalToolkit/);
+});
+
+test("main AI chat hands the original hiring request to the matching employee builder", async () => {
+  const workforce = await source("src/components/WorkforceChat.tsx");
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(workforce, /nexa_hire_hint:/);
+  assert.match(workforce, /router\.push/);
+  assert.match(builder, /nexa_hire_hint:/);
+  assert.match(builder, /Configure this employee using my original hiring request/);
+});
