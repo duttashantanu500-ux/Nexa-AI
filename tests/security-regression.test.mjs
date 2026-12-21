@@ -626,3 +626,14 @@ test("employee chat API authenticates, bounds raw payloads, and validates migrat
   assert.match(route, /status: 413/);
   assert.match(route, /status: 400/);
 });
+
+
+test("employee chat persistence derives and verifies employee ownership from its scope", async () => {
+  const server = await source("src/lib/employeeChatServer.ts");
+  assert.match(server, /params\.scopeId\.startsWith\("employee:"\)/);
+  assert.match(server, /params\.scopeId\.slice\("employee:"\.length\)/);
+  assert.match(server, /\.eq\("id", scopedAgentId\)/);
+  assert.match(server, /\.eq\("owner_user_id", params\.userId\)/);
+  assert.match(server, /params\.agentId !== scopedAgentId/);
+  assert.match(server, /agent_id: verifiedAgentId/);
+});
