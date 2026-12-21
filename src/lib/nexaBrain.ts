@@ -35,7 +35,7 @@ What Nexa can do:
 - List team, open an employee, start work.
 - Show Activity status (runs, failures, needs approval).
 - List connected apps and remaining connection slots.
-- Search thousands of connectable apps on Connections (not a fixed shortlist).
+- Search only the 100 selected launch apps on Connections.
 - Run read actions on connected apps when that app is linked.
 - Open Connections, Vault, Settings, Plans when asked.
 - Explain why a step needs an app connected or a channel/page picked.
