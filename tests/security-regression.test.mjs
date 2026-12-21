@@ -582,7 +582,7 @@ test("the employee experience uses Activity wording instead of Work Board", asyn
   ];
   for (const path of paths) {
     const content = await source(path);
-    assert.doesNotMatch(content, /work board/i, `${path} should not expose the retired label`);
+    assert.doesNotMatch(content, /work\\s+board/i, `${path} should not expose the retired label`);
   }
 });
 
