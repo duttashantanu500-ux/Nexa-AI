@@ -297,6 +297,58 @@ const MAP: Record<string, BridgedTool> = {
     toolSlug: "ZOOM_LIST_MEETINGS",
     buildArgs: () => ({}),
   },
+  "brevo.list_contacts": {
+    toolkit: "brevo",
+    toolSlug: "BREVO_LIST_CONTACTS",
+    buildArgs: () => ({}),
+  },
+  "klaviyo.list_profiles": {
+    toolkit: "klaviyo",
+    toolSlug: "KLAVIYO_LIST_PROFILES",
+    buildArgs: () => ({}),
+  },
+  "activecampaign.list_contacts": {
+    toolkit: "activecampaign",
+    toolSlug: "ACTIVECAMPAIGN_LIST_CONTACTS",
+    buildArgs: () => ({}),
+  },
+  "googleads.list_campaigns": {
+    toolkit: "googleads",
+    toolSlug: "GOOGLEADS_LIST_CAMPAIGNS",
+    buildArgs: () => ({}),
+  },
+  "googleanalytics.list_accounts": {
+    toolkit: "googleanalytics",
+    toolSlug: "GOOGLEANALYTICS_LIST_ACCOUNTS",
+    buildArgs: () => ({}),
+  },
+  "shopify.list_orders": {
+    toolkit: "shopify",
+    toolSlug: "SHOPIFY_GET_ORDERS",
+    buildArgs: (config) => ({
+      limit: Number(config.limit || 10) || 10,
+    }),
+  },
+  "box.list_items": {
+    toolkit: "box",
+    toolSlug: "BOX_LIST_ITEMS",
+    buildArgs: () => ({}),
+  },
+  "microsoftteams.list_channels": {
+    toolkit: "microsoftteams",
+    toolSlug: "MICROSOFTTEAMS_LIST_CHANNELS",
+    buildArgs: () => ({}),
+  },
+  "sendgrid.list_contacts": {
+    toolkit: "sendgrid",
+    toolSlug: "SENDGRID_LIST_CONTACTS",
+    buildArgs: () => ({}),
+  },
+  "resend.list_emails": {
+    toolkit: "resend",
+    toolSlug: "RESEND_LIST_EMAILS",
+    buildArgs: () => ({}),
+  },
 };
 
 const ALIASES: Record<string, string> = {
@@ -326,6 +378,16 @@ const ALIASES: Record<string, string> = {
   "gitlab.list": "gitlab.list_projects",
   "sentry.list": "sentry.list_issues",
   "zoom.list": "zoom.list_meetings",
+  "brevo.list": "brevo.list_contacts",
+  "klaviyo.list": "klaviyo.list_profiles",
+  "activecampaign.list": "activecampaign.list_contacts",
+  "googleads.list": "googleads.list_campaigns",
+  "googleanalytics.list": "googleanalytics.list_accounts",
+  "shopify.orders": "shopify.list_orders",
+  "box.list": "box.list_items",
+  "microsoftteams.list": "microsoftteams.list_channels",
+  "sendgrid.list": "sendgrid.list_contacts",
+  "resend.list": "resend.list_emails",
 };
 
 function toolkitFromSlug(toolSlug: string): string {
@@ -405,10 +467,7 @@ function toolkitFromSlug(toolSlug: string): string {
 export function resolveBridgedTool(actionId: string): BridgedTool | null {
   const raw = String(actionId || "").trim();
   if (!raw) return null;
-
-  if (raw.startsWith("local_data.") || raw.startsWith("local.")) {
-    return null;
-  }
+  if (raw.startsWith("local_data.") || raw.startsWith("local.")) return null;
 
   const id = ALIASES[raw] || raw;
   if (MAP[id]) return MAP[id];
@@ -416,19 +475,11 @@ export function resolveBridgedTool(actionId: string): BridgedTool | null {
   const dyn = raw.match(/^composio[:./]([A-Za-z0-9_]+)$/i);
   if (dyn) {
     const toolSlug = dyn[1].toUpperCase();
-    return {
-      toolkit: toolkitFromSlug(toolSlug),
-      toolSlug,
-      buildArgs: passThroughArgs,
-    };
+    return { toolkit: toolkitFromSlug(toolSlug), toolSlug, buildArgs: passThroughArgs };
   }
 
   if (/^[A-Z][A-Z0-9_]+$/.test(raw)) {
-    return {
-      toolkit: toolkitFromSlug(raw),
-      toolSlug: raw,
-      buildArgs: passThroughArgs,
-    };
+    return { toolkit: toolkitFromSlug(raw), toolSlug: raw, buildArgs: passThroughArgs };
   }
 
   const parts = raw.split(".");
@@ -441,10 +492,9 @@ export function resolveBridgedTool(actionId: string): BridgedTool | null {
       .replace(/_+/g, "_")
       .replace(/^_|_$/g, "");
     if (toolkit && actionPart) {
-      const toolSlug = `${toolkit}_${actionPart}`.toUpperCase();
       return {
         toolkit,
-        toolSlug,
+        toolSlug: `${toolkit}_${actionPart}`.toUpperCase(),
         buildArgs: passThroughArgs,
       };
     }
@@ -452,13 +502,8 @@ export function resolveBridgedTool(actionId: string): BridgedTool | null {
 
   const slugish = raw.replace(/[^a-zA-Z0-9_]+/g, "_").toUpperCase();
   if (slugish.length >= 3) {
-    return {
-      toolkit: toolkitFromSlug(slugish),
-      toolSlug: slugish,
-      buildArgs: passThroughArgs,
-    };
+    return { toolkit: toolkitFromSlug(slugish), toolSlug: slugish, buildArgs: passThroughArgs };
   }
-
   return null;
 }
 
