@@ -6,8 +6,7 @@ import {
 import { composioConfigured, composioUserId } from "@/lib/composio/client";
 import {
   MAX_FREE_CONNECTIONS,
-  effectivePlanId,
-  getPlan,
+  getPlanLimitsForUser,
 } from "@/lib/plans";
 import { getUserSubscription } from "@/lib/billing";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -18,7 +17,7 @@ export const dynamic = "force-dynamic";
 async function resolveLimit(userId: string): Promise<number> {
   try {
     const sub = await getUserSubscription(userId);
-    return getPlan(effectivePlanId(sub?.status)).limits.maxConnections;
+    return getPlanLimitsForUser(userId, sub?.status).maxConnections;
   } catch {
     return MAX_FREE_CONNECTIONS;
   }
