@@ -1,5 +1,1 @@
-import { redirect } from "next/navigation";
-
-export default function HireRedirect() {
-  redirect("/agents/new");
-}
+PLACEHOLDER4
