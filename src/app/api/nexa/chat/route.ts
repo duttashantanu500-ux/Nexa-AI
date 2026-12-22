@@ -161,6 +161,7 @@ export async function POST(req: NextRequest) {
     }
 
     const history = Array.isArray(body.history) ? body.history : [];
+    // Chat messages for OpenAI-compat providers (system lives inside messages)
     const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
       { role: "system", content: system },
     ];
@@ -171,6 +172,9 @@ export async function POST(req: NextRequest) {
       if (content) messages.push({ role, content });
     }
     messages.push({ role: "user", content: message.slice(0, 4000) });
+
+    // Gemini wants system as a separate field (not inside messages)
+    const geminiMessages = messages.filter((m) => m.role !== "system");
 
     const attemptLog: { provider: string; ok: boolean; error?: string }[] = [];
 
@@ -188,20 +192,27 @@ export async function POST(req: NextRequest) {
         const out = await callGemini({
           apiKey: geminiKey,
           model: process.env.GEMINI_MODEL || "gemini-2.0-flash",
-          messages,
+          system,
+          messages: geminiMessages,
         });
-        const text = scrubPublicText(String(out || "").trim());
-        if (text) {
-          await recordUsage();
-          return NextResponse.json({
-            ok: true,
-            message: text,
-            provider: "gemini",
-            model: process.env.GEMINI_MODEL || "gemini-2.0-flash",
-            ...(wantDebug ? { attempts: attemptLog } : {}),
-          });
+        if (out.ok && out.text) {
+          const text = scrubPublicText(out.text.trim());
+          if (text) {
+            await recordUsage();
+            return NextResponse.json({
+              ok: true,
+              message: text,
+              provider: "gemini",
+              model: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+              ...(wantDebug ? { attempts: attemptLog } : {}),
+            });
+          }
         }
-        attemptLog.push({ provider: "gemini", ok: false, error: "empty" });
+        attemptLog.push({
+          provider: "gemini",
+          ok: false,
+          error: out.ok ? "empty" : out.error,
+        });
       } catch (e: any) {
         attemptLog.push({ provider: "gemini", ok: false, error: String(e?.message || e) });
       }
@@ -237,42 +248,57 @@ export async function POST(req: NextRequest) {
           model: p.model,
           messages,
         });
-        const text = scrubPublicText(String(out || "").trim());
-        if (text) {
-          await recordUsage();
-          return NextResponse.json({
-            ok: true,
-            message: text,
-            provider: p.name,
-            model: p.model,
-            ...(wantDebug ? { attempts: attemptLog } : {}),
-          });
+        if (out.ok && out.text) {
+          const text = scrubPublicText(out.text.trim());
+          if (text) {
+            await recordUsage();
+            return NextResponse.json({
+              ok: true,
+              message: text,
+              provider: p.name,
+              model: p.model,
+              ...(wantDebug ? { attempts: attemptLog } : {}),
+            });
+          }
         }
-        attemptLog.push({ provider: p.name, ok: false, error: "empty" });
+        attemptLog.push({
+          provider: p.name,
+          ok: false,
+          error: out.ok ? "empty" : out.error,
+        });
       } catch (e: any) {
         attemptLog.push({ provider: p.name, ok: false, error: String(e?.message || e) });
       }
     }
 
     const ollamaBase = process.env.OLLAMA_BASE_URL || process.env.OLLAMA_HOST;
+    const ollamaKey = getApiKey("OLLAMA_API_KEY") || "ollama";
     if (ollamaBase) {
       try {
         const out = await callOllama({
           baseUrl: ollamaBase,
           model: process.env.OLLAMA_MODEL || "llama3.2",
+          apiKey: ollamaKey,
           messages,
         });
-        const text = scrubPublicText(String(out || "").trim());
-        if (text) {
-          await recordUsage();
-          return NextResponse.json({
-            ok: true,
-            message: text,
-            provider: "ollama",
-            model: process.env.OLLAMA_MODEL || "llama3.2",
-            ...(wantDebug ? { attempts: attemptLog } : {}),
-          });
+        if (out.ok && out.text) {
+          const text = scrubPublicText(out.text.trim());
+          if (text) {
+            await recordUsage();
+            return NextResponse.json({
+              ok: true,
+              message: text,
+              provider: "ollama",
+              model: process.env.OLLAMA_MODEL || "llama3.2",
+              ...(wantDebug ? { attempts: attemptLog } : {}),
+            });
+          }
         }
+        attemptLog.push({
+          provider: "ollama",
+          ok: false,
+          error: out.ok ? "empty" : out.error,
+        });
       } catch (e: any) {
         attemptLog.push({ provider: "ollama", ok: false, error: String(e?.message || e) });
       }
