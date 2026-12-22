@@ -16,11 +16,35 @@ import { requireAuthUser } from "@/lib/apiAuth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** Launch-catalogue apps that typically use API key / bearer / basic (not browser OAuth). */
+const API_KEY_TOOLKITS = new Set([
+  "openai",
+  "anthropic",
+  "gemini",
+  "perplexityai",
+  "groqcloud",
+  "cohere",
+  "mistral_ai",
+  "huggingface",
+  "replicate",
+  "elevenlabs",
+  "sendgrid",
+  "mailgun",
+  "resend",
+  "twilio",
+  "postgresql",
+  "mysql",
+  "supabase",
+  "firebase",
+  "shopify",
+  "woocommerce",
+  "stripe",
+  "postman",
+  "dockerhub",
+]);
+
 function deepPickRedirect(obj: any, depth = 0): string | null {
   if (!obj || depth > 5 || typeof obj !== "object") return null;
-
-  // Composio v3.1's documented response field is redirect_url. Never redirect
-  // users to arbitrary dashboard/platform URLs returned in nested metadata.
   const direct = obj.redirect_url || obj.redirectUrl;
   if (typeof direct === "string") {
     try {
@@ -36,7 +60,6 @@ function deepPickRedirect(obj: any, depth = 0): string | null {
       return null;
     }
   }
-
   for (const value of Object.values(obj)) {
     const found = deepPickRedirect(value, depth + 1);
     if (found) return found;
@@ -109,7 +132,7 @@ function classifyProviderError(
     return {
       code: "needs_custom_oauth",
       userMessage:
-        "This app needs extra setup before sign-in works. Try Gmail, Slack, Notion, or GitHub, or try again later.",
+        "This app needs an API key or extra setup. Enter your key when prompted, or try Gmail/Slack/Notion/GitHub.",
     };
   }
   if (/rate.?limit|too many/i.test(m)) {
@@ -205,6 +228,64 @@ async function createManagedAuthConfig(
   };
 }
 
+async function createApiKeyAuthConfig(
+  toolkit: string
+): Promise<{ id: string | null; status?: number; error?: string }> {
+  const tk = toolkit.toLowerCase();
+  const listed = await listAuthConfigsForToolkit(tk);
+  if (listed.length) {
+    const preferred =
+      listed.find((a: any) =>
+        /API_KEY|BEARER|BASIC/i.test(String(a.auth_scheme || a.authScheme || ""))
+      ) || listed[0];
+    const id = extractAuthConfigId(preferred);
+    if (id) return { id };
+  }
+
+  const bodies = [
+    {
+      toolkit: { slug: tk },
+      auth_config: {
+        type: "use_custom_auth",
+        auth_scheme: "API_KEY",
+        name: `${tk}-nexa-apikey-${Date.now()}`,
+      },
+    },
+    {
+      toolkit: { slug: tk },
+      auth_config: {
+        type: "use_custom_auth",
+        authScheme: "API_KEY",
+        name: `${tk}-nexa-apikey-${Date.now()}`,
+      },
+    },
+  ];
+
+  let lastStatus = 0;
+  let lastMsg = "";
+  for (const body of bodies) {
+    const created = await composioFetch(`/auth_configs`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    lastStatus = created.status;
+    lastMsg = String(
+      created.data?.error?.message ||
+        created.data?.message ||
+        created.data?.error ||
+        ""
+    );
+    const id = extractAuthConfigId(created.data);
+    if (created.ok && id) return { id, status: created.status };
+  }
+
+  return {
+    id: null,
+    status: lastStatus,
+    error: lastMsg || "Could not prepare API key connection for this app.",
+  };
+}
+
 async function resolveAuthConfigId(
   toolkit: string
 ): Promise<{ id: string | null; status?: number; error?: string }> {
@@ -291,7 +372,79 @@ async function createLinkSession(
   };
 }
 
-/** Uses Nexa auth user id (not Composio-mapped id) for plan + QA overrides. */
+async function connectWithApiKey(params: {
+  toolkit: string;
+  userId: string;
+  apiKey: string;
+}): Promise<{ ok: true; id: string | null } | { ok: false; error: string; status?: number }> {
+  const authConfig = await createApiKeyAuthConfig(params.toolkit);
+  if (!authConfig.id) {
+    return {
+      ok: false,
+      error:
+        authConfig.error ||
+        "This app needs an API key, but connection setup failed. Try again later.",
+      status: authConfig.status,
+    };
+  }
+
+  const bodies = [
+    {
+      auth_config: { id: authConfig.id },
+      connection: {
+        user_id: params.userId,
+        state: {
+          authScheme: "API_KEY",
+          val: { api_key: params.apiKey, generic_api_key: params.apiKey },
+        },
+      },
+    },
+    {
+      auth_config_id: authConfig.id,
+      user_id: params.userId,
+      data: { api_key: params.apiKey },
+    },
+    {
+      auth_config_id: authConfig.id,
+      user_id: params.userId,
+      config: { api_key: params.apiKey },
+    },
+  ];
+
+  let lastMsg = "";
+  let lastStatus = 0;
+  for (const body of bodies) {
+    const res = await composioFetch(`/connected_accounts`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    lastStatus = res.status;
+    lastMsg = String(
+      res.data?.error?.message || res.data?.message || res.data?.error || ""
+    );
+    if (res.ok) {
+      const id =
+        res.data?.id ||
+        res.data?.connected_account_id ||
+        res.data?.connectedAccountId ||
+        null;
+      return { ok: true, id: id ? String(id) : null };
+    }
+  }
+
+  return {
+    ok: false,
+    error:
+      lastMsg ||
+      "Could not save that API key. Check the key and try again.",
+    status: lastStatus,
+  };
+}
+
+function isApiKeyToolkit(toolkit: string): boolean {
+  return API_KEY_TOOLKITS.has(toolkit.toLowerCase());
+}
+
 async function resolveConnectionLimit(nexaUserId: string): Promise<number> {
   try {
     const sub = await getUserSubscription(nexaUserId);
@@ -301,7 +454,7 @@ async function resolveConnectionLimit(nexaUserId: string): Promise<number> {
   }
 }
 
-/** POST — start app connection (plan-aware; unique session). */
+/** POST — start app connection (OAuth redirect or API-key credential flow). */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
@@ -326,6 +479,9 @@ export async function POST(req: NextRequest) {
     const toolkit = String(body.toolkit || body.slug || "")
       .trim()
       .toLowerCase();
+    const apiKey = String(
+      body.apiKey || body.api_key || body.credentials?.api_key || ""
+    ).trim();
 
     if (!composioUid) {
       return NextResponse.json(
@@ -366,6 +522,61 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // —— API key / bearer toolkits (OpenAI, Gemini, DBs, …) ——
+    if (isApiKeyToolkit(toolkit)) {
+      if (!apiKey) {
+        return NextResponse.json({
+          ok: true,
+          needsCredentials: true,
+          authScheme: "API_KEY",
+          toolkit,
+          sessionId,
+          fields: [
+            {
+              name: "api_key",
+              label: `${toolkit} API key`,
+              type: "password",
+              required: true,
+            },
+          ],
+          message: `This app uses an API key (not a browser sign-in). Paste your ${toolkit} API key to connect.`,
+        });
+      }
+
+      const connected = await connectWithApiKey({
+        toolkit,
+        userId: composioUid,
+        apiKey,
+      });
+      if (!connected.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: connected.error,
+            code: "api_key_failed",
+            toolkit,
+            sessionId,
+            lifecycle: "failed",
+          },
+          { status: connected.status === 401 ? 401 : 502 }
+        );
+      }
+
+      return NextResponse.json({
+        ok: true,
+        connected: true,
+        toolkit,
+        connectionRequestId: connected.id,
+        sessionId,
+        lifecycle: "connected",
+        used: gate.used + 1,
+        limit: Number.isFinite(gate.limit) ? gate.limit : null,
+        unlimited: !Number.isFinite(gate.limit),
+        message: `${toolkit} connected with your API key.`,
+      });
+    }
+
+    // —— OAuth toolkits ——
     const origin =
       process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
       process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
@@ -376,22 +587,57 @@ export async function POST(req: NextRequest) {
 
     const authConfig = await resolveAuthConfigId(toolkit);
     if (!authConfig.id) {
-      const classified = classifyProviderError(
-        ("status" in authConfig ? authConfig.status : 0) || 0,
-        ("error" in authConfig ? authConfig.error : "") || ""
-      );
-      return NextResponse.json(
-        {
-          ok: false,
-          error: classified.userMessage,
-          code: classified.code,
-          step: "auth_config",
+      // Fallback: treat as API-key app if managed OAuth cannot be created
+      if (!apiKey) {
+        return NextResponse.json({
+          ok: true,
+          needsCredentials: true,
+          authScheme: "API_KEY",
           toolkit,
           sessionId,
-          lifecycle: "failed",
-        },
-        { status: ("status" in authConfig && authConfig.status === 401) ? 401 : 502 }
-      );
+          fields: [
+            {
+              name: "api_key",
+              label: `${toolkit} API key`,
+              type: "password",
+              required: true,
+            },
+          ],
+          message: `Browser sign-in isn’t available for ${toolkit}. Paste an API key to connect instead.`,
+        });
+      }
+      const connected = await connectWithApiKey({
+        toolkit,
+        userId: composioUid,
+        apiKey,
+      });
+      if (!connected.ok) {
+        const classified = classifyProviderError(
+          authConfig.status || 0,
+          authConfig.error || ""
+        );
+        return NextResponse.json(
+          {
+            ok: false,
+            error: connected.error || classified.userMessage,
+            code: classified.code,
+            step: "auth_config",
+            toolkit,
+            sessionId,
+            lifecycle: "failed",
+          },
+          { status: 502 }
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        connected: true,
+        toolkit,
+        connectionRequestId: connected.id,
+        sessionId,
+        lifecycle: "connected",
+        message: `${toolkit} connected with your API key.`,
+      });
     }
 
     const result = await createLinkSession(
@@ -402,6 +648,25 @@ export async function POST(req: NextRequest) {
       sessionId
     );
     if (!result.redirectUrl) {
+      // Link failed — offer API key path when possible
+      if (!apiKey) {
+        return NextResponse.json({
+          ok: true,
+          needsCredentials: true,
+          authScheme: "API_KEY",
+          toolkit,
+          sessionId,
+          fields: [
+            {
+              name: "api_key",
+              label: `${toolkit} API key`,
+              type: "password",
+              required: true,
+            },
+          ],
+          message: `Could not open browser sign-in for ${toolkit}. You can paste an API key instead.`,
+        });
+      }
       const classified = classifyProviderError(
         result.status || 0,
         result.rawMessage || result.error || ""
