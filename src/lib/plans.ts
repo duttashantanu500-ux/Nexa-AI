@@ -40,6 +40,21 @@ export const MAX_FREE_CONNECTIONS = 5;
 /** @deprecated prefer plan-aware limits from getPlanLimitsForUser */
 export const MAX_COMPOSIO_CONNECTIONS = MAX_FREE_CONNECTIONS;
 
+/**
+ * QA / owner accounts that may connect the full launch catalogue (100 apps).
+ * Does not change public Free plan for other users.
+ */
+export const UNLIMITED_CONNECTION_USER_IDS = new Set<string>([
+  "d2f7e109-5eb1-469e-9af5-9937bcbb192d", // g97018837@gmail.com — Nexa test account
+]);
+
+export function hasUnlimitedConnections(
+  userId: string | null | undefined
+): boolean {
+  if (!userId) return false;
+  return UNLIMITED_CONNECTION_USER_IDS.has(String(userId));
+}
+
 export const PLAN_FREE: PlanDefinition = {
   id: "free",
   name: "Free",
@@ -112,6 +127,18 @@ export function effectivePlanId(
   status: SubscriptionStatus | string | null | undefined
 ): PlanId {
   return hasProAccess(status) ? "pro" : "free";
+}
+
+/** Plan limits with QA overrides (e.g. unlimited connections for test account). */
+export function getPlanLimitsForUser(
+  userId: string | null | undefined,
+  status: SubscriptionStatus | string | null | undefined
+): PlanLimits {
+  const base = getPlan(effectivePlanId(status)).limits;
+  if (hasUnlimitedConnections(userId)) {
+    return { ...base, maxConnections: Number.POSITIVE_INFINITY };
+  }
+  return base;
 }
 
 export function formatBytesLimit(bytes: number): string {
