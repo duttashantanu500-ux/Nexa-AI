@@ -6,7 +6,10 @@ import {
   composioFetch,
   composioUserId,
 } from "@/lib/composio/client";
-import { getPlan, effectivePlanId, MAX_FREE_CONNECTIONS } from "@/lib/plans";
+import {
+  getPlanLimitsForUser,
+  MAX_FREE_CONNECTIONS,
+} from "@/lib/plans";
 import { getUserSubscription } from "@/lib/billing";
 import { requireAuthUser } from "@/lib/apiAuth";
 
@@ -240,7 +243,6 @@ async function createLinkSession(
       auth_config_id: authConfigId,
       user_id: userId,
       callback_url: callbackUrl,
-      // Unique session so cancelled attempts never reuse each other
       metadata: { nexa_session: sessionId, toolkit },
     },
     {
@@ -289,11 +291,11 @@ async function createLinkSession(
   };
 }
 
-async function resolveConnectionLimit(userId: string): Promise<number> {
+/** Uses Nexa auth user id (not Composio-mapped id) for plan + QA overrides. */
+async function resolveConnectionLimit(nexaUserId: string): Promise<number> {
   try {
-    const sub = await getUserSubscription(userId);
-    const planId = effectivePlanId(sub?.status);
-    return getPlan(planId).limits.maxConnections;
+    const sub = await getUserSubscription(nexaUserId);
+    return getPlanLimitsForUser(nexaUserId, sub?.status).maxConnections;
   } catch {
     return MAX_FREE_CONNECTIONS;
   }
@@ -320,12 +322,12 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const userId = composioUserId(auth.userId);
+    const composioUid = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || body.slug || "")
       .trim()
       .toLowerCase();
 
-    if (!userId) {
+    if (!composioUid) {
       return NextResponse.json(
         {
           ok: false,
@@ -348,8 +350,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const maxConnections = await resolveConnectionLimit(userId);
-    const gate = await assertCanAddConnection(userId, maxConnections);
+    const maxConnections = await resolveConnectionLimit(auth.userId);
+    const gate = await assertCanAddConnection(composioUid, maxConnections);
     if (!gate.ok) {
       return NextResponse.json(
         {
@@ -394,7 +396,7 @@ export async function POST(req: NextRequest) {
 
     const result = await createLinkSession(
       authConfig.id,
-      userId,
+      composioUid,
       callbackUrl,
       toolkit,
       sessionId
@@ -430,7 +432,8 @@ export async function POST(req: NextRequest) {
       sessionId,
       lifecycle: "connecting",
       used: gate.used,
-      limit: gate.limit,
+      limit: Number.isFinite(gate.limit) ? gate.limit : null,
+      unlimited: !Number.isFinite(gate.limit),
       remaining,
     });
   } catch {
