@@ -23,7 +23,6 @@ function getApiKey(...names: string[]): string | null {
   return null;
 }
 
-/** Deterministic useful output when LLM providers are down — never pretend apps were updated. */
 function deliverableFallback(message: string, agentName?: string): string | null {
   const who = agentName || "this employee";
 
@@ -67,16 +66,11 @@ function deliverableFallback(message: string, agentName?: string): string | null
   return null;
 }
 
-/**
- * POST /api/nexa/chat
- * Grounded conversational help for Nexa product questions.
- * Does NOT execute tools — caller handles app operations via Plan/Run/Approve.
- * Optional body.systemHint steers employee deliverable replies.
- * Enforces plan maxChatMessagesPerMonth (counts 1 per request).
- */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
+  const userId = auth.userId;
+
   try {
     const body = await req.json().catch(() => ({}));
     const message = String(body.message || "").trim();
@@ -89,8 +83,8 @@ export async function POST(req: NextRequest) {
 
     const wantDebug = Boolean(body.debug);
 
-    await ensureFreeSubscription(auth.userId);
-    const snap = await getBillingSnapshot(auth.userId);
+    await ensureFreeSubscription(userId);
+    const snap = await getBillingSnapshot(userId);
     if (snap.chatMessagesThisPeriod >= snap.limits.maxChatMessagesPerMonth) {
       return NextResponse.json(
         {
@@ -110,14 +104,13 @@ export async function POST(req: NextRequest) {
         ? body.systemHint.trim().slice(0, 1500)
         : "";
 
-    // Server-truth connections — never trust client-reported slots/labels alone
     let connectedLabels: string[] = Array.isArray(body.connectedLabels)
       ? body.connectedLabels.map(String)
       : [];
     let connectionUsed = Number(body.connectionUsed) || 0;
     const connectionLimit = Number(body.connectionLimit) || 5;
     try {
-      const accounts = await listUserAccounts(composioUserId(auth.userId));
+      const accounts = await listUserAccounts(composioUserId(userId));
       const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
       if (active.length) {
         connectedLabels = active.map((a) => a.toolkit);
@@ -153,7 +146,7 @@ export async function POST(req: NextRequest) {
       system +=
         "\n\nConnected apps (live): " +
         connectedLabels.join(", ") +
-        `. Slots ${connectionUsed}/${connectionLimit}. ` +
+        `. slots ${connectionUsed}/${connectionLimit}. ` +
         "Nexa supports the full launch catalogue of 100 apps. For ANY connected app the workflow is: " +
         "(1) DRAFT — propose text/args only, do not claim it was sent; " +
         "(2) REVIEW — show the plan steps and which tool will run; " +
@@ -183,7 +176,7 @@ export async function POST(req: NextRequest) {
 
     async function recordUsage() {
       try {
-        await incrementChatMessages(auth.userId);
+        await incrementChatMessages(userId);
       } catch (e) {
         console.error("[nexa/chat] incrementChatMessages", e);
       }
