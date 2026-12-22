@@ -247,6 +247,56 @@ const MAP: Record<string, BridgedTool> = {
     toolSlug: "DROPBOX_LIST_FILES",
     buildArgs: () => ({}),
   },
+  "salesforce.list_contacts": {
+    toolkit: "salesforce",
+    toolSlug: "SALESFORCE_LIST_CONTACTS",
+    buildArgs: () => ({}),
+  },
+  "pipedrive.list_deals": {
+    toolkit: "pipedrive",
+    toolSlug: "PIPEDRIVE_LIST_DEALS",
+    buildArgs: () => ({}),
+  },
+  "zendesk.list_tickets": {
+    toolkit: "zendesk",
+    toolSlug: "ZENDESK_LIST_TICKETS",
+    buildArgs: () => ({}),
+  },
+  "freshdesk.list_tickets": {
+    toolkit: "freshdesk",
+    toolSlug: "FRESHDESK_LIST_TICKETS",
+    buildArgs: () => ({}),
+  },
+  "intercom.list_contacts": {
+    toolkit: "intercom",
+    toolSlug: "INTERCOM_LIST_CONTACTS",
+    buildArgs: () => ({}),
+  },
+  "calendly.list_events": {
+    toolkit: "calendly",
+    toolSlug: "CALENDLY_LIST_EVENTS",
+    buildArgs: () => ({}),
+  },
+  "mailchimp.list_campaigns": {
+    toolkit: "mailchimp",
+    toolSlug: "MAILCHIMP_LIST_CAMPAIGNS",
+    buildArgs: () => ({}),
+  },
+  "gitlab.list_projects": {
+    toolkit: "gitlab",
+    toolSlug: "GITLAB_LIST_PROJECTS",
+    buildArgs: () => ({}),
+  },
+  "sentry.list_issues": {
+    toolkit: "sentry",
+    toolSlug: "SENTRY_LIST_ISSUES",
+    buildArgs: () => ({}),
+  },
+  "zoom.list_meetings": {
+    toolkit: "zoom",
+    toolSlug: "ZOOM_LIST_MEETINGS",
+    buildArgs: () => ({}),
+  },
 };
 
 const ALIASES: Record<string, string> = {
@@ -266,9 +316,18 @@ const ALIASES: Record<string, string> = {
   "hubspot.list": "hubspot.list_contacts",
   "shopify.list": "shopify.list_products",
   "airtable.list": "airtable.list_bases",
+  "salesforce.list": "salesforce.list_contacts",
+  "pipedrive.list": "pipedrive.list_deals",
+  "zendesk.list": "zendesk.list_tickets",
+  "freshdesk.list": "freshdesk.list_tickets",
+  "intercom.list": "intercom.list_contacts",
+  "calendly.list": "calendly.list_events",
+  "mailchimp.list": "mailchimp.list_campaigns",
+  "gitlab.list": "gitlab.list_projects",
+  "sentry.list": "sentry.list_issues",
+  "zoom.list": "zoom.list_meetings",
 };
 
-/** Infer toolkit from TOOL_SLUG like GMAIL_SEND_EMAIL → gmail */
 function toolkitFromSlug(toolSlug: string): string {
   const s = toolSlug.toUpperCase();
   const known = [
@@ -343,13 +402,6 @@ function toolkitFromSlug(toolSlug: string): string {
   return s.split("_")[0]?.toLowerCase() || "";
 }
 
-/**
- * Resolve a bridge for ANY catalogue tool — real execute, never mock:
- * - registry ids (slack.post_message)
- * - dynamic composio:TOOL_SLUG / composio.TOOL_SLUG
- * - raw TOOL_SLUG (GMAIL_FETCH_EMAILS)
- * - toolkit.action_name → TOOLKIT_ACTION_NAME
- */
 export function resolveBridgedTool(actionId: string): BridgedTool | null {
   const raw = String(actionId || "").trim();
   if (!raw) return null;
