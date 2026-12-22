@@ -1,4 +1,4 @@
-use client;
+"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -191,7 +191,7 @@ export default function ConnectionsPage() {
             bySlug.set(slug, {
               slug,
               name: li.name || friendlyAppName(slug),
-              description: li.description || "",
+              description: "",
               launchCategory: li.category,
             });
           } else {
@@ -253,10 +253,6 @@ export default function ConnectionsPage() {
       if (isFullyConnected(a.status, a.isDisabled)) s.add(String(a.toolkit || "").toLowerCase());
     }
     return s;
-  }, [accounts]);
-
-  const problemAccounts = useMemo(() => {
-    return accounts.filter((a) => needsAttention(a.status, a.isDisabled));
   }, [accounts]);
 
   const remaining =
@@ -517,27 +513,21 @@ export default function ConnectionsPage() {
                               <p className="text-[11px] text-zinc-400">{t.launchCategory}</p>
                             )}
                           </div>
-                          <button
-                            type="button"
-                            disabled={
-                              connecting === t.slug ||
-                              connected ||
-                              slotsFull ||
-                              !configured
-                            }
-                            onClick={() => void connect(t.slug)}
-                            className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-                          >
-                            {connecting === t.slug
-                              ? "Opening…"
-                              : connected
-                                ? "Connected"
-                                : "Connect"}
-                          </button>
+                          {connected ? (
+                            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                              Connected
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={connecting === t.slug || slotsFull || !configured}
+                              onClick={() => void connect(t.slug)}
+                              className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                            >
+                              {connecting === t.slug ? "…" : "Connect"}
+                            </button>
+                          )}
                         </div>
-                        {t.description && (
-                          <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{t.description}</p>
-                        )}
                       </div>
                     </div>
                   </div>
@@ -546,60 +536,46 @@ export default function ConnectionsPage() {
             </div>
           )}
         </section>
-      </div>
 
-      {apiKeyModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center">
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
-          >
-            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
-              Connect {apiKeyModal.label}
-            </h2>
-            <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{apiKeyModal.message}</p>
-            <label className="mt-4 block text-xs font-medium text-zinc-500">
-              API key
+        {apiKeyModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
+                Connect {apiKeyModal.label}
+              </h3>
+              <p className="mt-2 text-sm text-zinc-500">{apiKeyModal.message}</p>
               <input
                 type="password"
-                autoComplete="off"
-                autoFocus
                 value={apiKeyInput}
                 onChange={(e) => setApiKeyInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void submitApiKey();
-                }}
-                placeholder={`Paste your ${apiKeyModal.label} API key`}
-                className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-50"
+                placeholder="Paste API key"
+                className="mt-3 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-50"
               />
-            </label>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={apiKeySubmitting}
-                onClick={() => {
-                  setApiKeyModal(null);
-                  setApiKeyInput("");
-                  setConnecting(null);
-                  setBanner("Connection cancelled — no API key entered.");
-                }}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={apiKeySubmitting || !apiKeyInput.trim()}
-                onClick={() => void submitApiKey()}
-                className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-              >
-                {apiKeySubmitting ? "Connecting…" : "Connect"}
-              </button>
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApiKeyModal(null);
+                    setApiKeyInput("");
+                    setConnecting(null);
+                  }}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={apiKeySubmitting || !apiKeyInput.trim()}
+                  onClick={() => void submitApiKey()}
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  {apiKeySubmitting ? "Connecting…" : "Connect"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </AppShell>
   );
 }
