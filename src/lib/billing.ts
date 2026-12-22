@@ -9,6 +9,7 @@ import {
   type SubscriptionStatus,
   effectivePlanId,
   getPlan,
+  getPlanLimitsForUser,
   hasProAccess,
   type PlanLimits,
 } from "./plans";
@@ -59,12 +60,12 @@ export interface BillingSnapshot {
   chatMessagesThisPeriod: number;
 }
 
-function defaultFreeSnapshot(): BillingSnapshot {
-  const plan = getPlan("free");
+function defaultFreeSnapshot(userId?: string): BillingSnapshot {
+  const limits = getPlanLimitsForUser(userId, "free");
   return {
     planId: "free",
     status: "free",
-    limits: plan.limits,
+    limits,
     periodStart: null,
     periodEnd: null,
     cancelAtPeriodEnd: false,
@@ -182,11 +183,15 @@ export async function getBillingSnapshot(userId: string): Promise<BillingSnapsho
   if (!row) {
     const runs = await getRunsUsed(userId, null);
     const chat = await getChatMessagesUsed(userId, null);
-    return { ...defaultFreeSnapshot(), runsUsedThisPeriod: runs, chatMessagesThisPeriod: chat };
+    return {
+      ...defaultFreeSnapshot(userId),
+      runsUsedThisPeriod: runs,
+      chatMessagesThisPeriod: chat,
+    };
   }
 
   const planId = effectivePlanId(row.status);
-  const plan = getPlan(planId);
+  const limits = getPlanLimitsForUser(userId, row.status);
   const runsUsedThisPeriod = await getRunsUsed(userId, row.current_period_start);
   const chatMessagesThisPeriod = await getChatMessagesUsed(
     userId,
@@ -196,7 +201,7 @@ export async function getBillingSnapshot(userId: string): Promise<BillingSnapsho
   return {
     planId,
     status: row.status,
-    limits: plan.limits,
+    limits,
     periodStart: row.current_period_start,
     periodEnd: row.current_period_end,
     cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
