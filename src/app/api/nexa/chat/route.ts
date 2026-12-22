@@ -70,7 +70,7 @@ function deliverableFallback(message: string, agentName?: string): string | null
 /**
  * POST /api/nexa/chat
  * Grounded conversational help for Nexa product questions.
- * Does NOT execute tools — caller handles app operations.
+ * Does NOT execute tools — caller handles app operations via Plan/Run/Approve.
  * Optional body.systemHint steers employee deliverable replies.
  * Enforces plan maxChatMessagesPerMonth (counts 1 per request).
  */
@@ -89,7 +89,6 @@ export async function POST(req: NextRequest) {
 
     const wantDebug = Boolean(body.debug);
 
-    // Plan quota — free = 5_000 chat msgs/month, pro = 200_000
     await ensureFreeSubscription(auth.userId);
     const snap = await getBillingSnapshot(auth.userId);
     if (snap.chatMessagesThisPeriod >= snap.limits.maxChatMessagesPerMonth) {
@@ -116,7 +115,7 @@ export async function POST(req: NextRequest) {
       ? body.connectedLabels.map(String)
       : [];
     let connectionUsed = Number(body.connectionUsed) || 0;
-    let connectionLimit = Number(body.connectionLimit) || 5;
+    const connectionLimit = Number(body.connectionLimit) || 5;
     try {
       const accounts = await listUserAccounts(composioUserId(auth.userId));
       const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
@@ -155,7 +154,17 @@ export async function POST(req: NextRequest) {
         "\n\nConnected apps (live): " +
         connectedLabels.join(", ") +
         `. Slots ${connectionUsed}/${connectionLimit}. ` +
-        "When the user asks to check/list/read a connected app, acknowledge it is connected and tell them to use Plan / Run or the app panel so a real tool can execute. Never say an app is disconnected when it appears in this list.";
+        "Nexa supports the full launch catalogue of 100 apps. For ANY connected app the workflow is: " +
+        "(1) DRAFT — propose text/args only, do not claim it was sent; " +
+        "(2) REVIEW — show the plan steps and which tool will run; " +
+        "(3) APPROVE — required before any write (send/create/post/update/delete); " +
+        "(4) RUN — execute via Plan/Run so Composio performs the real action. " +
+        "Reads (list/check/fetch) can run after the user says run it. " +
+        "Never say an app is disconnected when it appears in this list. " +
+        "Never invent tool results — only describe what a real run would do or what a previous verified run returned.";
+    } else {
+      system +=
+        "\n\nNo apps are connected yet (0 slots used). Tell the user to open Connections and connect apps from the launch 100 catalogue before any real Gmail/Slack/Notion/etc. work can run.";
     }
 
     const history = Array.isArray(body.history) ? body.history : [];
@@ -180,7 +189,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Gemini first when configured
     const geminiKey = getApiKey("GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY");
     if (geminiKey) {
       try {
@@ -206,7 +214,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // OpenAI-compatible providers
     const providers: { name: string; baseUrl: string; key: string | null; model: string }[] = [
       {
         name: "groq",
@@ -254,7 +261,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Ollama last
     const ollamaBase = process.env.OLLAMA_BASE_URL || process.env.OLLAMA_HOST;
     if (ollamaBase) {
       try {
