@@ -1,37 +1,10 @@
 /**
- * Multi-step execution planner for Nexa workforce chat.
- * Never invents tool results — only plans steps for real execution.
- * Uses batch toolkit fallbacks + live discovery for the full catalogue.
+ * Build an execution plan for a natural-language work request.
+ * Prefers connected apps + safe read tools; never invents success.
  */
 
-import {
-  discoverAppsForIntent,
-  discoverToolsForToolkit,
-  inferToolkitHints,
-  type DiscoveredTool,
-} from "./capabilityDiscovery";
-import {
-  extractChannelHint,
-  extractEmails,
-  extractMessageBody,
-  extractSubject,
-} from "./resolveArgs";
-import {
-  getReadFallback,
-  getWriteFallback,
-  guessGenericReadSlug,
-  guessGenericWriteSlug,
-} from "./toolkitFallbacks";
-
-export type PlanStepStatus =
-  | "pending"
-  | "running"
-  | "waiting_approval"
-  | "completed"
-  | "partial"
-  | "failed"
-  | "cancelled"
-  | "skipped";
+import { discoverToolsForToolkit, type DiscoveredTool } from "@/lib/nexa/capabilityDiscovery";
+import { getReadFallback, getWriteFallback } from "@/lib/nexa/toolkitFallbacks";
 
 export type PlanStep = {
   id: string;
@@ -43,27 +16,24 @@ export type PlanStep = {
   requiresApproval: boolean;
   readOnly: boolean;
   dependsOn: string[];
-  status: PlanStepStatus;
-  resultSummary?: string;
-  error?: string;
+  status: "pending" | "running" | "done" | "failed";
 };
 
 export type ExecutionPlan = {
   objective: string;
   steps: PlanStep[];
   missingApps: string[];
-  needsClarification?: string;
   canRunDirectly: boolean;
 };
 
-function isWriteIntent(text: string): boolean {
-  return /\b(send|post|create|add|update|delete|remove|write|compose|publish|invite|build|setup|set\s*up)\b/i.test(
+function isReadIntent(text: string): boolean {
+  return /\b(check|list|show|get|fetch|read|search|find|summarize|review|scan)\b/i.test(
     text
   );
 }
 
-function isReadIntent(text: string): boolean {
-  return /\b(check|list|show|get|fetch|read|search|find|summarize|review|scan)\b/i.test(
+function isWriteIntent(text: string): boolean {
+  return /\b(send|post|create|write|publish|update|delete|compose|reply|schedule)\b/i.test(
     text
   );
 }
@@ -88,14 +58,23 @@ function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number 
     score += 30;
   if (/list|fetch|search|read|get_/i.test(blob)) score += 3;
 
+  // Prefer inbox list tools over single-message fetch when the user did not
+  // provide a message id (common "check my email" / "latest emails" asks).
+  if (
+    /by_message_id|message_by_id|get_message_by|fetch_message_by/i.test(blob) &&
+    !/\b(message[_ ]?id|mid)[=:\s]/i.test(text)
+  ) {
+    score -= 50;
+  }
+  if (/fetch_emails/i.test(blob)) score += 15;
+
   const t = text.toLowerCase();
   if (toolkit === "gmail" || toolkit === "outlook") {
-    if (/inbox|email|mail|unread|check/i.test(t) && /email|mail|message|fetch/i.test(blob))
+    if (/inbox|email|mail|unread|check|latest/i.test(t) && /email|mail|message|fetch/i.test(blob))
       score += 12;
   }
   if (toolkit === "slack" && /channel|list|slack/i.test(t) && /channel/i.test(blob))
     score += 12;
-  if (toolkit === "github" && /repo/i.test(t) && /repo/i.test(blob)) score += 10;
   if (toolkit === "airtable" && /base|table|crm/i.test(t) && /base|table|list/i.test(blob))
     score += 12;
 
@@ -159,104 +138,99 @@ function pickWriteTool(
     ? { slug: fb.slug, name: fb.name, description: fb.name, toolkit: fb.toolkit }
     : null;
   if (tools.length) {
-    const ranked = [...tools].sort(
-      (a, b) => scoreWriteTool(b, text) - scoreWriteTool(a, text)
-    );
+    const ranked = [...tools].sort((a, b) => scoreWriteTool(b, text) - scoreWriteTool(a, text));
     const best = ranked[0];
-    if (best && scoreWriteTool(best, text) > 0) return best;
+    if (best && scoreWriteTool(best, text) >= 10) return best;
   }
-  if (fallback) return fallback;
-  return {
-    slug: guessGenericWriteSlug(tk, text),
-    name: `Write ${tk}`,
-    description: "Generic write",
-    toolkit: tk,
-  };
+  return fallback;
+}
+
+function guessGenericReadSlug(toolkit: string): string {
+  const t = toolkit.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return `${t}_LIST_ITEMS`;
+}
+
+function extractEmails(text: string): string[] {
+  return Array.from(new Set((text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || []).map((e) => e.toLowerCase())));
+}
+
+function extractChannelHint(text: string): string | null {
+  const m = text.match(/#([a-z0-9_-]{2,80})/i);
+  return m ? m[1] : null;
+}
+
+function extractMessageBody(text: string): string | null {
+  const m = text.match(/(?:say|message|text|body)\s*[:=]\s*["']?([\s\S]{3,400})["']?$/i);
+  return m ? m[1].trim() : null;
 }
 
 function buildWriteArgs(toolkit: string, text: string): Record<string, unknown> {
   const args: Record<string, unknown> = {};
-  const body = extractMessageBody(text);
   const emails = extractEmails(text);
   const channel = extractChannelHint(text);
-  const subject = extractSubject(text);
-
-  if (body) {
-    args.text = body;
-    args.message = body;
-    args.body = body;
-    args.content = body;
-  }
+  const body = extractMessageBody(text);
   if (emails[0]) {
     args.recipient_email = emails[0];
     args.to = emails[0];
   }
-  if (channel && toolkit !== "airtable") {
-    args.channel = channel;
+  if (channel) {
+    args.channel = channel.startsWith("#") ? channel : `#${channel}`;
+    args.channel_id = channel;
   }
-  if (subject) args.subject = subject;
-  if (toolkit === "notion" && !args.title) {
-    args.title = subject || text.slice(0, 60) || "Note from Nexa";
+  if (body) {
+    args.text = body;
+    args.message = body;
+    args.content = body;
+    args.body = body;
   }
-  if (toolkit === "airtable") {
-    delete args.channel;
-    if (!args.name && !args.base_name) {
-      args.name = /crm/i.test(text) ? "CRM" : subject || "Nexa base";
-      args.base_name = args.name;
-    }
+  if (/subject\s*[:=]\s*([^\n]+)/i.test(text)) {
+    args.subject = text.match(/subject\s*[:=]\s*([^\n]+)/i)?.[1]?.trim();
   }
   return args;
 }
 
-/** Build a plan from user text + connected toolkits. */
 export async function buildExecutionPlan(params: {
   text: string;
   connectedSlugs: string[];
 }): Promise<ExecutionPlan> {
-  const text = (params.text || "").trim();
+  const text = String(params.text || "").trim();
   const connected = new Set(
-    (params.connectedSlugs || []).map((s) => s.toLowerCase())
+    (params.connectedSlugs || []).map((s) => String(s).toLowerCase().trim()).filter(Boolean)
   );
 
-  const hints = inferToolkitHints(text);
+  const hints: string[] = [];
+  const lower = text.toLowerCase();
+  const hintMap: [RegExp, string][] = [
+    [/\bgmail\b|\binbox\b|\bemail\b|\bmail\b/, "gmail"],
+    [/\bslack\b/, "slack"],
+    [/\bnotion\b/, "notion"],
+    [/\bgithub\b/, "github"],
+    [/\bdrive\b|\bgoogle drive\b/, "googledrive"],
+    [/\bcalendar\b|\bgoogle calendar\b/, "googlecalendar"],
+    [/\bsheets?\b/, "googlesheets"],
+    [/\bdocs?\b/, "googledocs"],
+    [/\bhubspot\b/, "hubspot"],
+    [/\bsalesforce\b/, "salesforce"],
+    [/\bpipedrive\b/, "pipedrive"],
+    [/\bairtable\b/, "airtable"],
+    [/\basana\b/, "asana"],
+    [/\btrello\b/, "trello"],
+    [/\bjira\b/, "jira"],
+    [/\blinear\b/, "linear"],
+    [/\bdiscord\b/, "discord"],
+    [/\boutlook\b/, "outlook"],
+    [/\bzoom\b/, "zoom"],
+  ];
+  for (const [re, slug] of hintMap) {
+    if (re.test(lower)) hints.push(slug);
+  }
+
   let apps = hints.map((slug) => ({
     slug,
     name: slug,
     description: "",
     connected: connected.has(slug),
   }));
-
-  if (hints.length === 0) {
-    try {
-      const discovered = await discoverAppsForIntent(
-        text,
-        Array.from(connected)
-      );
-      for (const d of discovered) {
-        if (!apps.find((a) => a.slug === d.slug)) {
-          apps.push(d);
-        } else {
-          const existing = apps.find((a) => a.slug === d.slug);
-          if (existing && d.name) existing.name = d.name;
-        }
-      }
-    } catch {
-      /* offline discovery ok */
-    }
-  } else {
-    try {
-      const discovered = await discoverAppsForIntent(
-        hints.join(" "),
-        Array.from(connected)
-      );
-      for (const d of discovered) {
-        const existing = apps.find((a) => a.slug === d.slug);
-        if (existing && d.name) existing.name = d.name;
-      }
-    } catch {
-      /* */
-    }
-  }
 
   // When no hard-coded hint matches, keep live catalogue results so unfamiliar
   // Composio toolkits can be offered as connectable apps instead of being discarded.
@@ -339,89 +313,79 @@ export async function buildExecutionPlan(params: {
         id: `step_${++i}`,
         title: tool
           ? `${tool.name}`
-          : `Write on ${app.name || app.slug}`,
+          : `Write to ${app.name || app.slug}`,
         toolkit: app.slug,
         toolSlug: tool?.slug,
         args,
         requiresConnection: true,
-        // Every mutation requires an explicit, persisted owner approval.
-        // The executor atomically claims this approved step before calling the provider.
         requiresApproval: true,
         readOnly: false,
-        dependsOn: steps.length ? [steps[steps.length - 1].id] : [],
-        status: "pending",
-      });
-    }
-  }
-
-  if (
-    !steps.length &&
-    /\b(lead|customer|crm|research|follow.?up)\b/i.test(text) &&
-    !/\b(airtable|hubspot|salesforce|notion|slack|gmail)\b/i.test(text)
-  ) {
-    const sequence = ["gmail", "hubspot", "slack"];
-    for (const slug of sequence) {
-      steps.push({
-        id: `step_${++i}`,
-        title: connected.has(slug)
-          ? `Work with ${slug}`
-          : `Connect ${slug}`,
-        toolkit: slug,
-        requiresConnection: true,
-        requiresApproval: /hubspot|slack/.test(slug),
-        readOnly: slug === "gmail",
         dependsOn: [],
         status: "pending",
       });
-      if (!connected.has(slug) && !missingApps.includes(slug)) {
-        missingApps.push(slug);
+      if (!explicit) {
+        /* keep approval required */
       }
     }
   }
 
-  const runnable = steps.filter(
-    (s) => s.toolSlug && connected.has(s.toolkit)
-  );
+  // Multi-app research-ish fallback
+  if (
+    !steps.length &&
+    connected.size &&
+    isReadIntent(text) &&
+    !/\b(airtable|hubspot|salesforce|notion|slack|gmail)\b/i.test(text)
+  ) {
+    const sequence = ["gmail", "hubspot", "slack"].filter((s) => connected.has(s)).slice(0, 2);
+    for (const slug of sequence) {
+      steps.push({
+        id: `step_${++i}`,
+        title: `Read from ${slug}`,
+        toolkit: slug,
+        toolSlug: getReadFallback(slug)?.slug,
+        args: {},
+        requiresConnection: true,
+        requiresApproval: false,
+        readOnly: slug === "gmail",
+        dependsOn: [],
+        status: "pending",
+      });
+    }
+  }
+
+  const canRunDirectly =
+    steps.length > 0 &&
+    missingApps.length === 0 &&
+    steps.every(
+      (s) => s.toolSlug && connected.has(s.toolkit)
+    );
+
+  // Normalize titles when tool missing
+  for (const s of steps) {
+    if (!s.title) {
+      s.title = s.toolSlug
+        ? s.toolSlug
+        : !s.toolSlug && s.requiresConnection
+          ? `Connect ${s.toolkit}`
+          : `Work on ${s.toolkit}`;
+    }
+  }
+
+  let objective = text.slice(0, 240) || "Complete the requested work";
+  if (missingApps.length) {
+    objective = `${objective} (connect: ${missingApps.join(", ")})`;
+  } else if (planHasWrite(steps)) {
+    objective = `${objective} (writes need approval)`;
+  }
 
   return {
-    objective: text.slice(0, 240),
+    objective,
     steps,
-    missingApps: Array.from(new Set(missingApps)),
-    needsClarification:
-      !steps.length && text.length > 8
-        ? "Which app or employee should handle this?"
-        : undefined,
-    canRunDirectly: runnable.length > 0 && missingApps.length === 0,
+    missingApps,
+    canRunDirectly,
   };
 }
 
-/** Format plan for chat — never implies work already finished. */
-export function formatPlanForChat(plan: ExecutionPlan): string {
-  if (plan.needsClarification && !plan.steps.length) {
-    return plan.needsClarification;
-  }
-  const lines: string[] = ["Here’s the plan:"];
-  plan.steps.forEach((s, idx) => {
-    const flag = s.requiresApproval
-      ? " (say approve to run)"
-      : !s.toolSlug && s.requiresConnection
-        ? " (connect first)"
-        : "";
-    lines.push(`${idx + 1}. ${s.title}${flag}`);
-  });
-  if (plan.missingApps.length) {
-    lines.push(
-      `\nConnect first: ${plan.missingApps.join(", ")}. Open Connections and search for them by name.`
-    );
-  }
-  if (plan.canRunDirectly) {
-    lines.push(
-      "\nNothing has run yet. Say “run it” or “approve” to execute these steps for real."
-    );
-  } else if (plan.steps.some((s) => s.toolSlug && !s.readOnly)) {
-    lines.push(
-      "\nNothing has run yet. Connect the apps above, then say run it."
-    );
-  }
-  return lines.join("\n");
+function planHasWrite(steps: PlanStep[]): boolean {
+  return steps.some((s) => s.toolSlug && !s.readOnly);
 }
