@@ -298,7 +298,7 @@ export default function ConnectionsPage() {
         return { res, data: await res.json().catch(() => ({})) };
       };
 
-      let { data } = await postConnect({ toolkit: slug });
+      const { data } = await postConnect({ toolkit: slug });
       const redirectUrl = data.redirectUrl || data.redirect_url;
       if (redirectUrl && typeof redirectUrl === "string") {
         window.location.assign(String(redirectUrl));
