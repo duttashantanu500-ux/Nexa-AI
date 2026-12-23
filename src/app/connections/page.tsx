@@ -224,7 +224,8 @@ export default function ConnectionsPage() {
     let cancelled = false;
     (async () => {
       const op = loadOperatorState();
-      const uid = op?.userId || (await getStableUserId()) || "";
+      // AppState has user: UserProfile | null — id lives on user, not top-level userId
+      const uid = op?.user?.id || (await getStableUserId()) || "";
       if (cancelled) return;
       setUserId(uid);
       if (!uid) {
@@ -514,19 +515,34 @@ export default function ConnectionsPage() {
                             )}
                           </div>
                           {connected ? (
-                            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                               Connected
                             </span>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={connecting === t.slug || slotsFull || !configured}
-                              onClick={() => void connect(t.slug)}
-                              className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-                            >
-                              {connecting === t.slug ? "…" : "Connect"}
-                            </button>
-                          )}
+                          ) : null}
+                        </div>
+                        {t.description ? (
+                          <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{t.description}</p>
+                        ) : null}
+                        <div className="mt-2">
+                          <button
+                            type="button"
+                            disabled={
+                              connected ||
+                              connecting === t.slug ||
+                              !configured ||
+                              (slotsFull && !connected)
+                            }
+                            onClick={() => void connect(t.slug)}
+                            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {connecting === t.slug
+                              ? "Connecting…"
+                              : connected
+                                ? "Connected"
+                                : slotsFull
+                                  ? "Slots full"
+                                  : "Connect"}
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -538,18 +554,19 @@ export default function ConnectionsPage() {
         </section>
 
         {apiKeyModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
                 Connect {apiKeyModal.label}
               </h3>
-              <p className="mt-2 text-sm text-zinc-500">{apiKeyModal.message}</p>
+              <p className="mt-1 text-sm text-zinc-500">{apiKeyModal.message}</p>
               <input
                 type="password"
                 value={apiKeyInput}
                 onChange={(e) => setApiKeyInput(e.target.value)}
                 placeholder="Paste API key"
                 className="mt-3 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-50"
+                autoFocus
               />
               <div className="mt-4 flex justify-end gap-2">
                 <button
@@ -559,7 +576,7 @@ export default function ConnectionsPage() {
                     setApiKeyInput("");
                     setConnecting(null);
                   }}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-600"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
