@@ -40,7 +40,7 @@ function latestInstagramCaption(messages: ConnectorChatMessage[]): string {
   const latest = [...messages].reverse().find((item) => item.role === "assistant");
   if (!latest) return "";
   const match = latest.content.match(
-    /(?:^|\\n)\\s*\\*{0,2}Caption(?: draft)?\\*{0,2}\\s*[:：-]\\s*([\\s\\S]*?)(?=\\n\\s*\\*{0,2}(?:Hashtags|Alt text|Notes|CTA)\\*{0,2}\\s*[:：-]|$)/i
+    /(?:^|\n)\s*\*{0,2}Caption(?: draft)?\*{0,2}\s*[:：-]\s*([\s\S]*?)(?=\n\s*\*{0,2}(?:Hashtags|Alt text|Notes|CTA)\*{0,2}\s*[:：-]|$)/i
   );
   return (match?.[1] || "").trim().slice(0, 2200);
 }
