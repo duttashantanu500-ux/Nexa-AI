@@ -31,8 +31,8 @@ test("Instagram chat can inspect an attached JPEG and retains it while the user 
   assert.match(page, /stage-instagram/);
   assert.match(page, /latestInstagramCaption\(messages\)/);
   assert.match(page, /draftedCaption:/);
-  assert.match(page, /application\\/pdf/);
-  assert.match(chatRoute, /application\\/pdf/);
+  assert.ok(page.includes("application/pdf"));
+  assert.ok(chatRoute.includes("application/pdf"));
   assert.match(page, /setAttachments\(\[\]\)/);
   assert.match(chatRoute, /Photo understanding is temporarily unavailable/);
   assert.match(chatRoute, /images: imageInputs/);
