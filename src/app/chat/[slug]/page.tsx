@@ -270,7 +270,7 @@ export default function ConnectorChatPage() {
           : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
       const readIntent = isCrmConnector(slug)
         ? crmAction === "read"
-        : /\\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\\b/i.test(message);
+        : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\\b/i.test(message);
 
       let reply = "";
       if (writeIntent) {
