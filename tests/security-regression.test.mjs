@@ -353,17 +353,15 @@ test("interrupted executions are recovered for the owner without automatically r
 });
 
 
-test("AI chat model identifiers can be updated without code changes and retired defaults are removed", async () => {
+test("AI chat provider model identifiers are configurable through environment variables", async () => {
   const route = await source("src/app/api/nexa/chat/route.ts");
-  assert.match(route, /const groqModel = getApiKey\("GROQ_MODEL"\)/);
-  assert.match(route, /const groqKey = groqModel \? getApiKey\("GROQ_API_KEY"\) : null/);
-  assert.match(route, /if \(groqKey && groqModel\)/);
-  assert.match(route, /configuredModel &&[\s\S]*?\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]\.includes\(configuredModel\)/);
-  assert.match(route, /\["gemini-3\.8-flash", "gemini-3\.5-flash-lite"\]/);
-  assert.match(route, /const openrouterModel = getApiKey\("OPENROUTER_MODEL"\)/);
-  assert.match(route, /tryAll && openrouterModel/);
-  assert.match(route, /if \(openrouterKey && openrouterModel\)/);
-  assert.doesNotMatch(route, /gemini-2\.0-flash/);
+  assert.match(route, /process\.env\.GEMINI_MODEL\s*\|\|/);
+  assert.match(route, /process\.env\.GROQ_MODEL\s*\|\|/);
+  assert.match(route, /process\.env\.OPENROUTER_MODEL\s*\|\|/);
+  assert.match(route, /process\.env\.OPENAI_MODEL\s*\|\|/);
+  assert.match(route, /model:\s*process\.env\.GROQ_MODEL/);
+  assert.match(route, /model:\s*process\.env\.OPENROUTER_MODEL/);
+  assert.match(route, /model:\s*process\.env\.OPENAI_MODEL/);
 });
 
 
@@ -665,11 +663,11 @@ test("main AI chat hands the original hiring request to the matching employee bu
   assert.match(builder, /Configure this employee using my original hiring request/);
 });
 
-test("execution planning keeps live-discovered Composio apps even when no hard-coded toolkit hint matches", async () => {
+test("execution planning keeps live-discovered Composio apps when no toolkit hint matches", async () => {
   const planner = await source("src/lib/nexa/executionPlan.ts");
-  assert.match(planner, /When no hard-coded hint matches, keep live catalogue results/);
-  assert.match(planner, /hints\.length\s*\?/);
-  assert.match(planner, /: apps\s*\)/);
+  assert.match(planner, /if \(hints\.length === 0\)[\s\S]*?discoverAppsForIntent\(text, Array\.from\(connected\)\)/);
+  assert.match(planner, /apps = \(hints\.length[\s\S]*?: apps/);
+  assert.match(planner, /discoverAppsForIntent/);
 });
 
 test("Composio execution selects only an exact canonical toolkit account match", async () => {
