@@ -362,6 +362,35 @@ export async function buildExecutionPlan(params: {
     if (
       write &&
       app.slug === "instagram" &&
+      /\b(dm|direct message)\b/i.test(text)
+    ) {
+      const recipientId = text.match(/([0-9]{8,30})/)?.[1] || "";
+      const bodyMatch =
+        text.match(/\bsaying\s+([\s\S]+)$/i) ||
+        text.match(/\b(?:text|message)\s*[:：]\s*([\s\S]+)$/i);
+      const dmText = (bodyMatch?.[1] || "").trim().replace(/^["']|["']$/g, "").slice(0, 1000);
+      if (!recipientId || !dmText) {
+        needsClarification = "To send an Instagram DM, provide the recipient's numeric Instagram-scoped ID from an existing conversation and the exact message. Instagram cannot start a new conversation, and replies are limited by Meta's messaging window.";
+        continue;
+      }
+      steps.push({
+        id: "step_" + (++i),
+        title: "Send Instagram direct message",
+        toolkit: "instagram",
+        toolSlug: "INSTAGRAM_SEND_TEXT_MESSAGE",
+        args: { recipient_id: recipientId, text: dmText },
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
+    if (
+      write &&
+      app.slug === "instagram" &&
       /\b(post|publish|share|upload|reel|feed)\b/i.test(text) &&
       !/\b(comment|reply|dm|direct message)\b/i.test(text)
     ) {
