@@ -369,7 +369,7 @@ export async function buildExecutionPlan(params: {
         text.match(/\bsaying\s+([\s\S]+)$/i) ||
         text.match(/\b(?:text|message)\s*[:：]\s*([\s\S]+)$/i);
       const dmText = (bodyMatch?.[1] || "").trim().replace(/^["']|["']$/g, "").slice(0, 1000);
-      if (!recipientId || !dmText) {
+      if (!recipientId || !dmText || new TextEncoder().encode(dmText).length > 1000) {
         needsClarification = "To send an Instagram DM, provide the recipient's numeric Instagram-scoped ID from an existing conversation and the exact message. Instagram cannot start a new conversation, and replies are limited by Meta's messaging window.";
         continue;
       }
