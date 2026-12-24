@@ -13,6 +13,7 @@ import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
+import { buildCrmReadArgs, getCrmAction, getCrmEntity, isCrmConnector, scoreCrmTool } from "@/lib/nexa/crmConnectors";
 import { getReadFallback } from "@/lib/nexa/toolkitFallbacks";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 
@@ -114,9 +115,58 @@ export async function POST(req: NextRequest) {
     }
 
     let toolSlug =
-      match.toolkit === "instagram"
+      isCrmConnector(match.toolkit)
         ? ""
-        : KNOWN[match.toolkit] || KNOWN[toolkit] || "";
+        : match.toolkit === "instagram"
+          ? ""
+          : KNOWN[match.toolkit] || KNOWN[toolkit] || "";
+    let args: Record<string, unknown> = {};
+
+    if (isCrmConnector(match.toolkit)) {
+      if (getCrmAction(message) !== "read") {
+        return NextResponse.json({
+          ok: false,
+          needsConfirmation: true,
+          error: "CRM changes must be prepared in this chat, reviewed, and approved in Activity.",
+        }, { status: 403 });
+      }
+      if (!getCrmEntity(match.toolkit, message)) {
+        return NextResponse.json({
+          ok: false,
+          needsClarification: true,
+          error: "Specify which CRM record type to read, such as contacts, leads, companies/accounts, deals/opportunities, or tasks.",
+        }, { status: 400 });
+      }
+      const tools = await discoverToolsForToolkit(match.toolkit, message);
+      const ranked = [...tools].sort((a, b) =>
+        scoreCrmTool(match.toolkit, message, b) - scoreCrmTool(match.toolkit, message, a)
+      );
+      const best = ranked[0];
+      if (!best || scoreCrmTool(match.toolkit, message, best) < 40) {
+        return NextResponse.json({
+          ok: false,
+          error: "This CRM connection did not expose a matching safe read action for that record type.",
+        }, { status: 404 });
+      }
+      toolSlug = best.slug;
+      args = buildCrmReadArgs(message, best);
+    } else if (!toolSlug) {
+      const tools = await discoverToolsForToolkit(match.toolkit, message);
+      const ranked = [...tools].sort(
+        (a, b) =>
+          scoreReadTool(b.slug, b.name, message) -
+          scoreReadTool(a.slug, a.name, message)
+      );
+      const best = ranked[0];
+      if (best && scoreReadTool(best.slug, best.name, message) > -5) {
+        toolSlug = best.slug;
+      } else if (ranked.length) {
+        const safe = ranked.find(
+          (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
+        );
+        if (safe) toolSlug = safe.slug;
+      }
+    }
 
     if (!toolSlug) {
       const tools = await discoverToolsForToolkit(match.toolkit, message);
@@ -164,7 +214,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const args: Record<string, unknown> = {};
     if (toolSlug === "GMAIL_FETCH_EMAILS") args.max_results = 10;
     if (toolSlug === "NOTION_SEARCH") args.query = "";
     if (/^INSTAGRAM_GET_IG_USER_MEDIA$|^INSTAGRAM_GET_USER_MEDIA$/i.test(toolSlug)) {
