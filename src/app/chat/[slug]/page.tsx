@@ -203,9 +203,9 @@ export default function ConnectorChatPage() {
       }
 
       const writeIntent =
-        /\\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\\b/i.test(message);
+        /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
       const readIntent =
-        /\\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\\b/i.test(message);
+        /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
 
       let reply = "";
       if (writeIntent) {
@@ -218,7 +218,7 @@ export default function ConnectorChatPage() {
         reply = (data.ok && data.message) || data.error || "I could not prepare that action.";
         if (data.ok && data.taskId && Array.isArray(data.plan?.steps) &&
             data.plan.steps.some((step: { requiresApproval?: boolean }) => step.requiresApproval)) {
-          reply += "\\n\\nThis action has not run. Review and approve it in Activity.";
+          reply += "\n\nThis action has not run. Review and approve it in Activity.";
           setNeedsActivityReview(true);
         }
       } else if (readIntent) {
