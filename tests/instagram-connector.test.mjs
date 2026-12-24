@@ -53,6 +53,9 @@ test("Instagram photo publishing is a two-step, approval-gated container workflo
   assert.match(planner, /INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH/);
   assert.match(planner, /INSTAGRAM_POST_IG_MEDIA_COMMENTS/);
   assert.match(planner, /INSTAGRAM_POST_IG_COMMENT_REPLIES/);
+  assert.match(planner, /INSTAGRAM_SEND_TEXT_MESSAGE/);
+  assert.match(planner, /numeric Instagram-scoped ID/);
+  assert.match(planner, /TextEncoder\(\)/);
   assert.match(planner, /numeric Instagram media ID/);
   assert.match(planner, /image_file: params\.mediaAttachment/);
   assert.match(planner, /alt_text: params\.draftedAltText/);
@@ -64,6 +67,7 @@ test("Instagram photo publishing is a two-step, approval-gated container workflo
   assert.match(planRoute, /draftedCaption:/);
   assert.match(planRoute, /draftedAltText:/);
   assert.match(executor, /getInstagramContainerIdFromPreviousStep/);
+  assert.match(executor, /messaging window is not currently open/);
   assert.match(tasks, /prepared\.status !== "completed"/);
   assert.match(tasks, /Prepare the Instagram photo successfully before approving publication/);
 });
@@ -74,9 +78,11 @@ test("Instagram reads choose account media/profile/insights actions with current
   const fallback = await source("src/lib/nexa/toolkitFallbacks.ts");
   assert.match(route, /GET_IG_USER_MEDIA/);
   assert.match(route, /args\.ig_user_id = "me"/);
+  assert.match(route, /INSTAGRAM_LIST_ALL_CONVERSATIONS/);
   assert.match(route, /args\.fields = "id,media_type,media_url,permalink,caption,timestamp,like_count,comments_count"/);
   assert.match(route, /Instagram connections require a Business or Creator account/);
   assert.match(resolver, /toolkit === "instagram"/);
+  assert.match(resolver, /INSTAGRAM_LIST_ALL_MESSAGES/);
   assert.match(resolver, /args\.period = str\(args\.period\) \|\| "day"/);
   assert.match(fallback, /INSTAGRAM_GET_IG_USER_MEDIA/);
 });
