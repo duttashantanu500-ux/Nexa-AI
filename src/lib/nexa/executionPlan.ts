@@ -388,7 +388,7 @@ export async function buildExecutionPlan(params: {
         : undefined;
       const tool = instagramTool || selectedCrmReadTool || pickReadTool(app.slug, tools, text);
       const crmReadArgs = selectedCrmReadTool ? buildCrmReadArgs(text, selectedCrmReadTool) : undefined;
-      const defaultArgs = crmReadArgs ||
+      const defaultArgs = crmReadArgs || (
         tool?.slug === "GMAIL_FETCH_EMAILS"
           ? { max_results: 10 }
           : tool?.slug === "NOTION_SEARCH"
@@ -405,7 +405,8 @@ export async function buildExecutionPlan(params: {
                   ? { user_id: "me", limit: 25, fields: "id,participants,updated_time" }
                   : app.slug === "instagram" && /GET_USER_INFO|GET_USER_INSIGHTS|GET_IG_MEDIA_INSIGHTS/i.test(tool?.slug || "")
                     ? { ig_user_id: "me" }
-                    : {};
+                    : {}
+      )
       steps.push({
         id: `step_${++i}`,
         title: tool ? `${tool.name}` : `Read from ${app.name || app.slug}`,
