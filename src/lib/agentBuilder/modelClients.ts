@@ -89,16 +89,30 @@ export async function callGemini(params: {
   model: string;
   system: string;
   messages: { role: string; content: string }[];
+  images?: { mimeType: string; data: string }[];
   /** When true, ask Gemini for JSON. Default false for free-form chat. */
   jsonMode?: boolean;
 }): Promise<ModelResult> {
   try {
-    const contents = params.messages
+    const contents: {
+      role: string;
+      parts: ({ text: string } | { inlineData: { mimeType: string; data: string } })[];
+    }[] = params.messages
       .filter((m) => m.role !== "system")
       .map((m) => ({
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: m.content }],
       }));
+    if (params.images?.length) {
+      const lastUser = [...contents].reverse().find((item) => item.role === "user");
+      if (lastUser) {
+        lastUser.parts.push(
+          ...params.images.slice(0, 1).map((image) => ({
+            inlineData: { mimeType: image.mimeType, data: image.data },
+          }))
+        );
+      }
+    }
     // Gemini requires at least one user turn
     if (contents.length === 0) {
       contents.push({ role: "user", parts: [{ text: "Hello" }] });
