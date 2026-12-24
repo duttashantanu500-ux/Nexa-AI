@@ -14,6 +14,7 @@ import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
+import { isCrmConnector } from "@/lib/nexa/crmConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -251,7 +252,24 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (isCrmConnector(toolkit) && verified.status === "completed") {
+      await updateTaskStatus({
+        taskId,
+        userId: auth.userId,
+        status: "completed",
+        resultSummary: verified.summary,
+      });
+    }
+
     if (!result.ok || verified.status === "failed") {
+      if (isCrmConnector(toolkit)) {
+        await updateTaskStatus({
+          taskId,
+          userId: auth.userId,
+          status: "partial",
+          error: "The CRM action did not complete. Review the step before retrying.",
+        });
+      }
       if (toolkit === "instagram") {
         await updateTaskStatus({
           taskId,
