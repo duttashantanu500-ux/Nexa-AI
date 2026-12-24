@@ -338,7 +338,7 @@ export async function buildExecutionPlan(params: {
       const isReply = /\breply\b/i.test(text);
       if (!commentId || !commentBody) {
         needsClarification = isReply
-          ? "To reply, provide the numeric Instagram comment ID and the exact reply text (for example: “reply to comment 123456789 saying Thanks for sharing”)."
+          ? "To reply, provide the numeric Instagram comment ID and the exact reply text (for example: reply to comment 123456789 saying Thanks for sharing)."
           : "To comment, provide the numeric Instagram media ID and the exact comment text. Nothing has been posted.";
         continue;
       }
