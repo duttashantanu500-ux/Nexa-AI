@@ -50,6 +50,7 @@ export default function ConnectorChatPage() {
   const [sending, setSending] = useState(false);
   const [attachments, setAttachments] = useState<TempAttachment[]>([]);
   const [error, setError] = useState("");
+  const [needsActivityReview, setNeedsActivityReview] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -201,25 +202,50 @@ export default function ConnectorChatPage() {
             .join(", ")}. Do not assume long-term storage.]`;
       }
 
-      const res = await fetch("/api/nexa/chat", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          message,
-          history,
-          systemHint,
-          connectorSlug: slug,
-          connectedLabels: [slug],
-          connectionUsed: 1,
-          connectionLimit: 5,
-          userName: loadOperatorState().user?.name,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      const reply =
-        (data.ok && data.message) ||
-        data.error ||
-        "I could not complete that reply. Try again.";
+      const writeIntent =
+        /\\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\\b/i.test(message);
+      const readIntent =
+        /\\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\\b/i.test(message);
+
+      let reply = "";
+      if (writeIntent) {
+        const res = await fetch("/api/nexa/plan", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ message, connectorSlug: slug }),
+        });
+        const data = await res.json().catch(() => ({}));
+        reply = (data.ok && data.message) || data.error || "I could not prepare that action.";
+        if (data.ok && data.taskId && Array.isArray(data.plan?.steps) &&
+            data.plan.steps.some((step: { requiresApproval?: boolean }) => step.requiresApproval)) {
+          reply += "\\n\\nThis action has not run. Review and approve it in Activity.";
+          setNeedsActivityReview(true);
+        }
+      } else if (readIntent) {
+        const res = await fetch("/api/nexa/read-app", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ toolkit: slug, message }),
+        });
+        const data = await res.json().catch(() => ({}));
+        reply = (data.ok && (data.formatted || data.summary)) ||
+          data.error || "I could not read that app. Try a more specific request.";
+      } else {
+        const res = await fetch("/api/nexa/chat", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            message,
+            history,
+            systemHint,
+            connectorSlug: slug,
+            userName: loadOperatorState().user?.name,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        reply = (data.ok && data.message) || data.error ||
+          "I could not complete that reply. Try again.";
+      }
       const assistantMsg: ConnectorChatMessage = {
         id: uid(),
         role: "assistant",
@@ -348,6 +374,19 @@ export default function ConnectorChatPage() {
                   </div>
                 </div>
               ))}
+              {needsActivityReview && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm dark:border-indigo-900 dark:bg-indigo-950/40">
+                  <p className="text-zinc-700 dark:text-zinc-200">
+                    Your {name} action is waiting for review. Nothing has been sent or changed yet.
+                  </p>
+                  <Link
+                    href="/activity"
+                    className="mt-2 inline-flex rounded-lg border border-indigo-500 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-950"
+                  >
+                    Review in Activity
+                  </Link>
+                </div>
+              )}
               {sending && <div className="text-xs text-zinc-400">Thinking…</div>}
               <div ref={bottomRef} />
             </div>
