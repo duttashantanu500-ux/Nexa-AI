@@ -29,6 +29,10 @@ test("Instagram chat can inspect an attached JPEG and retains it while the user 
   assert.match(page, /images:/);
   assert.match(page, /turnAttachments\.length/);
   assert.match(page, /stage-instagram/);
+  assert.match(page, /latestInstagramCaption\(messages\)/);
+  assert.match(page, /draftedCaption:/);
+  assert.match(page, /application\\/pdf/);
+  assert.match(chatRoute, /application\\/pdf/);
   assert.match(page, /setAttachments\(\[\]\)/);
   assert.match(chatRoute, /Photo understanding is temporarily unavailable/);
   assert.match(chatRoute, /images: imageInputs/);
@@ -51,6 +55,7 @@ test("Instagram photo publishing is a two-step, approval-gated container workflo
   assert.match(planner, /hashtags\.length > 30/);
   assert.match(planner, /slice\(0, 2200\)/);
   assert.match(planRoute, /verifyInstagramMediaToken\(mediaAttachmentToken, auth\.userId\)/);
+  assert.match(planRoute, /draftedCaption:/);
   assert.match(executor, /getInstagramContainerIdFromPreviousStep/);
   assert.match(tasks, /prepared\.status !== "completed"/);
   assert.match(tasks, /Prepare the Instagram photo successfully before approving publication/);
