@@ -91,6 +91,10 @@ export async function POST(req: NextRequest) {
       connectedSlugs,
       preferredToolkit: connector?.slug,
       mediaAttachment,
+      draftedCaption:
+        typeof body.draftedCaption === "string"
+          ? body.draftedCaption.trim().slice(0, 2200)
+          : undefined,
     });
 
     if (
