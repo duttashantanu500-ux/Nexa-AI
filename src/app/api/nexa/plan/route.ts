@@ -95,6 +95,10 @@ export async function POST(req: NextRequest) {
         typeof body.draftedCaption === "string"
           ? body.draftedCaption.trim().slice(0, 2200)
           : undefined,
+      draftedAltText:
+        typeof body.draftedAltText === "string"
+          ? body.draftedAltText.trim().slice(0, 1000)
+          : undefined,
     });
 
     if (
