@@ -208,6 +208,7 @@ export default function ConnectorChatPage() {
           message,
           history,
           systemHint,
+          connectorSlug: slug,
           connectedLabels: [slug],
           connectionUsed: 1,
           connectionLimit: 5,
