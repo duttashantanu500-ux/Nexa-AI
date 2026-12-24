@@ -56,6 +56,7 @@ test("Instagram photo publishing is a two-step, approval-gated container workflo
   assert.match(planner, /INSTAGRAM_SEND_TEXT_MESSAGE/);
   assert.match(planner, /numeric Instagram-scoped ID/);
   assert.match(planner, /TextEncoder\(\)/);
+  assert.match(planner, /Reels, Stories, and carousels are not enabled/);
   assert.match(planner, /numeric Instagram media ID/);
   assert.match(planner, /image_file: params\.mediaAttachment/);
   assert.match(planner, /alt_text: params\.draftedAltText/);
