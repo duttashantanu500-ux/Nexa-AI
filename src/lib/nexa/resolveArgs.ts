@@ -294,6 +294,24 @@ export async function resolveToolArgs(
 
   // Instagram reads always use the connected Business/Creator account identity.
   if (toolkit === "instagram") {
+    const instagramObjectId = message.match(/\\b(\\d{8,30})\\b/)?.[1] || "";
+    if (
+      /INSTAGRAM_GET_IG_MEDIA_COMMENTS|INSTAGRAM_POST_IG_MEDIA_COMMENTS/i.test(slug) &&
+      !str(args.ig_media_id) &&
+      instagramObjectId
+    ) {
+      args.ig_media_id = instagramObjectId;
+      notes.push("Used the Instagram media ID from your message");
+    }
+    if (
+      /INSTAGRAM_GET_IG_MEDIA_INSIGHTS/i.test(slug) &&
+      !str(args.ig_media_id) &&
+      instagramObjectId
+    ) {
+      args.ig_media_id = instagramObjectId;
+      args.metric = str(args.metric) || "reach,likes,comments,saved";
+      notes.push("Used the Instagram media ID from your message");
+    }
     if (/INSTAGRAM_GET_IG_USER_MEDIA|INSTAGRAM_GET_USER_MEDIA/i.test(slug)) {
       args.ig_user_id = str(args.ig_user_id) || "me";
       args.fields = str(args.fields) ||
