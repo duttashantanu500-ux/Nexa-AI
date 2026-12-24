@@ -75,6 +75,21 @@ export async function POST(req: NextRequest) {
 
     const plan = await buildExecutionPlan({ text, connectedSlugs });
 
+    if (
+      connector &&
+      plan.steps.some(
+        (step) => getLaunchIntegration(String(step.toolkit || ""))?.slug !== connector.slug
+      )
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `This chat is only for ${connector.name}. Switch to the other app's chat for cross-app work.`,
+        },
+        { status: 409 }
+      );
+    }
+
     let taskId: string | null = null;
     if (userId && plan.steps.length) {
       const created = await createTaskFromPlan({
