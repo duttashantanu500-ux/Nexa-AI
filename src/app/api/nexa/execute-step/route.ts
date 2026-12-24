@@ -186,6 +186,14 @@ export async function POST(req: NextRequest) {
     }
 
     if (!result.ok || verified.status === "failed") {
+      if (toolkit === "instagram") {
+        await updateTaskStatus({
+          taskId,
+          userId: auth.userId,
+          status: "partial",
+          error: "The Instagram action did not complete. Review the step before retrying.",
+        });
+      }
       let error = verified.summary;
       if (/required|missing|invalid|channel|parent/i.test(error || "")) {
         error = `${error} Try including the channel (#name), email, or page in your plan.`;
