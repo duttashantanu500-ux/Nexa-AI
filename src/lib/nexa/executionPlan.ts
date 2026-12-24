@@ -14,6 +14,14 @@ import {
   getWriteFallback,
   guessGenericReadSlug,
 } from "@/lib/nexa/toolkitFallbacks";
+import {
+  buildCrmReadArgs,
+  buildCrmToolArgs,
+  getCrmAction,
+  getCrmEntity,
+  isCrmConnector,
+  scoreCrmTool,
+} from "@/lib/nexa/crmConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -349,6 +357,20 @@ export async function buildExecutionPlan(params: {
       const lower = text.toLowerCase();
       const instagramToolMatch = (patterns: RegExp[]) =>
         tools.find((tool) => patterns.some((pattern) => pattern.test(tool.slug)));
+      const crmAction = isCrmConnector(app.slug) ? getCrmAction(text) : "unknown";
+      if (isCrmConnector(app.slug) && crmAction === "import") {
+        needsClarification = "I can review a CSV/JSON file and prepare a field mapping, but this CRM connection has not exposed a verified bulk-import action. I won't create or change multiple records without a matching provider action and an approved record preview.";
+        continue;
+      }
+      const crmReadTool = isCrmConnector(app.slug)
+        ? [...tools].sort((a, b) => scoreCrmTool(app.slug, text, b) - scoreCrmTool(app.slug, text, a))[0]
+        : undefined;
+      const crmReadScore = crmReadTool ? scoreCrmTool(app.slug, text, crmReadTool) : -100;
+      const selectedCrmReadTool = crmReadScore >= 40 ? crmReadTool : undefined;
+      if (isCrmConnector(app.slug) && getCrmEntity(app.slug, text) && !selectedCrmReadTool) {
+        needsClarification = "I couldn't find a matching read action for that record type in this connected CRM. Nothing was changed. Try a more specific read request or check the app's available permissions.";
+        continue;
+      }
       const instagramTool = app.slug === "instagram"
         ? (
             /insight|analytics|reach|engagement/.test(lower)
@@ -364,8 +386,9 @@ export async function buildExecutionPlan(params: {
                       : instagramToolMatch([/GET_IG_USER_MEDIA/i, /GET_USER_MEDIA/i])
           )
         : undefined;
-      const tool = instagramTool || pickReadTool(app.slug, tools, text);
-      const defaultArgs =
+      const tool = instagramTool || selectedCrmReadTool || pickReadTool(app.slug, tools, text);
+      const crmReadArgs = selectedCrmReadTool ? buildCrmReadArgs(text, selectedCrmReadTool) : undefined;
+      const defaultArgs = crmReadArgs ||
         tool?.slug === "GMAIL_FETCH_EMAILS"
           ? { max_results: 10 }
           : tool?.slug === "NOTION_SEARCH"
@@ -538,6 +561,51 @@ export async function buildExecutionPlan(params: {
         requiresApproval: true,
         readOnly: false,
         dependsOn: [createId],
+        status: "pending",
+      });
+      continue;
+    }
+
+    if (write && isCrmConnector(app.slug)) {
+      const action = getCrmAction(text);
+      const entity = getCrmEntity(app.slug, text);
+      if (action === "import") {
+        needsClarification = "I can inspect a CSV/JSON file and prepare a field mapping, but bulk import is not staged until this CRM exposes a verified import action. No records were created or changed.";
+        continue;
+      }
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me which CRM record to create, update, or delete (for example, create a contact, update a deal, or delete a lead). Sending messages and changing records are separate actions.";
+        continue;
+      }
+      if (!entity) {
+        needsClarification = "Which CRM record type should I work with? Specify a contact, lead, company/account, deal/opportunity, task, or another record type supported by this app.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) => scoreCrmTool(app.slug, text, b) - scoreCrmTool(app.slug, text, a));
+      const tool = ranked[0];
+      if (!tool || scoreCrmTool(app.slug, text, tool) < 40) {
+        needsClarification = "This connected CRM did not expose a matching " + action + " action for " + entity + ". I won't guess an API action. Check the connection's permissions or choose a supported record action.";
+        continue;
+      }
+      const prepared = buildCrmToolArgs(app.slug, text, tool);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found the CRM action, but its live input fields could not be verified. No action was staged. Please try again after the connection exposes its action fields.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I can prepare this CRM change, I need: " + prepared.missingRequired.join(", ") + ". Nothing has been changed.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
         status: "pending",
       });
       continue;
