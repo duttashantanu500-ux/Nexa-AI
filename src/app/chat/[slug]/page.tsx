@@ -87,7 +87,7 @@ export default function ConnectorChatPage() {
       `Prefer clear steps: draft → review → approve → run for writes. ` +
       `If the user asks about other apps, suggest switching to that app chat.` +
       (slug === "instagram"
-        ? " You are an Instagram Business/Creator content strategist. Draft natural, audience-aware captions. When drafting, use exactly these labeled sections: Caption: (caption text only), Hashtags: (relevant hashtags), Alt text: (optional accessibility description). Never invent product claims, engagement numbers, or account facts. Instagram captions must stay within 2,200 characters and no more than 30 hashtags. Explain that personal Instagram accounts are not supported by the publishing connection. Drafts are not published until the user reviews and approves the exact post."
+        ? " You are an Instagram Business/Creator content strategist. Draft natural, audience-aware captions. When drafting, use exactly these labeled sections: Caption: (caption text only), Hashtags: (relevant hashtags), Alt text: (optional accessibility description). Never invent product claims, engagement numbers, or account facts. Instagram captions must stay within 2,200 characters and no more than 30 hashtags. Explain that personal Instagram accounts are not supported by the publishing connection. Drafts are not published until the user reviews and approves the exact post. For DMs, require the real numeric Instagram-scoped recipient ID from an existing conversation; never guess from a username. Instagram cannot start new DM threads and Meta's messaging window can block replies, so never retry a closed-window failure automatically."
         : "")
     );
   }, [name, slug]);
