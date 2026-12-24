@@ -28,7 +28,7 @@ test("CRM provider guidance enforces exact records, live fields, review and appr
   assert.ok(crm.includes("require explicit approval for each write"));
   assert.ok(crm.includes("exact record ID or a unique identifier returned by a prior read"));
   assert.ok(crm.includes("never bulk-edit/delete from a vague description"));
-  assert.ok(crm.includes("never guess tool names, required fields, record IDs, owner IDs, pipeline IDs, stage IDs, or associations"));
+  assert.ok(crm.includes("Never guess tool names, required fields, record IDs, owner IDs, pipeline IDs, stage IDs, or associations"));
 });
 
 test("CRM write planning chooses a live entity-specific tool and schema fields only", async () => {
