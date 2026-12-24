@@ -268,8 +268,9 @@ export default function ConnectorChatPage() {
         : slug === "instagram"
           ? /\b(send|post|publish|share|upload|delete|remove|comment|reply|schedule|archive)\b/i.test(message)
           : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
-      const readIntent =
-        /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
+      const readIntent = isCrmConnector(slug)
+        ? crmAction === "read"
+        : /\\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\\b/i.test(message);
 
       let reply = "";
       if (writeIntent) {
@@ -310,7 +311,11 @@ export default function ConnectorChatPage() {
           setNeedsActivityReview(true);
           if (slug === "instagram") setAttachments([]);
         }
-      } else if (readIntent && !(slug === "instagram" && turnAttachments.length)) {
+      } else if (
+        readIntent &&
+        !(slug === "instagram" && turnAttachments.length) &&
+        !(isCrmConnector(slug) && turnAttachments.some((attachment) => attachment.text))
+      ) {
         const res = await fetch("/api/nexa/read-app", {
           method: "POST",
           headers,
