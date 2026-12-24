@@ -372,6 +372,40 @@ export async function buildExecutionPlan(params: {
     if (
       write &&
       app.slug === "instagram" &&
+      /\\b(comment|reply)\\b/i.test(text)
+    ) {
+      const commentId = text.match(/([0-9]{8,30})/)?.[1] || "";
+      const bodyMatch =
+        text.match(/\\b(?:saying|with|message|text)\\s*[:：]?\\s*["']?([\\s\\S]+?)["']?$/i) ||
+        text.match(/:\\s*["'](.+?)["']\\s*$/);
+      const commentBody = (bodyMatch?.[1] || "").trim().slice(0, 300);
+      const isReply = /\\breply\\b/i.test(text);
+      if (!commentId || !commentBody) {
+        needsClarification = isReply
+          ? "To reply, provide the numeric Instagram comment ID and the exact reply text (for example: “reply to comment 123456789 saying Thanks for sharing”)."
+          : "To comment, provide the numeric Instagram media ID and the exact comment text. Nothing has been posted.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: isReply ? "Reply to Instagram comment" : "Post Instagram comment",
+        toolkit: "instagram",
+        toolSlug: isReply ? "INSTAGRAM_POST_IG_COMMENT_REPLIES" : "INSTAGRAM_POST_IG_MEDIA_COMMENTS",
+        args: isReply
+          ? { comment_id: commentId, message: commentBody }
+          : { ig_media_id: commentId, message: commentBody },
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
+    if (
+      write &&
+      app.slug === "instagram" &&
       /\\b(post|publish|share|upload|reel|feed)\\b/i.test(text) &&
       !/\\b(comment|reply|dm|direct message)\\b/i.test(text)
     ) {
