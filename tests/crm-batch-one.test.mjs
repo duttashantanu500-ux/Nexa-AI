@@ -43,6 +43,9 @@ test("CRM write planning chooses a live entity-specific tool and schema fields o
   assert.ok(crm.includes("Object.keys(schema.properties)"));
   assert.ok(crm.includes("an email address to reduce duplicate records"));
   assert.ok(crm.includes("an exact record ID or email address"));
+  const executor = await source("src/app/api/nexa/execute-step/route.ts");
+  assert.ok(executor.includes("isCrmConnector(toolkit) && verified.status === \"completed\""));
+  assert.ok(executor.includes("The CRM action did not complete."));
 });
 
 test("CRM reads are entity-specific and use schema-aware safe search arguments", async () => {
