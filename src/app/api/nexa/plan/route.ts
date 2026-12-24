@@ -7,6 +7,7 @@ import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
 import { createTaskFromPlan } from "@/lib/nexa/taskStore";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,19 +30,47 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let connectedSlugs: string[] = Array.isArray(body.connectedSlugs)
-      ? body.connectedSlugs.map(String)
-      : [];
+    const connectorSlugInput =
+      typeof body.connectorSlug === "string" ? body.connectorSlug.trim() : "";
+    const connector = connectorSlugInput
+      ? getLaunchIntegration(connectorSlugInput)
+      : undefined;
+    if (connectorSlugInput && !connector) {
+      return NextResponse.json(
+        { ok: false, error: "This app chat is not available." },
+        { status: 400 }
+      );
+    }
 
-    if (userId && !connectedSlugs.length) {
-      try {
-        const accounts = await listUserAccounts(userId);
-        connectedSlugs = accounts
-          .filter((a) => isFullyConnected(a.status, a.isDisabled))
-          .map((a) => a.toolkit);
-      } catch {
-        /* */
+    // Connected apps are resolved from the authenticated account only. Client
+    // supplied connectedSlugs are display hints and must never grant access.
+    let activeAccounts;
+    try {
+      const accounts = await listUserAccounts(userId);
+      activeAccounts = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "App connections are temporarily unavailable." },
+        { status: 503 }
+      );
+    }
+
+    let connectedSlugs: string[];
+    if (connector) {
+      const connectorConnected = activeAccounts.some(
+        (a) => getLaunchIntegration(String(a.toolkit || ""))?.slug === connector.slug
+      );
+      if (!connectorConnected) {
+        return NextResponse.json(
+          { ok: false, error: `Connect ${connector.name} before planning work in this chat.` },
+          { status: 403 }
+        );
       }
+      connectedSlugs = [connector.slug];
+    } else {
+      connectedSlugs = activeAccounts.map(
+        (a) => getLaunchIntegration(String(a.toolkit || ""))?.slug || String(a.toolkit || "")
+      );
     }
 
     const plan = await buildExecutionPlan({ text, connectedSlugs });
