@@ -167,6 +167,24 @@ export async function POST(req: NextRequest) {
       verified: verified.verified,
     });
 
+    if (toolkit === "instagram" && verified.status === "completed") {
+      if (toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA") {
+        await updateTaskStatus({
+          taskId,
+          userId: auth.userId,
+          status: "waiting_approval",
+          resultSummary: "Photo prepared. Approve the next step to publish it.",
+        });
+      } else if (toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH") {
+        await updateTaskStatus({
+          taskId,
+          userId: auth.userId,
+          status: "completed",
+          resultSummary: "Instagram photo published and verified.",
+        });
+      }
+    }
+
     if (!result.ok || verified.status === "failed") {
       let error = verified.summary;
       if (/required|missing|invalid|channel|parent/i.test(error || "")) {
