@@ -78,18 +78,19 @@ export async function POST(req: NextRequest) {
     const imageInputs: { mimeType: string; data: string }[] = [];
     if (Array.isArray(body.images)) {
       for (const raw of body.images.slice(0, 1)) {
-        if (typeof raw !== "string") {
-          return NextResponse.json({ ok: false, error: "That photo could not be read." }, { status: 400 });
-        }
-        const match = raw.match(/^data:(image\\/jpeg);base64,([A-Za-z0-9+/=]+)$/);
-        if (!match) {
+        const prefix = "data:image/jpeg;base64,";
+        if (typeof raw !== "string" || !raw.startsWith(prefix)) {
           return NextResponse.json({ ok: false, error: "Attach a JPEG photo to use image understanding." }, { status: 415 });
         }
-        const byteLength = Buffer.from(match[2], "base64").byteLength;
+        const encoded = raw.slice(prefix.length);
+        if (!/^[A-Za-z0-9+/=]+$/.test(encoded)) {
+          return NextResponse.json({ ok: false, error: "That photo could not be read." }, { status: 400 });
+        }
+        const byteLength = Buffer.from(encoded, "base64").byteLength;
         if (byteLength <= 0 || byteLength > 2.5 * 1024 * 1024) {
           return NextResponse.json({ ok: false, error: "Each photo must be under 2.5 MB." }, { status: 413 });
         }
-        imageInputs.push({ mimeType: match[1], data: match[2] });
+        imageInputs.push({ mimeType: "image/jpeg", data: encoded });
       }
     }
     if (!message) {
@@ -294,6 +295,13 @@ export async function POST(req: NextRequest) {
       } catch (e: any) {
         attemptLog.push({ provider: "gemini", ok: false, error: String(e?.message || e) });
       }
+    }
+
+    if (imageInputs.length) {
+      return NextResponse.json(
+        { ok: false, error: "I couldn't analyze that photo just now. Please try again. The photo has not been published." },
+        { status: 502 }
+      );
     }
 
     const providers: { name: string; baseUrl: string; key: string | null; model: string }[] = [
