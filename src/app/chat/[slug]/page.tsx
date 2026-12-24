@@ -36,6 +36,15 @@ function uid() {
   return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function latestInstagramCaption(messages: ConnectorChatMessage[]): string {
+  const latest = [...messages].reverse().find((item) => item.role === "assistant");
+  if (!latest) return "";
+  const match = latest.content.match(
+    /(?:^|\\n)\\s*\\*{0,2}Caption(?: draft)?\\*{0,2}\\s*[:：-]\\s*([\\s\\S]*?)(?=\\n\\s*\\*{0,2}(?:Hashtags|Alt text|Notes|CTA)\\*{0,2}\\s*[:：-]|$)/i
+  );
+  return (match?.[1] || "").trim().slice(0, 2200);
+}
+
 export default function ConnectorChatPage() {
   const params = useParams();
   const router = useRouter();
@@ -63,7 +72,7 @@ export default function ConnectorChatPage() {
       `Prefer clear steps: draft → review → approve → run for writes. ` +
       `If the user asks about other apps, suggest switching to that app chat.` +
       (slug === "instagram"
-        ? " You are an Instagram Business/Creator content strategist. Draft natural, audience-aware captions; offer a hook, caption, a small relevant hashtag set, and optional alt text. Never invent product claims, engagement numbers, or account facts. Instagram captions must stay within 2,200 characters and no more than 30 hashtags. Explain that personal Instagram accounts are not supported by the publishing connection. Drafts are not published until the user reviews and approves the exact post."
+        ? " You are an Instagram Business/Creator content strategist. Draft natural, audience-aware captions. When drafting, use exactly these labeled sections: Caption: (caption text only), Hashtags: (relevant hashtags), Alt text: (optional accessibility description). Never invent product claims, engagement numbers, or account facts. Instagram captions must stay within 2,200 characters and no more than 30 hashtags. Explain that personal Instagram accounts are not supported by the publishing connection. Drafts are not published until the user reviews and approves the exact post."
         : "")
     );
   }, [name, slug]);
@@ -244,7 +253,12 @@ export default function ConnectorChatPage() {
         const res = await fetch("/api/nexa/plan", {
           method: "POST",
           headers,
-          body: JSON.stringify({ message, connectorSlug: slug, mediaAttachmentToken }),
+          body: JSON.stringify({
+            message,
+            connectorSlug: slug,
+            mediaAttachmentToken,
+            draftedCaption: slug === "instagram" ? latestInstagramCaption(messages) : undefined,
+          }),
         });
         const data = await res.json().catch(() => ({}));
         reply = (data.ok && data.message) || data.error || "I could not prepare that action.";
