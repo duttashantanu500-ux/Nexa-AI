@@ -387,7 +387,12 @@ export async function buildExecutionPlan(params: {
           )
         : undefined;
       const tool = instagramTool || selectedCrmReadTool || pickReadTool(app.slug, tools, text);
-      const crmReadArgs = selectedCrmReadTool ? buildCrmReadArgs(text, selectedCrmReadTool) : undefined;
+      const crmReadPrepared = selectedCrmReadTool ? buildCrmReadArgs(text, selectedCrmReadTool) : undefined;
+      if (crmReadPrepared?.missingRequired.length) {
+        needsClarification = "This CRM read action needs: " + crmReadPrepared.missingRequired.join(", ") + ". Please provide those details before I read the records.";
+        continue;
+      }
+      const crmReadArgs = crmReadPrepared?.args;
       const defaultArgs = crmReadArgs || (
         tool?.slug === "GMAIL_FETCH_EMAILS"
           ? { max_results: 10 }
@@ -673,6 +678,14 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
         : "";
     lines.push(`${idx + 1}. ${s.title}${flag}`);
   });
+  const crmWrite = plan.steps.find((step) => isCrmConnector(step.toolkit) && !step.readOnly && step.args);
+  if (crmWrite?.args) {
+    const previewFields = Object.entries(crmWrite.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password/i.test(key))
+      .slice(0, 10)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value));
+    if (previewFields.length) lines.push("\\nCRM record preview:\\n" + previewFields.join("\\n"));
+  }
   const instagramPrepare = plan.steps.find(
     (step) => step.toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA"
   );
