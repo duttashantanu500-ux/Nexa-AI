@@ -295,6 +295,15 @@ export async function resolveToolArgs(
   // Instagram reads always use the connected Business/Creator account identity.
   if (toolkit === "instagram") {
     const instagramObjectId = message.match(/([0-9]{8,30})/)?.[1] || "";
+    if (/INSTAGRAM_LIST_ALL_MESSAGES/i.test(slug) && !str(args.conversation_id)) {
+      const conversationId =
+        message.match(/conversation(?:\\s+id)?\\s*[:#]?\\s*([A-Za-z0-9:_-]{5,})/i)?.[1] ||
+        instagramObjectId;
+      if (conversationId) {
+        args.conversation_id = conversationId;
+        notes.push("Used the Instagram conversation ID from your message");
+      }
+    }
     if (
       /INSTAGRAM_GET_IG_MEDIA_COMMENTS|INSTAGRAM_POST_IG_MEDIA_COMMENTS/i.test(slug) &&
       !str(args.ig_media_id) &&
