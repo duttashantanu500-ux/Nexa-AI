@@ -177,10 +177,11 @@ export default function ConnectorChatPage() {
       const isOk = isInstagram
         ? (file.type === "image/jpeg" && /\.jpe?g$/i.test(file.name)) ||
           (file.type === "application/pdf" && file.name.toLowerCase().endsWith(".pdf"))
-        : isCrmText ||
-          file.type.startsWith("image/") ||
-          file.type === "application/pdf" ||
-          file.name.toLowerCase().endsWith(".pdf");
+        : isCrm
+          ? isCrmText || file.type === "image/jpeg" || file.type === "application/pdf"
+          : file.type.startsWith("image/") ||
+            file.type === "application/pdf" ||
+            file.name.toLowerCase().endsWith(".pdf");
       if (!isOk) {
         setError(isInstagram
           ? "Attach a JPEG photo to publish, or a PDF as a reference for caption drafting."
