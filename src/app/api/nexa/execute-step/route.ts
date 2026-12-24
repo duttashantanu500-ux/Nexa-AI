@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps } from "@/lib/nexa/taskStore";
+import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps, getInstagramContainerIdFromPreviousStep } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -78,6 +78,32 @@ export async function POST(req: NextRequest) {
     // after approval has been granted.
     let args: Record<string, unknown> = { ...claim.args };
     const requiresApproval = claim.requiresApproval;
+
+    if (
+      toolkit === "instagram" &&
+      toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH" &&
+      args.creation_id === "__FROM_PREVIOUS_INSTAGRAM_CONTAINER__"
+    ) {
+      const creationId = await getInstagramContainerIdFromPreviousStep({
+        taskId,
+        stepIndex,
+        userId: auth.userId,
+      });
+      if (!creationId) {
+        await updateStepResult({
+          taskId,
+          userId: auth.userId,
+          stepIndex,
+          status: "failed",
+          error: "The Instagram photo container was not ready. Check the previous step before trying again.",
+        });
+        return NextResponse.json(
+          { ok: false, error: "The Instagram photo is not ready to publish. Check the preparation step in Activity." },
+          { status: 409 }
+        );
+      }
+      args.creation_id = creationId;
+    }
 
     const accounts = await listUserAccounts(userId);
     const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
