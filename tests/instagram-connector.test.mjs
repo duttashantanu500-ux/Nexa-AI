@@ -67,7 +67,7 @@ test("Instagram photo publishing is a two-step, approval-gated container workflo
   assert.match(planRoute, /draftedCaption:/);
   assert.match(planRoute, /draftedAltText:/);
   assert.match(executor, /getInstagramContainerIdFromPreviousStep/);
-  assert.match(executor, /messaging window is not currently open/);
+  assert.match(executor, /conversation is not currently open for replies/);
   assert.match(tasks, /prepared\.status !== "completed"/);
   assert.match(tasks, /Prepare the Instagram photo successfully before approving publication/);
 });
