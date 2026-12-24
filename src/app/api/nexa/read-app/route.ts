@@ -13,6 +13,7 @@ import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
+import { getReadFallback } from "@/lib/nexa/toolkitFallbacks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -111,7 +112,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let toolSlug = KNOWN[match.toolkit] || KNOWN[toolkit] || "";
+    let toolSlug =
+      match.toolkit === "instagram"
+        ? ""
+        : KNOWN[match.toolkit] || KNOWN[toolkit] || "";
 
     if (!toolSlug) {
       const tools = await discoverToolsForToolkit(match.toolkit, message);
@@ -128,6 +132,13 @@ export async function POST(req: NextRequest) {
           (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
         );
         if (safe) toolSlug = safe.slug;
+      }
+    }
+
+    if (!toolSlug) {
+      const fallback = getReadFallback(match.toolkit);
+      if (fallback && !/send|create|post|delete|update|write|publish|invite/i.test(fallback.slug)) {
+        toolSlug = fallback.slug;
       }
     }
 
