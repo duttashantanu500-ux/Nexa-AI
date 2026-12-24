@@ -217,8 +217,9 @@ export default function ConnectorChatPage() {
             .join(", ")}. Do not assume long-term storage.]`;
       }
 
-      const writeIntent =
-        /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
+      const writeIntent = slug === "instagram"
+        ? /\b(send|post|publish|share|upload|delete|remove|comment|reply|schedule|archive)\b/i.test(message)
+        : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
       const readIntent =
         /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
 
@@ -252,7 +253,7 @@ export default function ConnectorChatPage() {
           setNeedsActivityReview(true);
           if (slug === "instagram") setAttachments([]);
         }
-      } else if (readIntent) {
+      } else if (readIntent && !(slug === "instagram" && turnAttachments.length)) {
         const res = await fetch("/api/nexa/read-app", {
           method: "POST",
           headers,
@@ -290,8 +291,8 @@ export default function ConnectorChatPage() {
       const withReply = [...nextMessages, assistantMsg];
       setMessages(withReply);
       persist(withReply);
-    } catch {
-      setError("Network error. Please try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Network error. Please try again.");
     } finally {
       setSending(false);
     }
