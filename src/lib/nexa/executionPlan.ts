@@ -264,6 +264,8 @@ function inferToolkitHints(text: string): string[] {
 export async function buildExecutionPlan(params: {
   text: string;
   connectedSlugs: string[];
+  preferredToolkit?: string;
+  mediaAttachment?: { name: string; mimetype: "image/jpeg"; s3key: string };
 }): Promise<ExecutionPlan> {
   const text = String(params.text || "").trim();
   const connected = new Set(
@@ -272,6 +274,10 @@ export async function buildExecutionPlan(params: {
 
   // Name-match any connected toolkit (covers all 100 without hand maps)
   const hints = inferToolkitHints(text);
+  const preferredToolkit = String(params.preferredToolkit || "").toLowerCase().trim();
+  if (preferredToolkit && connected.has(preferredToolkit) && !hints.includes(preferredToolkit)) {
+    hints.unshift(preferredToolkit);
+  }
   for (const slug of connected) {
     const pat = slug.replace(/_/g, "[_\\s]?");
     if (new RegExp(`\\b${pat}\\b`, "i").test(text) && !hints.includes(slug)) {
@@ -313,6 +319,7 @@ export async function buildExecutionPlan(params: {
 
   const steps: PlanStep[] = [];
   let i = 0;
+  let needsClarification: string | undefined;
 
   for (const app of apps) {
     if (!connected.has(app.slug)) {
@@ -360,6 +367,67 @@ export async function buildExecutionPlan(params: {
       });
     }
 
+    if (
+      write &&
+      app.slug === "instagram" &&
+      /\\b(post|publish|share|upload|reel|feed)\\b/i.test(text) &&
+      !/\\b(comment|reply|dm|direct message)\\b/i.test(text)
+    ) {
+      const captionMatch = text.match(/\\bcaption\\s*[:：]\\s*([\\s\\S]+)$/i);
+      const caption = (captionMatch?.[1] || "")
+        .trim()
+        .replace(/\\s+/g, " ")
+        .slice(0, 2200);
+      if (!params.mediaAttachment) {
+        needsClarification = "Attach one JPEG photo to create an Instagram post. Nothing has been uploaded or published.";
+        continue;
+      }
+      if (!caption) {
+        needsClarification = "Your photo is ready. Add the caption you want to publish (or ask me to draft one first). Nothing has been uploaded or published.";
+        continue;
+      }
+      const hashtags = caption.match(/#[\\p{L}\\p{N}_]+/gu) || [];
+      if (hashtags.length > 30) {
+        needsClarification = "Instagram allows up to 30 hashtags per caption. Remove a few hashtags and try again.";
+        continue;
+      }
+      const createId = `step_${++i}`;
+      steps.push({
+        id: createId,
+        title: "Prepare Instagram photo post",
+        toolkit: "instagram",
+        toolSlug: "INSTAGRAM_POST_IG_USER_MEDIA",
+        args: {
+          ig_user_id: "me",
+          caption,
+          image_file: params.mediaAttachment,
+        },
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
+        status: "pending",
+      });
+      steps.push({
+        id: `step_${++i}`,
+        title: "Publish Instagram photo",
+        toolkit: "instagram",
+        toolSlug: "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
+        args: {
+          ig_user_id: "me",
+          creation_id: "__FROM_PREVIOUS_INSTAGRAM_CONTAINER__",
+          max_wait_seconds: 60,
+          poll_interval_seconds: 3,
+        },
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [createId],
+        status: "pending",
+      });
+      continue;
+    }
+
     if (write) {
       const tool = pickWriteTool(app.slug, tools, text);
       const args = buildWriteArgs(app.slug, text);
@@ -405,7 +473,7 @@ export async function buildExecutionPlan(params: {
   else if (steps.some((s) => s.toolSlug && !s.readOnly))
     objective = `${objective} (writes need approval)`;
 
-  return { objective, steps, missingApps, canRunDirectly };
+  return { objective, steps, missingApps, canRunDirectly, needsClarification };
 }
 
 export function formatPlanForChat(plan: ExecutionPlan): string {
