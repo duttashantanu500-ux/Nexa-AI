@@ -324,6 +324,79 @@ export async function buildExecutionPlan(params: {
   let needsClarification: string | undefined;
 
   for (const app of apps) {
+    if (!connected.has(app.slug)) {
+      steps.push({
+        id: \`step_\${++i}\`,
+        title: \`Connect \${app.name || app.slug}\`,
+        toolkit: app.slug,
+        requiresConnection: true,
+        requiresApproval: false,
+        readOnly: true,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
+    let tools: DiscoveredTool[] = [];
+    try {
+      tools = await discoverToolsForToolkit(app.slug, text);
+    } catch {
+      tools = [];
+    }
+
+    if (read && !write) {
+      const lower = text.toLowerCase();
+      const instagramToolMatch = (patterns: RegExp[]) =>
+        tools.find((tool) => patterns.some((pattern) => pattern.test(tool.slug)));
+      const instagramTool = app.slug === "instagram"
+        ? (
+            /insight|analytics|reach|engagement/.test(lower)
+              ? instagramToolMatch([/GET_IG_MEDIA_INSIGHTS/i, /GET_USER_INSIGHTS/i])
+              : /profile|account info|username|followers/.test(lower)
+                ? instagramToolMatch([/GET_USER_INFO/i])
+                : /comments/.test(lower)
+                  ? instagramToolMatch([/GET_IG_MEDIA_COMMENTS/i])
+                  : /conversation/.test(lower)
+                    ? instagramToolMatch([/LIST_ALL_CONVERSATIONS/i])
+                    : /messages/.test(lower)
+                      ? instagramToolMatch([/LIST_ALL_MESSAGES/i])
+                      : instagramToolMatch([/GET_IG_USER_MEDIA/i, /GET_USER_MEDIA/i])
+          )
+        : undefined;
+      const tool = instagramTool || pickReadTool(app.slug, tools, text);
+      const defaultArgs =
+        tool?.slug === "GMAIL_FETCH_EMAILS"
+          ? { max_results: 10 }
+          : tool?.slug === "NOTION_SEARCH"
+            ? { query: "" }
+            : tool?.slug === "SLACK_LIST_CHANNELS"
+              ? {}
+              : app.slug === "instagram" && /GET_IG_USER_MEDIA|GET_USER_MEDIA/i.test(tool?.slug || "")
+                ? {
+                    ig_user_id: "me",
+                    fields: "id,media_type,media_url,permalink,caption,timestamp,like_count,comments_count",
+                    limit: 10,
+                  }
+                : app.slug === "instagram" && /LIST_ALL_CONVERSATIONS/i.test(tool?.slug || "")
+                  ? { user_id: "me", limit: 25, fields: "id,participants,updated_time" }
+                  : app.slug === "instagram" && /GET_USER_INFO|GET_USER_INSIGHTS|GET_IG_MEDIA_INSIGHTS/i.test(tool?.slug || "")
+                    ? { ig_user_id: "me" }
+                    : {};
+      steps.push({
+        id: \`step_\${++i}\`,
+        title: tool ? \`\${tool.name}\` : \`Read from \${app.name || app.slug}\`,
+        toolkit: app.slug,
+        toolSlug: tool?.slug,
+        args: defaultArgs,
+        requiresConnection: true,
+        requiresApproval: false,
+        readOnly: true,
+        dependsOn: [],
+        status: "pending",
+      });
+    }
+
     if (
       write &&
       app.slug === "instagram" &&
