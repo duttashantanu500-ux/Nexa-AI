@@ -230,6 +230,26 @@ export async function approveTaskStep(params: {
   if (step.status !== "waiting_approval") {
     return { ok: false, message: "This step is not waiting for approval." };
   }
+  if (params.toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH" && params.stepIndex > 0) {
+    const { data: prepared, error: prepareError } = await sb
+      .from("nexa_task_steps")
+      .select("tool_slug, status")
+      .eq("task_id", params.taskId)
+      .eq("step_index", params.stepIndex - 1)
+      .eq("user_id", params.userId)
+      .maybeSingle();
+    if (
+      prepareError ||
+      !prepared ||
+      prepared.tool_slug !== "INSTAGRAM_POST_IG_USER_MEDIA" ||
+      prepared.status !== "completed"
+    ) {
+      return {
+        ok: false,
+        message: "Prepare the Instagram photo successfully before approving publication.",
+      };
+    }
+  }
   const { data: approved, error: approveError } = await sb
     .from("nexa_task_steps")
     .update({ status: "approved", approved_at: new Date().toISOString() })
