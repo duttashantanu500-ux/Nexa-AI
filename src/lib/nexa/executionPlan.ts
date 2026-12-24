@@ -332,7 +332,8 @@ export async function buildExecutionPlan(params: {
       const commentId = text.match(/([0-9]{8,30})/)?.[1] || "";
       const bodyMatch =
         text.match(/\b(?:saying|with|message|text)\s*[:：]?\s*["']?([\s\S]+?)["']?$/i) ||
-        text.match(/:\s*["'](.+?)["']\s*$/);
+        text.match(/:\s*["'](.+?)["']\s*$/) ||
+        text.match(/:\s*([\s\S]+)$/);
       const commentBody = (bodyMatch?.[1] || "").trim().slice(0, 300);
       const isReply = /\breply\b/i.test(text);
       if (!commentId || !commentBody) {
