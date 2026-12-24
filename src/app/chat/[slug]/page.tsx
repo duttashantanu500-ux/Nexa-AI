@@ -39,10 +39,25 @@ function uid() {
 function latestInstagramCaption(messages: ConnectorChatMessage[]): string {
   const latest = [...messages].reverse().find((item) => item.role === "assistant");
   if (!latest) return "";
-  const match = latest.content.match(
+  const captionMatch = latest.content.match(
     /(?:^|\n)\s*\*{0,2}Caption(?: draft)?\*{0,2}\s*[:：-]\s*([\s\S]*?)(?=\n\s*\*{0,2}(?:Hashtags|Alt text|Notes|CTA)\*{0,2}\s*[:：-]|$)/i
   );
-  return (match?.[1] || "").trim().slice(0, 2200);
+  const hashtagMatch = latest.content.match(
+    /(?:^|\n)\s*\*{0,2}Hashtags\*{0,2}\s*[:：-]\s*([\s\S]*?)(?=\n\s*\*{0,2}(?:Alt text|Notes|CTA)\*{0,2}\s*[:：-]|$)/i
+  );
+  const caption = (captionMatch?.[1] || "").trim();
+  const tags = (hashtagMatch?.[1] || "").match(/#[\p{L}\p{N}_]+/gu) || [];
+  const missingTags = [...new Set(tags)].filter((tag) => !caption.includes(tag));
+  return [caption, missingTags.join(" ")].filter(Boolean).join("\n\n").slice(0, 2200);
+}
+
+function latestInstagramAltText(messages: ConnectorChatMessage[]): string {
+  const latest = [...messages].reverse().find((item) => item.role === "assistant");
+  if (!latest) return "";
+  const match = latest.content.match(
+    /(?:^|\n)\s*\*{0,2}Alt text\*{0,2}\s*[:：-]\s*([\s\S]*?)(?=\n\s*\*{0,2}(?:Notes|CTA)\*{0,2}\s*[:：-]|$)/i
+  );
+  return (match?.[1] || "").trim().slice(0, 1000);
 }
 
 export default function ConnectorChatPage() {
@@ -262,6 +277,7 @@ export default function ConnectorChatPage() {
             connectorSlug: slug,
             mediaAttachmentToken,
             draftedCaption: slug === "instagram" ? latestInstagramCaption(messages) : undefined,
+            draftedAltText: slug === "instagram" ? latestInstagramAltText(messages) : undefined,
           }),
         });
         const data = await res.json().catch(() => ({}));
