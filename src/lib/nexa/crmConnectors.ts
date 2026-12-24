@@ -121,7 +121,7 @@ export function getCrmAction(text: string): CrmAction {
   if (/\b(delete|remove|erase|trash|archive)\b/.test(t)) return "delete";
   if (/\b(update|edit|change|modify|rename|assign|move|mark|qualify|convert|merge)\b/.test(t)) return "update";
   if (/\b(create|add|new|make|log|record|schedule)\b/.test(t)) return "create";
-  if (/\b(search|find|list|show|get|fetch|read|check|review|count|lookup|look up|export)\b/.test(t)) return "read";
+  if (/\b(search|find|list|show|view|browse|inspect|get|fetch|read|check|review|summarize|count|lookup|look up|export)\b/.test(t)) return "read";
   return "unknown";
 }
 
@@ -209,11 +209,11 @@ export function buildCrmToolArgs(slug: string, text: string, tool: { slug: strin
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   const phone = capture(text, [/\b(?:phone|mobile|telephone)\s*(?:number)?\s*[:=]\s*([+()\d][+()\d .-]{5,24})/i]);
   const recordId = capture(text, [/\b(?:record\s+)?(?:id)\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i, /\b(?:record|contact|lead|deal|company|account)\s+(?:id|number)\s+([A-Za-z0-9_-]{4,80})/i]);
-  const fullNameRaw = capture(text, [/\b(?:contact|lead|person|customer|prospect)\s+(?:named|called)\s+["']?([^,\n;]+)["']?/i, /\bname\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
+  const fullNameRaw = capture(text, [/\b(?:contact|lead|person|customer|prospect)\s+(?:(?:named|called)\s+)?["']?([A-Z][^,\n;]{1,80})["']?/i, /\bname\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
   const fullName = fullNameRaw.replace(email, "").trim();
-  const company = capture(text, [/\bcompany\s*(?:name)?\s*[:=]\s*["']?([^,\n;]+)["']?/i, /\bfor\s+company\s+["']?([^,\n;]+)["']?/i]);
+  const company = capture(text, [/\bcompany\s*(?:name)?\s*[:=]\s*["']?([^,\n;]+)["']?/i, /\b(?:company|account|organisation|organization)\s+(?:(?:named|called)\s+)?["']?([A-Z][^,\n;]{1,80})["']?/i, /\bfor\s+company\s+["']?([^,\n;]+)["']?/i]);
   const website = text.match(/\bhttps?:\/\/[^\s,;]+/i)?.[0] || "";
-  const title = capture(text, [/\b(?:deal|opportunity|task|activity|appointment)\s+(?:named|called|titled)\s+["']?([^,\n;]+)["']?/i, /\btitle\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
+  const title = capture(text, [/\b(?:deal|opportunity|item|board|group|task|activity|appointment)\s+(?:(?:named|called|titled)\s+)?["']?([A-Z][^,\n;]{1,100})["']?/i, /\btitle\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
   const description = capture(text, [/\b(?:description|notes?|details?)\s*[:=]\s*([\s\S]+)$/i]).slice(0, 4000);
   const stage = capture(text, [/\b(?:stage|status)\s*(?:to|as|[:=])\s*["']?([^,\n;]+)["']?/i]);
   const amountMatch = text.match(/\b(?:amount|value|budget)\s*[:=]?\s*([$€£₹]?\s?\d[\d,.]*)/i);
@@ -221,7 +221,7 @@ export function buildCrmToolArgs(slug: string, text: string, tool: { slug: strin
   const currency = amountMatch?.[1]?.match(/[$€£₹]/)?.[0] || "";
   const dueDate = text.match(/\b(?:due|on|by)\s+(20\d{2}-\d{2}-\d{2})\b/i)?.[1] || "";
   const source = capture(text, [/\b(?:lead\s+)?source\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
-  const owner = capture(text, [/\b(?:owner|assign(?:ed)?\s+to)\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
+  const ownerId = capture(text, [/\bowner\s+id\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i, /\bassigned\s+to\s+id\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i]);
 
   for (const key of keys) {
     const k = key.toLowerCase();
