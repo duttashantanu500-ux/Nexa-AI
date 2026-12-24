@@ -23,6 +23,7 @@ import {
   saveConnectorThread,
   type ConnectorChatMessage,
 } from "@/lib/connectorChatStore";
+import { crmConnectorPrompt, getCrmAction, isCrmConnector } from "@/lib/nexa/crmConnectors";
 
 type TempAttachment = {
   name: string;
@@ -30,6 +31,7 @@ type TempAttachment = {
   size: number;
   dataUrl: string;
   file: File;
+  text?: string;
 };
 
 function uid() {
@@ -88,7 +90,8 @@ export default function ConnectorChatPage() {
       `If the user asks about other apps, suggest switching to that app chat.` +
       (slug === "instagram"
         ? " You are an Instagram Business/Creator content strategist. Draft natural, audience-aware captions. When drafting, use exactly these labeled sections: Caption: (caption text only), Hashtags: (relevant hashtags), Alt text: (optional accessibility description). Never invent product claims, engagement numbers, or account facts. Instagram captions must stay within 2,200 characters and no more than 30 hashtags. Explain that personal Instagram accounts are not supported by the publishing connection. Drafts are not published until the user reviews and approves the exact post. For DMs, require the real numeric Instagram-scoped recipient ID from an existing conversation; never guess from a username. Instagram cannot start new DM threads and Meta's messaging window can block replies, so never retry a closed-window failure automatically."
-        : "")
+        : "") +
+      (isCrmConnector(slug) ? " " + crmConnectorPrompt(slug) : "")
     );
   }, [name, slug]);
 
@@ -164,26 +167,39 @@ export default function ConnectorChatPage() {
     const next: TempAttachment[] = [];
     for (const file of Array.from(files).slice(0, 3)) {
       const isInstagram = slug === "instagram";
+      const isCrm = isCrmConnector(slug);
+      const isCrmText = isCrm && (
+        file.type === "text/csv" ||
+        file.type === "application/json" ||
+        file.type === "text/plain" ||
+        /\.(csv|json|txt)$/i.test(file.name)
+      );
       const isOk = isInstagram
-        ? (file.type === "image/jpeg" && /\\.jpe?g$/i.test(file.name)) ||
+        ? (file.type === "image/jpeg" && /\.jpe?g$/i.test(file.name)) ||
           (file.type === "application/pdf" && file.name.toLowerCase().endsWith(".pdf"))
-        : file.type.startsWith("image/") ||
+        : isCrmText ||
+          file.type.startsWith("image/") ||
           file.type === "application/pdf" ||
           file.name.toLowerCase().endsWith(".pdf");
       if (!isOk) {
         setError(isInstagram
           ? "Attach a JPEG photo to publish, or a PDF as a reference for caption drafting."
-          : "Only images and PDFs can be attached (temporary).");
+          : isCrm
+            ? "Attach an image, PDF, CSV, JSON, or TXT reference file."
+            : "Only images and PDFs can be attached (temporary).");
         continue;
       }
-      const maxBytes = isInstagram ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
+      const maxBytes = isInstagram ? 2.5 * 1024 * 1024 : isCrmText ? 1024 * 1024 : 4 * 1024 * 1024;
       if (file.size > maxBytes) {
         setError(isInstagram
           ? "Instagram photos must be under 2.5 MB."
-          : "Each file must be under 4 MB.");
+          : isCrmText
+            ? "CRM text reference files must be under 1 MB."
+            : "Each file must be under 4 MB.");
         continue;
       }
-      const dataUrl = await new Promise<string>((resolve, reject) => {
+      const textContent = isCrmText ? (await file.text()).slice(0, 30000) : undefined;
+      const dataUrl = isCrmText ? "" : await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ""));
         reader.onerror = () => reject(new Error("read failed"));
@@ -191,10 +207,13 @@ export default function ConnectorChatPage() {
       });
       next.push({
         name: file.name,
-        mime: file.type || "application/octet-stream",
+        mime: isCrmText
+          ? file.type || (file.name.toLowerCase().endsWith(".csv") ? "text/csv" : file.name.toLowerCase().endsWith(".json") ? "application/json" : "text/plain")
+          : file.type || "application/octet-stream",
         size: file.size,
         dataUrl,
         file,
+        ...(textContent ? { text: textContent } : {}),
       });
     }
     setAttachments((prev) => [...prev, ...next].slice(0, slug === "instagram" ? 1 : 3));
@@ -243,9 +262,12 @@ export default function ConnectorChatPage() {
             .join(", ")}. Do not assume long-term storage.]`;
       }
 
-      const writeIntent = slug === "instagram"
-        ? /\b(send|post|publish|share|upload|delete|remove|comment|reply|schedule|archive)\b/i.test(message)
-        : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
+      const crmAction = isCrmConnector(slug) ? getCrmAction(message) : "unknown";
+      const writeIntent = isCrmConnector(slug)
+        ? ["create", "update", "delete", "import"].includes(crmAction)
+        : slug === "instagram"
+          ? /\b(send|post|publish|share|upload|delete|remove|comment|reply|schedule|archive)\b/i.test(message)
+          : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
       const readIntent =
         /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
 
@@ -310,6 +332,13 @@ export default function ConnectorChatPage() {
               .filter((a) => a.mime === "image/jpeg" || a.mime === "application/pdf")
               .slice(0, 1)
               .map((a) => a.dataUrl),
+            documents: isCrmConnector(slug)
+              ? turnAttachments.filter((a) => a.text).slice(0, 3).map((a) => ({
+                  name: a.name,
+                  mime: a.mime,
+                  text: a.text,
+                }))
+              : [],
             userName: loadOperatorState().user?.name,
           }),
         });
@@ -517,7 +546,7 @@ export default function ConnectorChatPage() {
                 <input
                   ref={fileRef}
                   type="file"
-                  accept={slug === "instagram" ? "image/jpeg,.jpg,.jpeg,application/pdf,.pdf" : "image/*,application/pdf,.pdf"}
+                  accept={slug === "instagram" ? "image/jpeg,.jpg,.jpeg,application/pdf,.pdf" : isCrmConnector(slug) ? "image/*,application/pdf,.pdf,text/csv,.csv,application/json,.json,text/plain,.txt" : "image/*,application/pdf,.pdf"}
                   multiple
                   className="hidden"
                   onChange={(e) => void onPickFiles(e.target.files)}
