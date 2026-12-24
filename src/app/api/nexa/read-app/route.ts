@@ -149,7 +149,15 @@ export async function POST(req: NextRequest) {
         }, { status: 404 });
       }
       toolSlug = best.slug;
-      args = buildCrmReadArgs(message, best);
+      const prepared = buildCrmReadArgs(message, best);
+      if (prepared.missingRequired.length) {
+        return NextResponse.json({
+          ok: false,
+          needsClarification: true,
+          error: "This CRM read action needs: " + prepared.missingRequired.join(", ") + ".",
+        }, { status: 400 });
+      }
+      args = prepared.args;
     } else if (!toolSlug) {
       const tools = await discoverToolsForToolkit(match.toolkit, message);
       const ranked = [...tools].sort(
