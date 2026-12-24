@@ -487,7 +487,7 @@ export async function buildExecutionPlan(params: {
       }
       const createId = "step_" + (++i);
       steps.push({
-        id: "step_" + (++i),
+        id: createId,
         title: "Prepare Instagram photo post",
         toolkit: "instagram",
         toolSlug: "INSTAGRAM_POST_IG_USER_MEDIA",
