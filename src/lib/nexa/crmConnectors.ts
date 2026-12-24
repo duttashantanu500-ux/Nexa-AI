@@ -10,7 +10,7 @@ const CRM_PROFILES: CrmProfile[] = [
   { slug: "hubspot", name: "HubSpot", entities: [
     { key: "contacts", aliases: ["contact", "contacts", "person", "people", "customer", "customers"] },
     { key: "companies", aliases: ["company", "companies", "organisation", "organization", "business"] },
-    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities"] },
+    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities", "pipeline"] },
     { key: "tickets", aliases: ["ticket", "tickets", "support ticket"] },
     { key: "tasks", aliases: ["task", "tasks", "follow up", "follow-up"] },
     { key: "notes", aliases: ["note", "notes"] },
@@ -26,7 +26,7 @@ const CRM_PROFILES: CrmProfile[] = [
   { slug: "pipedrive", name: "Pipedrive", entities: [
     { key: "persons", aliases: ["person", "persons", "contact", "contacts", "customer", "customers"] },
     { key: "organizations", aliases: ["organization", "organisations", "organisation", "organizations", "company", "companies"] },
-    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities"] },
+    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities", "pipeline"] },
     { key: "activities", aliases: ["activity", "activities", "task", "tasks", "call", "meeting", "follow up"] },
     { key: "products", aliases: ["product", "products"] },
   ], workflows: "Use Persons and Organizations for CRM records, Deals for pipeline, Activities for calls/meetings/follow-ups, and Products for catalog items. Pipedrive associations use numeric IDs; resolve or request exact IDs instead of guessing." },
@@ -34,7 +34,7 @@ const CRM_PROFILES: CrmProfile[] = [
     { key: "leads", aliases: ["lead", "leads", "prospect", "prospects"] },
     { key: "contacts", aliases: ["contact", "contacts", "person", "people", "customer", "customers"] },
     { key: "accounts", aliases: ["account", "accounts", "company", "companies", "organisation", "organization"] },
-    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities"] },
+    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities", "pipeline"] },
     { key: "tasks", aliases: ["task", "tasks", "follow up", "follow-up"] },
     { key: "calls", aliases: ["call", "calls"] },
     { key: "notes", aliases: ["note", "notes"] },
@@ -42,7 +42,7 @@ const CRM_PROFILES: CrmProfile[] = [
   { slug: "freshsales", name: "Freshsales", entities: [
     { key: "contacts", aliases: ["contact", "contacts", "person", "people", "customer", "customers"] },
     { key: "accounts", aliases: ["account", "accounts", "company", "companies", "organisation", "organization"] },
-    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities"] },
+    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities", "pipeline"] },
     { key: "tasks", aliases: ["task", "tasks", "follow up", "follow-up"] },
     { key: "appointments", aliases: ["appointment", "appointments", "meeting", "meetings"] },
   ], workflows: "Use Contacts and Accounts for customer records, Deals for sales pipeline, and Tasks/Appointments for follow-up. Do not infer lifecycle stage, territory, owner, or account associations." },
@@ -56,7 +56,7 @@ const CRM_PROFILES: CrmProfile[] = [
   { slug: "attio", name: "Attio", entities: [
     { key: "people", aliases: ["person", "people", "contact", "contacts", "customer", "customers"] },
     { key: "companies", aliases: ["company", "companies", "organisation", "organization", "business"] },
-    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities"] },
+    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities", "pipeline"] },
     { key: "lists", aliases: ["list", "lists"] },
     { key: "notes", aliases: ["note", "notes", "comment", "comments"] },
     { key: "tasks", aliases: ["task", "tasks", "to-do", "todo"] },
@@ -71,7 +71,7 @@ const CRM_PROFILES: CrmProfile[] = [
   { slug: "zendesksell", name: "Zendesk Sell", entities: [
     { key: "leads", aliases: ["lead", "leads", "prospect", "prospects"] },
     { key: "contacts", aliases: ["contact", "contacts", "person", "people", "customer", "customers"] },
-    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities"] },
+    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities", "pipeline"] },
     { key: "tasks", aliases: ["task", "tasks", "follow up", "follow-up"] },
     { key: "appointments", aliases: ["appointment", "appointments", "meeting", "meetings"] },
   ], workflows: "Use Leads for prospects, Contacts for people, Deals for pipeline, and Tasks/Appointments for follow-up. Keep lead and contact records distinct and never infer deal stage, owner, or relationship IDs." },
@@ -209,7 +209,8 @@ export function buildCrmToolArgs(slug: string, text: string, tool: { slug: strin
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   const phone = capture(text, [/\b(?:phone|mobile|telephone)\s*(?:number)?\s*[:=]\s*([+()\d][+()\d .-]{5,24})/i]);
   const recordId = capture(text, [/\b(?:record\s+)?(?:id)\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i, /\b(?:record|contact|lead|deal|company|account)\s+(?:id|number)\s+([A-Za-z0-9_-]{4,80})/i]);
-  const fullName = capture(text, [/\b(?:contact|lead|person|customer|prospect)\s+(?:named|called)\s+["']?([^,\n;]+)["']?/i, /\bname\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
+  const fullNameRaw = capture(text, [/\b(?:contact|lead|person|customer|prospect)\s+(?:named|called)\s+["']?([^,\n;]+)["']?/i, /\bname\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
+  const fullName = fullNameRaw.replace(email, "").trim();
   const company = capture(text, [/\bcompany\s*(?:name)?\s*[:=]\s*["']?([^,\n;]+)["']?/i, /\bfor\s+company\s+["']?([^,\n;]+)["']?/i]);
   const website = text.match(/\bhttps?:\/\/[^\s,;]+/i)?.[0] || "";
   const title = capture(text, [/\b(?:deal|opportunity|task|activity|appointment)\s+(?:named|called|titled)\s+["']?([^,\n;]+)["']?/i, /\btitle\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
@@ -240,7 +241,7 @@ export function buildCrmToolArgs(slug: string, text: string, tool: { slug: strin
     else if (/^(stage|stage_name|status|deal_stage)$/.test(k)) value = stage || undefined;
     else if (/^(due_date|due_at|date|close_date|expected_close_date)$/.test(k)) value = dueDate || undefined;
     else if (/^(lead_source|source)$/.test(k)) value = source || undefined;
-    else if (/^(owner|owner_name|assigned_to|assignee)$/.test(k)) value = owner || undefined;
+    else if (/^(owner_id|assignee_id|assigned_to_id)$/.test(k)) value = ownerId || undefined;
     if (value !== undefined && value !== "") args[key] = value;
   }
 
