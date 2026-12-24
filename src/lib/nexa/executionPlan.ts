@@ -407,12 +407,22 @@ export async function buildExecutionPlan(params: {
         text.match(/\b(?:saying|with|message|text)\s*[:：]?\s*["']?([\s\S]+?)["']?$/i) ||
         text.match(/:\s*["'](.+?)["']\s*$/) ||
         text.match(/:\s*([\s\S]+)$/);
-      const commentBody = (bodyMatch?.[1] || "").trim().slice(0, 300);
+      const commentBody = (bodyMatch?.[1] || "").trim();
+      const commentHashtags = commentBody.match(/#[\p{L}\p{N}_]+/gu) || [];
+      const commentUrls = commentBody.match(/https?:\/\/\S+/gi) || [];
+      const isAllCaps = /[A-Za-z]/.test(commentBody) && commentBody === commentBody.toUpperCase();
       const isReply = /\breply\b/i.test(text);
-      if (!commentId || !commentBody) {
+      if (
+        !commentId ||
+        !commentBody ||
+        commentBody.length > 300 ||
+        commentHashtags.length > 4 ||
+        commentUrls.length > 1 ||
+        isAllCaps
+      ) {
         needsClarification = isReply
           ? "To reply, provide the numeric Instagram comment ID and the exact reply text (for example: reply to comment 123456789 saying Thanks for sharing)."
-          : "To comment, provide the numeric Instagram media ID and the exact comment text. Nothing has been posted.";
+          : "To comment, provide the numeric Instagram media ID and text of 300 characters or fewer (maximum 4 hashtags and 1 URL; avoid all-caps comments). Nothing has been posted.";
         continue;
       }
       steps.push({
