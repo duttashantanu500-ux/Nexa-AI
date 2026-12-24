@@ -184,7 +184,7 @@ function capture(text: string, patterns: RegExp[]): string {
 export function buildCrmReadArgs(
   text: string,
   tool: { parameters?: unknown }
-): Record<string, unknown> {
+): { args: Record<string, unknown>; missingRequired: string[] } {
   const schema = schemaProperties(tool.parameters);
   const args: Record<string, unknown> = {};
   const query = capture(text, [
@@ -198,7 +198,7 @@ export function buildCrmReadArgs(
     else if (/^(email|email_address)$/.test(normalized) && email) args[key] = email;
     else if (/^(limit|page_size|per_page|max_results)$/.test(normalized)) args[key] = 20;
   }
-  return args;
+  return { args, missingRequired: schema.required.filter((key) => args[key] === undefined) };
 }
 
 export function buildCrmToolArgs(slug: string, text: string, tool: { slug: string; parameters?: unknown }): { args: Record<string, unknown>; missingRequired: string[]; schemaAvailable: boolean; entity?: string } {
