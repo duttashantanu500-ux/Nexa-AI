@@ -53,9 +53,9 @@ function isReadIntent(text: string): boolean {
 }
 
 function isWriteIntent(text: string): boolean {
-  return /\b(send|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive)\b/i.test(
-    text
-  );
+  const crmAction = getCrmAction(text);
+  if (crmAction !== "unknown" && crmAction !== "read") return true;
+  return /\\b(send|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record)\\b/i.test(text);
 }
 
 function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number {
