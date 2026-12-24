@@ -211,13 +211,25 @@ export async function POST(req: NextRequest) {
     if (!result.ok || verified.status === "failed") {
       const instagramAccountHelp =
         match.toolkit === "instagram" &&
-        /permission|unsupported|business|creator|professional|account type/i.test(verified.summary)
-          ? " Instagram connections require a Business or Creator account linked through Meta, with the permissions needed for this action."
+        /unsupported|personal account|business account|creator account|account type/i.test(verified.summary)
+          ? " Instagram connections require a Business or Creator account linked through Meta."
+          : "";
+      const instagramCommentsHelp =
+        match.toolkit === "instagram" &&
+        /instagram_manage_comments|permission|scope/i.test(verified.summary) &&
+        /COMMENT/i.test(toolSlug)
+          ? " Comment access needs Meta comment-management permission on this connection."
+          : "";
+      const instagramMessagesHelp =
+        match.toolkit === "instagram" &&
+        /instagram_business_manage_messages|permission|scope/i.test(verified.summary) &&
+        /MESSAGE|CONVERSATION/i.test(toolSlug)
+          ? " Inbox access needs Meta messaging permission on this connection."
           : "";
       return NextResponse.json({
         ok: false,
         status: "failed",
-        error: `${verified.summary}${instagramAccountHelp}`,
+        error: `${verified.summary}${instagramAccountHelp}${instagramCommentsHelp}${instagramMessagesHelp}`,
         toolSlug,
         toolkit: match.toolkit,
       });
