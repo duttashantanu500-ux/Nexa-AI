@@ -201,6 +201,23 @@ export async function POST(req: NextRequest) {
         /2534022|outside.*window|messaging window|cannot initiate/i.test(error || "")
       ) {
         error = "Instagram could not send this DM because the conversation is not currently open for replies. Ask the person to message your account again, then review and send a new reply.";
+      } else if (
+        toolkit === "instagram" &&
+        /INSTAGRAM_POST_IG_COMMENT_REPLIES|INSTAGRAM_POST_IG_MEDIA_COMMENTS/.test(toolSlug) &&
+        /permission|scope|instagram_manage_comments/i.test(error || "")
+      ) {
+        error = "Meta has not granted comment-management permission for this connection. The comment was not sent; an approved Meta app with that permission may be required.";
+      } else if (
+        toolkit === "instagram" &&
+        toolSlug === "INSTAGRAM_SEND_TEXT_MESSAGE" &&
+        /permission|scope|instagram_business_manage_messages/i.test(error || "")
+      ) {
+        error = "This Instagram connection does not have messaging permission. No DM was sent; the Meta connection needs the approved messaging permission.";
+      } else if (
+        toolkit === "instagram" &&
+        /unsupported|personal account|business account|creator account/i.test(error || "")
+      ) {
+        error = "Instagram publishing and messaging require a Business or Creator account linked through Meta.";
       }
       if (/required|missing|invalid|channel|parent/i.test(error || "")) {
         error = `${error} Try including the channel (#name), email, or page in your plan.`;
