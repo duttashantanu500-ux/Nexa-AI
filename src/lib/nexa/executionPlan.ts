@@ -383,7 +383,7 @@ export async function buildExecutionPlan(params: {
         needsClarification = "Instagram allows up to 30 hashtags per caption. Remove a few hashtags and try again.";
         continue;
       }
-      const createId = \`step_\${++i}\`;
+      const createId = "step_" + (++i);
       steps.push({
         id: "step_" + (++i),
         title: "Prepare Instagram photo post",
