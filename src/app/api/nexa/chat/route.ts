@@ -215,7 +215,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (connector && isCrmConnector(connector.slug)) {
-      system += "\\n\\n" + crmConnectorPrompt(connector.slug);
+      system += "\n\n" + crmConnectorPrompt(connector.slug);
     }
 
     if (connector?.slug === "instagram") {
