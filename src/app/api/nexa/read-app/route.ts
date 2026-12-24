@@ -28,6 +28,14 @@ function scoreReadTool(slug: string, name: string, text: string): number {
   if (/profile|assistant|cse|admin|settings|watch|batch|label/i.test(blob))
     score -= 15;
   const t = text.toLowerCase();
+  if (/^instagram/.test(blob) || /instagram/.test(blob)) {
+    if (/recent|latest|my posts|feed|media|photos|reels/.test(t) && /GET_IG_USER_MEDIA|GET_USER_MEDIA/.test(blob)) score += 45;
+    if (/profile|account info|username|followers/.test(t) && /GET_USER_INFO/.test(blob)) score += 45;
+    if (/insight|analytics|reach|engagement/.test(t) && /GET_USER_INSIGHTS|GET_IG_MEDIA_INSIGHTS/.test(blob)) score += 45;
+    if (/comments/.test(t) && /GET_IG_MEDIA_COMMENTS|GET_POST_COMMENTS/.test(blob)) score += 45;
+    if (/direct message|\\bdm\\b|conversations/.test(t) && /LIST_ALL_CONVERSATIONS|GET_PAGE_CONVERSATIONS/.test(blob)) score += 45;
+    if (/messages/.test(t) && /LIST_ALL_MESSAGES/.test(blob)) score += 45;
+  }
   for (const term of t.split(/\s+/)) {
     if (term.length > 2 && blob.includes(term)) score += 2;
   }
@@ -147,6 +155,20 @@ export async function POST(req: NextRequest) {
     const args: Record<string, unknown> = {};
     if (toolSlug === "GMAIL_FETCH_EMAILS") args.max_results = 10;
     if (toolSlug === "NOTION_SEARCH") args.query = "";
+    if (/^INSTAGRAM_GET_IG_USER_MEDIA$|^INSTAGRAM_GET_USER_MEDIA$/i.test(toolSlug)) {
+      args.ig_user_id = "me";
+      args.fields = "id,media_type,media_url,permalink,caption,timestamp,like_count,comments_count";
+      args.limit = 10;
+    }
+    if (/^INSTAGRAM_GET_USER_INFO$/i.test(toolSlug)) args.ig_user_id = "me";
+    if (/^INSTAGRAM_GET_USER_INSIGHTS$/i.test(toolSlug)) {
+      args.ig_user_id = "me";
+      args.metric = /follower/i.test(message) ? "follower_count" : "reach,profile_views";
+      args.period = "day";
+    }
+    if (/^INSTAGRAM_GET_IG_USER_CONTENT_PUBLISHING_LIMIT$/i.test(toolSlug)) {
+      args.ig_user_id = "me";
+    }
 
     const result = await executeComposioTool({
       toolSlug,
@@ -163,10 +185,15 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.ok || verified.status === "failed") {
+      const instagramAccountHelp =
+        match.toolkit === "instagram" &&
+        /permission|unsupported|business|creator|professional|account type/i.test(verified.summary)
+          ? " Instagram connections require a Business or Creator account linked through Meta, with the permissions needed for this action."
+          : "";
       return NextResponse.json({
         ok: false,
         status: "failed",
-        error: verified.summary,
+        error: `${verified.summary}${instagramAccountHelp}`,
         toolSlug,
         toolkit: match.toolkit,
       });
