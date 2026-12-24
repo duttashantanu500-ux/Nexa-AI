@@ -684,7 +684,7 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
       .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password/i.test(key))
       .slice(0, 10)
       .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value));
-    if (previewFields.length) lines.push("\\nCRM record preview:\\n" + previewFields.join("\\n"));
+    if (previewFields.length) lines.push("\nCRM record preview:\n" + previewFields.join("\n"));
   }
   const instagramPrepare = plan.steps.find(
     (step) => step.toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA"
