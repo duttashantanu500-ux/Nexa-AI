@@ -300,3 +300,61 @@ export async function claimTaskStep(params: {
       : {};
   return { ok: true, args: storedArgs, requiresApproval };
 }
+
+
+/** Resolve the container ID from the completed, owner-scoped Instagram prepare step. */
+export async function getInstagramContainerIdFromPreviousStep(params: {
+  taskId: string;
+  stepIndex: number;
+  userId: string;
+}): Promise<string | null> {
+  if (!params.taskId || !params.userId || params.stepIndex < 1) return null;
+  const sb = adminDb();
+  if (!sb) return null;
+  try {
+    const { data, error } = await sb
+      .from("nexa_task_steps")
+      .select("tool_slug, status, result")
+      .eq("task_id", params.taskId)
+      .eq("step_index", params.stepIndex - 1)
+      .eq("user_id", params.userId)
+      .maybeSingle();
+    if (
+      error ||
+      !data ||
+      data.tool_slug !== "INSTAGRAM_POST_IG_USER_MEDIA" ||
+      data.status !== "completed"
+    ) return null;
+
+    const findId = (value: unknown, depth = 0): string => {
+      if (depth > 8 || value == null) return "";
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          const found = findId(item, depth + 1);
+          if (found) return found;
+        }
+        return "";
+      }
+      if (typeof value !== "object") return "";
+      const object = value as Record<string, unknown>;
+      for (const key of ["id", "creation_id", "container_id"]) {
+        const candidate = object[key];
+        if (typeof candidate === "string" && /^\\d{8,30}$/.test(candidate)) return candidate;
+        if (typeof candidate === "number" && Number.isSafeInteger(candidate)) {
+          const numeric = String(candidate);
+          if (/^\\d{8,30}$/.test(numeric)) return numeric;
+        }
+      }
+      for (const [key, nested] of Object.entries(object)) {
+        if (/token|secret|url|caption|text/i.test(key)) continue;
+        const found = findId(nested, depth + 1);
+        if (found) return found;
+      }
+      return "";
+    };
+
+    return findId(data.result) || null;
+  } catch {
+    return null;
+  }
+}
