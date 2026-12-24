@@ -181,6 +181,11 @@ export async function POST(req: NextRequest) {
     if (/^INSTAGRAM_GET_IG_USER_CONTENT_PUBLISHING_LIMIT$/i.test(toolSlug)) {
       args.ig_user_id = "me";
     }
+    if (/^INSTAGRAM_LIST_ALL_CONVERSATIONS$/i.test(toolSlug)) {
+      args.user_id = "me";
+      args.limit = 25;
+      args.fields = "id,participants,updated_time";
+    }
 
     const resolved = await resolveToolArgs({
       userId,
