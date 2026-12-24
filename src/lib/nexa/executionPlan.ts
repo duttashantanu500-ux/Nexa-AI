@@ -400,7 +400,8 @@ export async function buildExecutionPlan(params: {
     if (
       write &&
       app.slug === "instagram" &&
-      /\b(comment|reply)\b/i.test(text)
+      /\b(comment|reply)\b/i.test(text) &&
+      !/\b(dm|direct message|conversation|inbox)\b/i.test(text)
     ) {
       const commentId = text.match(/([0-9]{8,30})/)?.[1] || "";
       const bodyMatch =
@@ -445,7 +446,7 @@ export async function buildExecutionPlan(params: {
     if (
       write &&
       app.slug === "instagram" &&
-      /\b(dm|direct message)\b/i.test(text)
+      /\b(dm|direct message|conversation|inbox)\b/i.test(text)
     ) {
       const recipientId = text.match(/([0-9]{8,30})/)?.[1] || "";
       const bodyMatch =
