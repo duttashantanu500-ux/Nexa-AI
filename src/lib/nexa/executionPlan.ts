@@ -55,7 +55,7 @@ function isReadIntent(text: string): boolean {
 function isWriteIntent(text: string): boolean {
   const crmAction = getCrmAction(text);
   if (crmAction !== "unknown" && crmAction !== "read") return true;
-  return /\\b(send|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record)\\b/i.test(text);
+  return /\b(send|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record)\b/i.test(text);
 }
 
 function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number {
@@ -367,8 +367,8 @@ export async function buildExecutionPlan(params: {
         : undefined;
       const crmReadScore = crmReadTool ? scoreCrmTool(app.slug, text, crmReadTool) : -100;
       const selectedCrmReadTool = crmReadScore >= 40 ? crmReadTool : undefined;
-      if (isCrmConnector(app.slug) && getCrmEntity(app.slug, text) && !selectedCrmReadTool) {
-        needsClarification = "I couldn't find a matching read action for that record type in this connected CRM. Nothing was changed. Try a more specific read request or check the app's available permissions.";
+      if (isCrmConnector(app.slug) && !selectedCrmReadTool) {
+        needsClarification = "Specify the CRM record type you want to read (for example, contacts, leads, companies/accounts, deals/opportunities, tasks, or activities). I won't choose an unrelated record list.";
         continue;
       }
       const instagramTool = app.slug === "instagram"
