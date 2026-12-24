@@ -402,7 +402,7 @@ export async function buildExecutionPlan(params: {
         status: "pending",
       });
       steps.push({
-        id: \`step_\${++i}\`,
+        id: "step_" + (++i),
         title: "Publish Instagram photo",
         toolkit: "instagram",
         toolSlug: "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
