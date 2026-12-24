@@ -57,6 +57,8 @@ test("Instagram photo publishing is a two-step, approval-gated container workflo
   assert.match(planner, /numeric Instagram-scoped ID/);
   assert.match(planner, /TextEncoder\(\)/);
   assert.match(planner, /Reels, Stories, and carousels are not enabled/);
+  assert.match(planner, /commentHashtags\.length > 4/);
+  assert.match(planner, /commentUrls\.length > 1/);
   assert.match(planner, /numeric Instagram media ID/);
   assert.match(planner, /image_file: params\.mediaAttachment/);
   assert.match(planner, /alt_text: params\.draftedAltText/);
@@ -68,6 +70,8 @@ test("Instagram photo publishing is a two-step, approval-gated container workflo
   assert.match(planRoute, /draftedCaption:/);
   assert.match(planRoute, /draftedAltText:/);
   assert.match(executor, /getInstagramContainerIdFromPreviousStep/);
+  assert.match(executor, /instagramConversationContainsRecipient/);
+  assert.match(executor, /INSTAGRAM_LIST_ALL_CONVERSATIONS/);
   assert.match(executor, /conversation is not currently open for replies/);
   assert.match(tasks, /prepared\.status !== "completed"/);
   assert.match(tasks, /Prepare the Instagram photo successfully before approving publication/);
