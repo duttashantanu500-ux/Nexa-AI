@@ -359,6 +359,11 @@ export default function ConnectorChatPage() {
               )}
               {meta?.category ? ` · ${meta.category}` : ""}
             </p>
+            {slug === "instagram" && (
+              <p className="mt-1 text-[11px] text-zinc-500">
+                Publishing needs an Instagram Business or Creator account. JPEG photos are reviewed before anything is posted.
+              </p>
+            )}
           </div>
           {!isConnected && (
             <Link
