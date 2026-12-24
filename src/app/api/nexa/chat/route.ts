@@ -77,20 +77,30 @@ export async function POST(req: NextRequest) {
     const message = String(body.message || "").trim();
     const imageInputs: { mimeType: string; data: string }[] = [];
     if (Array.isArray(body.images)) {
-      for (const raw of body.images.slice(0, 1)) {
-        const prefix = "data:image/jpeg;base64,";
-        if (typeof raw !== "string" || !raw.startsWith(prefix)) {
-          return NextResponse.json({ ok: false, error: "Attach a JPEG photo to use image understanding." }, { status: 415 });
+      for (const raw of body.images.slice(0, 3)) {
+        if (typeof raw !== "string") {
+          return NextResponse.json({ ok: false, error: "That attachment could not be read." }, { status: 400 });
+        }
+        const prefix = raw.startsWith("data:image/jpeg;base64,")
+          ? "data:image/jpeg;base64,"
+          : raw.startsWith("data:application/pdf;base64,")
+            ? "data:application/pdf;base64,"
+            : "";
+        if (!prefix) {
+          return NextResponse.json({ ok: false, error: "Attach a JPEG photo or PDF to use it as a reference." }, { status: 415 });
         }
         const encoded = raw.slice(prefix.length);
         if (!/^[A-Za-z0-9+/=]+$/.test(encoded)) {
-          return NextResponse.json({ ok: false, error: "That photo could not be read." }, { status: 400 });
+          return NextResponse.json({ ok: false, error: "That attachment could not be read." }, { status: 400 });
         }
         const byteLength = Buffer.from(encoded, "base64").byteLength;
         if (byteLength <= 0 || byteLength > 2.5 * 1024 * 1024) {
-          return NextResponse.json({ ok: false, error: "Each photo must be under 2.5 MB." }, { status: 413 });
+          return NextResponse.json({ ok: false, error: "Each attachment must be under 2.5 MB." }, { status: 413 });
         }
-        imageInputs.push({ mimeType: "image/jpeg", data: encoded });
+        imageInputs.push({
+          mimeType: prefix.startsWith("data:image") ? "image/jpeg" : "application/pdf",
+          data: encoded,
+        });
       }
     }
     if (!message) {
