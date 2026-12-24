@@ -221,7 +221,9 @@ export async function POST(req: NextRequest) {
         "Keep captions within 2,200 characters and hashtags at 30 or fewer. Never invent account metrics, product claims, or post results. " +
         "A photo post is a two-step operation: prepare a media container, then publish that exact container. " +
         "Both steps require explicit approval in Activity. Never claim a post is published until the publish step returns a verified result. " +
-        "Only JPEG photos are currently accepted by the photo-post flow. Personal Instagram accounts are not supported; Business or Creator accounts are required.";
+        "Only JPEG photos are currently accepted by the photo-post flow. Personal Instagram accounts are not supported; Business or Creator accounts are required. " +
+        "For DMs, use a recipient's real Instagram-scoped ID from an existing conversation, never a username or guessed ID. Instagram cannot start a new DM thread; replies are subject to Meta's messaging window. " +
+        "If Meta reports the messaging window is closed, explain that the recipient must message the account again; do not retry automatically.";
     }
 
     if (connectedLabels.length) {
