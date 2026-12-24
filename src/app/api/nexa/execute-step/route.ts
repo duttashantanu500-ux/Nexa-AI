@@ -237,6 +237,13 @@ export async function POST(req: NextRequest) {
           status: "completed",
           resultSummary: "Instagram photo published and verified.",
         });
+      } else if (isWriteToolSlug(toolSlug)) {
+        await updateTaskStatus({
+          taskId,
+          userId: auth.userId,
+          status: "completed",
+          resultSummary: verified.summary,
+        });
       }
     }
 
