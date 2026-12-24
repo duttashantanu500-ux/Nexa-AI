@@ -9,6 +9,8 @@ export type ConnectorChatMessage = {
   createdAt: string;
   /** Filenames only — never store file bytes */
   attachmentNames?: string[];
+  /** In-memory preview only; saveConnectorThread deliberately strips image bytes. */
+  attachmentPreviewUrls?: string[];
 };
 
 export type ConnectorChatThread = {
