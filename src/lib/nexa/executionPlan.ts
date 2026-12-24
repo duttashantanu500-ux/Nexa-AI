@@ -326,8 +326,8 @@ export async function buildExecutionPlan(params: {
   for (const app of apps) {
     if (!connected.has(app.slug)) {
       steps.push({
-        id: \`step_\${++i}\`,
-        title: \`Connect \${app.name || app.slug}\`,
+        id: `step_${++i}`,
+        title: `Connect ${app.name || app.slug}`,
         toolkit: app.slug,
         requiresConnection: true,
         requiresApproval: false,
@@ -384,8 +384,8 @@ export async function buildExecutionPlan(params: {
                     ? { ig_user_id: "me" }
                     : {};
       steps.push({
-        id: \`step_\${++i}\`,
-        title: tool ? \`\${tool.name}\` : \`Read from \${app.name || app.slug}\`,
+        id: `step_${++i}`,
+        title: tool ? `${tool.name}` : `Read from ${app.name || app.slug}`,
         toolkit: app.slug,
         toolSlug: tool?.slug,
         args: defaultArgs,
