@@ -8,6 +8,7 @@ import { composioUserId } from "@/lib/composio/client";
 import { createTaskFromPlan } from "@/lib/nexa/taskStore";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
+import { verifyInstagramMediaToken } from "@/lib/composio/stagedInstagramMedia";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,7 +74,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const plan = await buildExecutionPlan({ text, connectedSlugs });
+    const mediaAttachmentToken =
+      typeof body.mediaAttachmentToken === "string" ? body.mediaAttachmentToken : "";
+    const mediaAttachment = mediaAttachmentToken
+      ? verifyInstagramMediaToken(mediaAttachmentToken, auth.userId)
+      : undefined;
+    if (mediaAttachmentToken && !mediaAttachment) {
+      return NextResponse.json(
+        { ok: false, error: "That Instagram photo upload has expired. Attach the photo again." },
+        { status: 403 }
+      );
+    }
+
+    const plan = await buildExecutionPlan({
+      text,
+      connectedSlugs,
+      preferredToolkit: connector?.slug,
+      mediaAttachment,
+    });
 
     if (
       connector &&
