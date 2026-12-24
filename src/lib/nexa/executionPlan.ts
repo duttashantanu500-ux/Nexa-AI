@@ -267,6 +267,7 @@ export async function buildExecutionPlan(params: {
   preferredToolkit?: string;
   mediaAttachment?: { name: string; mimetype: "image/jpeg"; s3key: string };
   draftedCaption?: string;
+  draftedAltText?: string;
 }): Promise<ExecutionPlan> {
   const text = String(params.text || "").trim();
   const connected = new Set(
@@ -401,6 +402,7 @@ export async function buildExecutionPlan(params: {
         args: {
           ig_user_id: "me",
           caption,
+          ...(params.draftedAltText ? { alt_text: params.draftedAltText.slice(0, 1000) } : {}),
           image_file: params.mediaAttachment,
         },
         requiresConnection: true,
@@ -498,6 +500,8 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     const image = instagramPrepare.args.image_file as { name?: string } | undefined;
     if (image?.name) lines.push(`\\nPhoto: ${image.name}`);
     if (caption) lines.push(`Caption preview:\\n${caption}`);
+    const altText = String(instagramPrepare.args.alt_text || "");
+    if (altText) lines.push(`Alt text preview: ${altText}`);
   }
   if (plan.missingApps.length) {
     lines.push(
