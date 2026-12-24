@@ -464,7 +464,16 @@ export async function buildExecutionPlan(params: {
     if (
       write &&
       app.slug === "instagram" &&
-      /\b(post|publish|share|upload|reel|feed)\b/i.test(text) &&
+      /\b(reel|story|stories|carousel)\b/i.test(text)
+    ) {
+      needsClarification = "This Instagram chat currently supports single-photo feed posts. Reels, Stories, and carousels are not enabled in this workflow yet. Nothing has been uploaded or published.";
+      continue;
+    }
+
+    if (
+      write &&
+      app.slug === "instagram" &&
+      /\b(post|publish|share|upload|feed)\b/i.test(text) &&
       !/\b(comment|reply|dm|direct message)\b/i.test(text)
     ) {
       const captionMatch = text.match(/\bcaption\s*[:：]\s*([\s\S]+)$/i);
