@@ -18,7 +18,7 @@ test("CRM batch one defines exactly the ten selected connectors", async () => {
   assert.match(crm, /CRM_BATCH_ONE_SLUGS/);
   assert.match(crm, /Close is lead-centric/);
   assert.match(crm, /Attio record attributes are workspace-defined/);
-  assert.match(crm, /Monday CRM is board\\/item\\/column based/);
+  assert.ok(crm.includes("Monday CRM is board/item/column based"));
   assert.match(crm, /Pipedrive associations use numeric IDs/);
 });
 
