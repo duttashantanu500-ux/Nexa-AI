@@ -29,6 +29,7 @@ type TempAttachment = {
   mime: string;
   size: number;
   dataUrl: string;
+  file: File;
 };
 
 function uid() {
@@ -60,7 +61,10 @@ export default function ConnectorChatPage() {
       `Help the user with tasks related to ${name}. ` +
       `Do not claim actions were executed unless a real tool run happened. ` +
       `Prefer clear steps: draft → review → approve → run for writes. ` +
-      `If the user asks about other apps, suggest switching to that app chat.`
+      `If the user asks about other apps, suggest switching to that app chat.` +
+      (slug === "instagram"
+        ? " You are an Instagram Business/Creator content strategist. Draft natural, audience-aware captions; offer a hook, caption, a small relevant hashtag set, and optional alt text. Never invent product claims, engagement numbers, or account facts. Instagram captions must stay within 2,200 characters and no more than 30 hashtags. Explain that personal Instagram accounts are not supported by the publishing connection. Drafts are not published until the user reviews and approves the exact post."
+        : "")
     );
   }, [name]);
 
@@ -135,16 +139,23 @@ export default function ConnectorChatPage() {
     if (!files?.length) return;
     const next: TempAttachment[] = [];
     for (const file of Array.from(files).slice(0, 3)) {
-      const isOk =
-        file.type.startsWith("image/") ||
-        file.type === "application/pdf" ||
-        file.name.toLowerCase().endsWith(".pdf");
+      const isInstagram = slug === "instagram";
+      const isOk = isInstagram
+        ? file.type === "image/jpeg" && /\\.jpe?g$/i.test(file.name)
+        : file.type.startsWith("image/") ||
+          file.type === "application/pdf" ||
+          file.name.toLowerCase().endsWith(".pdf");
       if (!isOk) {
-        setError("Only images and PDFs can be attached (temporary).");
+        setError(isInstagram
+          ? "Instagram photo publishing currently accepts JPEG photos (.jpg or .jpeg)."
+          : "Only images and PDFs can be attached (temporary).");
         continue;
       }
-      if (file.size > 4 * 1024 * 1024) {
-        setError("Each file must be under 4 MB.");
+      const maxBytes = isInstagram ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
+      if (file.size > maxBytes) {
+        setError(isInstagram
+          ? "Instagram photos must be under 2.5 MB."
+          : "Each file must be under 4 MB.");
         continue;
       }
       const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -158,9 +169,10 @@ export default function ConnectorChatPage() {
         mime: file.type || "application/octet-stream",
         size: file.size,
         dataUrl,
+        file,
       });
     }
-    setAttachments((prev) => [...prev, ...next].slice(0, 3));
+    setAttachments((prev) => [...prev, ...next].slice(0, slug === "instagram" ? 1 : 3));
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -179,13 +191,16 @@ export default function ConnectorChatPage() {
       content: text || `(attached: ${attNames.join(", ")})`,
       createdAt: new Date().toISOString(),
       attachmentNames: attNames.length ? attNames : undefined,
+      attachmentPreviewUrls: attachments
+        .filter((a) => a.mime.startsWith("image/"))
+        .map((a) => a.dataUrl),
     };
     const nextMessages = [...messages, userMsg];
     setMessages(nextMessages);
     persist(nextMessages);
     setInput("");
     const turnAttachments = attachments;
-    setAttachments([]);
+    if (slug !== "instagram") setAttachments([]);
 
     try {
       const headers = await authHeaders({ "Content-Type": "application/json" });
@@ -209,17 +224,33 @@ export default function ConnectorChatPage() {
 
       let reply = "";
       if (writeIntent) {
+        let mediaAttachmentToken: string | undefined;
+        if (slug === "instagram" && turnAttachments.length) {
+          const form = new FormData();
+          form.append("file", turnAttachments[0].file);
+          const staged = await fetch("/api/composio/files/stage-instagram", {
+            method: "POST",
+            headers: await authHeaders(),
+            body: form,
+          });
+          const stagedData = await staged.json().catch(() => ({}));
+          if (!staged.ok || !stagedData.ok || typeof stagedData.attachmentToken !== "string") {
+            throw new Error(stagedData.error || "The Instagram photo could not be prepared.");
+          }
+          mediaAttachmentToken = stagedData.attachmentToken;
+        }
         const res = await fetch("/api/nexa/plan", {
           method: "POST",
           headers,
-          body: JSON.stringify({ message, connectorSlug: slug }),
+          body: JSON.stringify({ message, connectorSlug: slug, mediaAttachmentToken }),
         });
         const data = await res.json().catch(() => ({}));
         reply = (data.ok && data.message) || data.error || "I could not prepare that action.";
         if (data.ok && data.taskId && Array.isArray(data.plan?.steps) &&
             data.plan.steps.some((step: { requiresApproval?: boolean }) => step.requiresApproval)) {
-          reply += "\n\nThis action has not run. Review and approve it in Activity.";
+          reply += "\n\nThis action has not run. Review and approve each step in Activity.";
           setNeedsActivityReview(true);
+          if (slug === "instagram") setAttachments([]);
         }
       } else if (readIntent) {
         const res = await fetch("/api/nexa/read-app", {
@@ -239,6 +270,10 @@ export default function ConnectorChatPage() {
             history,
             systemHint,
             connectorSlug: slug,
+            images: turnAttachments
+              .filter((a) => a.mime === "image/jpeg")
+              .slice(0, 1)
+              .map((a) => a.dataUrl),
             userName: loadOperatorState().user?.name,
           }),
         });
@@ -362,6 +397,15 @@ export default function ConnectorChatPage() {
                     }`}
                   >
                     <div className="whitespace-pre-wrap">{m.content}</div>
+                    {m.attachmentPreviewUrls?.map((src, index) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        key={index}
+                        src={src}
+                        alt={m.attachmentNames?.[index] || "Attached photo"}
+                        className="mt-2 max-h-48 max-w-full rounded-lg object-contain"
+                      />
+                    ))}
                     {m.attachmentNames?.length ? (
                       <p
                         className={`mt-1 text-[11px] ${
@@ -402,6 +446,10 @@ export default function ConnectorChatPage() {
                     key={a.name + a.size}
                     className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                   >
+                    {a.mime.startsWith("image/") ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={a.dataUrl} alt="" className="h-8 w-8 rounded object-cover" />
+                    ) : null}
                     {a.name}
                     <button
                       type="button"
@@ -414,7 +462,9 @@ export default function ConnectorChatPage() {
                     </button>
                   </span>
                 ))}
-                <span className="text-[10px] text-zinc-400">Temporary · not stored</span>
+                <span className="text-[10px] text-zinc-400">
+                  {slug === "instagram" ? "JPEG photo · used when you prepare a post" : "Temporary · not stored"}
+                </span>
               </div>
             )}
 
@@ -426,7 +476,7 @@ export default function ConnectorChatPage() {
                 <input
                   ref={fileRef}
                   type="file"
-                  accept="image/*,application/pdf,.pdf"
+                  accept={slug === "instagram" ? "image/jpeg,.jpg,.jpeg" : "image/*,application/pdf,.pdf"}
                   multiple
                   className="hidden"
                   onChange={(e) => void onPickFiles(e.target.files)}
