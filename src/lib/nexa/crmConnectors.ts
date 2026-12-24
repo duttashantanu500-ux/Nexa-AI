@@ -181,6 +181,26 @@ function capture(text: string, patterns: RegExp[]): string {
   return "";
 }
 
+export function buildCrmReadArgs(
+  text: string,
+  tool: { parameters?: unknown }
+): Record<string, unknown> {
+  const schema = schemaProperties(tool.parameters);
+  const args: Record<string, unknown> = {};
+  const query = capture(text, [
+    /\b(?:search|find|look up|lookup)\s+(?:for\s+)?(?:a\s+)?(?:contact|contacts|lead|leads|person|people|company|companies|account|accounts|deal|deals|opportunity|opportunities)?\s*(?:named|called|with|for)?\s*["']?([^,\n;]+)["']?/i,
+    /\b(?:email|company|domain)\s*[:=]\s*([^\s,;]+)/i,
+  ]);
+  const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
+  for (const key of Object.keys(schema.properties)) {
+    const normalized = key.toLowerCase();
+    if (/^(query|search_term|search|term|keyword|filter|name_contains)$/.test(normalized) && query) args[key] = query.slice(0, 200);
+    else if (/^(email|email_address)$/.test(normalized) && email) args[key] = email;
+    else if (/^(limit|page_size|per_page|max_results)$/.test(normalized)) args[key] = 20;
+  }
+  return args;
+}
+
 export function buildCrmToolArgs(slug: string, text: string, tool: { slug: string; parameters?: unknown }): { args: Record<string, unknown>; missingRequired: string[]; schemaAvailable: boolean; entity?: string } {
   const schema = schemaProperties(tool.parameters);
   const keys = Object.keys(schema.properties);
