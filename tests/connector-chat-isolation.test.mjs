@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const root = process.cwd();
+const source = (path) => readFile(join(root, path), "utf8");
+
+test("connector chat sends its app identity and restores a separate thread per connector", async () => {
+  const page = await source("src/app/chat/[slug]/page.tsx");
+  const store = await source("src/lib/connectorChatStore.ts");
+  assert.match(page, /connectorSlug: slug/);
+  assert.match(page, /loadConnectorThread\(uidVal, slug\)/);
+  assert.match(page, /saveConnectorThread\(userId,[\s\S]*?slug,/);
+  assert.match(store, /slug/);
+});
+
+test("connector chat API enforces one server-verified connector and excludes other connected apps", async () => {
+  const route = await source("src/app/api/nexa/chat/route.ts");
+  assert.match(route, /getLaunchIntegration/);
+  assert.match(route, /typeof body\.connectorSlug === "string"/);
+  assert.match(route, /getLaunchIntegration\(String\(a\.toolkit \|\| ""\)\)\?\.slug === connector\.slug/);
+  assert.match(route, /connectedLabels = \[connector\.name\]/);
+  assert.match(route, /conversation is exclusively for/);
+  assert.match(route, /if \(connector\)[\s\S]*?status: 503/);
+});
+
+test("connector-specific execution plans are derived from the selected owned connection, never client app lists", async () => {
+  const route = await source("src/app/api/nexa/plan/route.ts");
+  assert.match(route, /getLaunchIntegration/);
+  assert.match(route, /typeof body\.connectorSlug === "string"/);
+  assert.match(route, /activeAccounts\.some/);
+  assert.match(route, /connectedSlugs = \[connector\.slug\]/);
+  assert.match(route, /Client[\s\S]*?connectedSlugs are display hints/);
+  assert.doesNotMatch(route, /Array\.isArray\(body\.connectedSlugs\)/);
+});
+
+test("general workforce chat remains available without forcing a connector scope", async () => {
+  const route = await source("src/app/api/nexa/chat/route.ts");
+  assert.match(route, /if \(connector\)[\s\S]*?connectedLabels = \[connector\.name\]/);
+  assert.match(route, /else \{[\s\S]*?connectedLabels = active\.map/);
+});
