@@ -342,7 +342,7 @@ export async function buildExecutionPlan(params: {
         continue;
       }
       steps.push({
-        id: \`step_\${++i}\`,
+        id: "step_" + (++i),
         title: isReply ? "Reply to Instagram comment" : "Post Instagram comment",
         toolkit: "instagram",
         toolSlug: isReply ? "INSTAGRAM_POST_IG_COMMENT_REPLIES" : "INSTAGRAM_POST_IG_MEDIA_COMMENTS",
@@ -384,7 +384,7 @@ export async function buildExecutionPlan(params: {
       }
       const createId = \`step_\${++i}\`;
       steps.push({
-        id: createId,
+        id: "step_" + (++i),
         title: "Prepare Instagram photo post",
         toolkit: "instagram",
         toolSlug: "INSTAGRAM_POST_IG_USER_MEDIA",
