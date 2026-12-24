@@ -66,7 +66,7 @@ export default function ConnectorChatPage() {
         ? " You are an Instagram Business/Creator content strategist. Draft natural, audience-aware captions; offer a hook, caption, a small relevant hashtag set, and optional alt text. Never invent product claims, engagement numbers, or account facts. Instagram captions must stay within 2,200 characters and no more than 30 hashtags. Explain that personal Instagram accounts are not supported by the publishing connection. Drafts are not published until the user reviews and approves the exact post."
         : "")
     );
-  }, [name]);
+  }, [name, slug]);
 
   useEffect(() => {
     const s = loadOperatorState();
@@ -183,6 +183,7 @@ export default function ConnectorChatPage() {
     if ((!text && !attachments.length) || sending) return;
 
     setError("");
+    setNeedsActivityReview(false);
     setSending(true);
     const attNames = attachments.map((a) => a.name);
     const userMsg: ConnectorChatMessage = {
