@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
       text,
       connectedSlugs,
       preferredToolkit: connector?.slug,
-      mediaAttachment,
+      mediaAttachment: mediaAttachment || undefined,
       draftedCaption:
         typeof body.draftedCaption === "string"
           ? body.draftedCaption.trim().slice(0, 2200)
