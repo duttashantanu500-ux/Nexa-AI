@@ -34,7 +34,7 @@ function scoreReadTool(slug: string, name: string, text: string): number {
     if (/profile|account info|username|followers/.test(t) && /GET_USER_INFO/i.test(blob)) score += 45;
     if (/insight|analytics|reach|engagement/.test(t) && /GET_USER_INSIGHTS|GET_IG_MEDIA_INSIGHTS/i.test(blob)) score += 45;
     if (/comments/.test(t) && /GET_IG_MEDIA_COMMENTS|GET_POST_COMMENTS/i.test(blob)) score += 45;
-    if (/direct message|\\bdm\\b|conversations/.test(t) && /LIST_ALL_CONVERSATIONS|GET_PAGE_CONVERSATIONS/i.test(blob)) score += 45;
+    if (/direct message|conversations/.test(t) && /LIST_ALL_CONVERSATIONS|GET_PAGE_CONVERSATIONS/i.test(blob)) score += 45;
     if (/messages/.test(t) && /LIST_ALL_MESSAGES/i.test(blob)) score += 45;
   }
   for (const term of t.split(/\s+/)) {
