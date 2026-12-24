@@ -8,6 +8,7 @@ import {
   isFullyConnected,
 } from "@/lib/composio/accounts";
 import { executeComposioTool } from "@/lib/composio/client";
+import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 
 export type ArgContext = {
   userId: string;
@@ -187,12 +188,11 @@ export async function resolveToolArgs(
   const toolkit = (ctx.toolkit || "").toLowerCase();
 
   const accounts = await listUserAccounts(ctx.userId);
+  const requestedToolkit = getLaunchIntegration(toolkit)?.slug || toolkit;
   const match = accounts.find(
     (a) =>
       isFullyConnected(a.status, a.isDisabled) &&
-      (a.toolkit === toolkit ||
-        a.toolkit.includes(toolkit) ||
-        toolkit.includes(a.toolkit))
+      (getLaunchIntegration(String(a.toolkit || ""))?.slug || String(a.toolkit || "").toLowerCase()) === requestedToolkit
   );
 
   // Prefer resolving channel when only a name was prefilled (e.g. plan args)
