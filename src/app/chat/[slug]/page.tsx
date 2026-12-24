@@ -150,13 +150,14 @@ export default function ConnectorChatPage() {
     for (const file of Array.from(files).slice(0, 3)) {
       const isInstagram = slug === "instagram";
       const isOk = isInstagram
-        ? file.type === "image/jpeg" && /\\.jpe?g$/i.test(file.name)
+        ? (file.type === "image/jpeg" && /\\.jpe?g$/i.test(file.name)) ||
+          (file.type === "application/pdf" && file.name.toLowerCase().endsWith(".pdf"))
         : file.type.startsWith("image/") ||
           file.type === "application/pdf" ||
           file.name.toLowerCase().endsWith(".pdf");
       if (!isOk) {
         setError(isInstagram
-          ? "Instagram photo publishing currently accepts JPEG photos (.jpg or .jpeg)."
+          ? "Attach a JPEG photo to publish, or a PDF as a reference for caption drafting."
           : "Only images and PDFs can be attached (temporary).");
         continue;
       }
@@ -237,6 +238,9 @@ export default function ConnectorChatPage() {
       if (writeIntent) {
         let mediaAttachmentToken: string | undefined;
         if (slug === "instagram" && turnAttachments.length) {
+          if (turnAttachments[0].mime !== "image/jpeg") {
+            throw new Error("To publish, attach a JPEG photo. PDFs can be used as caption references only.");
+          }
           const form = new FormData();
           form.append("file", turnAttachments[0].file);
           const staged = await fetch("/api/composio/files/stage-instagram", {
@@ -287,7 +291,7 @@ export default function ConnectorChatPage() {
             systemHint,
             connectorSlug: slug,
             images: turnAttachments
-              .filter((a) => a.mime === "image/jpeg")
+              .filter((a) => a.mime === "image/jpeg" || a.mime === "application/pdf")
               .slice(0, 1)
               .map((a) => a.dataUrl),
             userName: loadOperatorState().user?.name,
@@ -361,7 +365,7 @@ export default function ConnectorChatPage() {
             </p>
             {slug === "instagram" && (
               <p className="mt-1 text-[11px] text-zinc-500">
-                Publishing needs an Instagram Business or Creator account. JPEG photos are reviewed before anything is posted.
+                Publishing needs an Instagram Business or Creator account. Attach a JPEG to publish; PDFs can be used as caption references.
               </p>
             )}
           </div>
@@ -497,7 +501,7 @@ export default function ConnectorChatPage() {
                 <input
                   ref={fileRef}
                   type="file"
-                  accept={slug === "instagram" ? "image/jpeg,.jpg,.jpeg" : "image/*,application/pdf,.pdf"}
+                  accept={slug === "instagram" ? "image/jpeg,.jpg,.jpeg,application/pdf,.pdf" : "image/*,application/pdf,.pdf"}
                   multiple
                   className="hidden"
                   onChange={(e) => void onPickFiles(e.target.files)}
