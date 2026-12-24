@@ -13,6 +13,7 @@ import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, rec
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -138,8 +139,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const requestedToolkit = getLaunchIntegration(toolkit)?.slug || toolkit;
     const match = toolkit
-      ? active.find((a) => a.toolkit === toolkit || a.toolkit.includes(toolkit) || toolkit.includes(a.toolkit))
+      ? active.find((a) =>
+          (getLaunchIntegration(String(a.toolkit || ""))?.slug || String(a.toolkit || "").toLowerCase()) === requestedToolkit
+        )
       : active[0];
     if (!match) {
       await updateStepResult({ taskId, userId: auth.userId, stepIndex, status: "failed", error: "App not connected." });
