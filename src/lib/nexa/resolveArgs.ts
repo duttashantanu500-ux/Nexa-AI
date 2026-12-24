@@ -294,7 +294,7 @@ export async function resolveToolArgs(
 
   // Instagram reads always use the connected Business/Creator account identity.
   if (toolkit === "instagram") {
-    const instagramObjectId = message.match(/\\b(\\d{8,30})\\b/)?.[1] || "";
+    const instagramObjectId = message.match(/([0-9]{8,30})/)?.[1] || "";
     if (
       /INSTAGRAM_GET_IG_MEDIA_COMMENTS|INSTAGRAM_POST_IG_MEDIA_COMMENTS/i.test(slug) &&
       !str(args.ig_media_id) &&
