@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthUser } from "@/lib/apiAuth";
-import { composioConfigured, composioFetch } from "@/lib/composio/client";
+import { composioConfigured, composioFetch, composioUserId } from "@/lib/composio/client";
+import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
+import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 import { signInstagramMedia } from "@/lib/composio/stagedInstagramMedia";
 
 export const runtime = "nodejs";
@@ -24,6 +26,19 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const accounts = await listUserAccounts(composioUserId(auth.userId));
+    const instagramConnected = accounts.some(
+      (account) =>
+        isFullyConnected(account.status, account.isDisabled) &&
+        getLaunchIntegration(String(account.toolkit || ""))?.slug === "instagram"
+    );
+    if (!instagramConnected) {
+      return NextResponse.json(
+        { ok: false, error: "Connect an Instagram Business or Creator account before attaching a photo." },
+        { status: 403 }
+      );
+    }
+
     const form = await req.formData();
     const candidate = form.get("file");
     if (!(candidate instanceof File)) {
