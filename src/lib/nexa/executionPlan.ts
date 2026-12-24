@@ -266,6 +266,7 @@ export async function buildExecutionPlan(params: {
   connectedSlugs: string[];
   preferredToolkit?: string;
   mediaAttachment?: { name: string; mimetype: "image/jpeg"; s3key: string };
+  draftedCaption?: string;
 }): Promise<ExecutionPlan> {
   const text = String(params.text || "").trim();
   const connected = new Set(
@@ -374,7 +375,7 @@ export async function buildExecutionPlan(params: {
       !/\\b(comment|reply|dm|direct message)\\b/i.test(text)
     ) {
       const captionMatch = text.match(/\\bcaption\\s*[:：]\\s*([\\s\\S]+)$/i);
-      const caption = (captionMatch?.[1] || "")
+      const caption = (captionMatch?.[1] || params.draftedCaption || "")
         .trim()
         .replace(/\\s+/g, " ")
         .slice(0, 2200);
