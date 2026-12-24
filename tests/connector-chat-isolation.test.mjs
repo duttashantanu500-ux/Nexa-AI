@@ -40,3 +40,16 @@ test("general workforce chat remains available without forcing a connector scope
   assert.match(route, /if \(connector\)[\s\S]*?connectedLabels = \[connector\.name\]/);
   assert.match(route, /else \{[\s\S]*?connectedLabels = active\.map/);
 });
+
+test("connector chat executes reads only against its exact connected app and plans writes for review", async () => {
+  const page = await source("src/app/chat/[slug]/page.tsx");
+  const readRoute = await source("src/app/api/nexa/read-app/route.ts");
+  const planRoute = await source("src/app/api/nexa/plan/route.ts");
+  assert.match(page, /fetch\("\/api\/nexa\/read-app"/);
+  assert.match(page, /fetch\("\/api\/nexa\/plan"/);
+  assert.match(page, /Review in Activity/);
+  assert.match(readRoute, /getLaunchIntegration\(toolkit\)/);
+  assert.match(readRoute, /getLaunchIntegration\(String\(a\.toolkit \|\| ""\)\)\?\.slug === integration\.slug/);
+  assert.match(planRoute, /plan\.steps\.some/);
+  assert.match(planRoute, /Switch to the other app's chat/);
+});
