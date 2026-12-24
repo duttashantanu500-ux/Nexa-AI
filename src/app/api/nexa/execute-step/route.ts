@@ -195,6 +195,13 @@ export async function POST(req: NextRequest) {
         });
       }
       let error = verified.summary;
+      if (
+        toolkit === "instagram" &&
+        toolSlug === "INSTAGRAM_SEND_TEXT_MESSAGE" &&
+        /2534022|outside.*window|messaging window|cannot initiate/i.test(error || "")
+      ) {
+        error = "Instagram could not send this DM because the conversation is not currently open for replies. Ask the person to message your account again, then review and send a new reply.";
+      }
       if (/required|missing|invalid|channel|parent/i.test(error || "")) {
         error = `${error} Try including the channel (#name), email, or page in your plan.`;
       }
