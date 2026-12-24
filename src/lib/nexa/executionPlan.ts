@@ -490,6 +490,15 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
         : "";
     lines.push(`${idx + 1}. ${s.title}${flag}`);
   });
+  const instagramPrepare = plan.steps.find(
+    (step) => step.toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA"
+  );
+  if (instagramPrepare?.args) {
+    const caption = String(instagramPrepare.args.caption || "");
+    const image = instagramPrepare.args.image_file as { name?: string } | undefined;
+    if (image?.name) lines.push(`\\nPhoto: ${image.name}`);
+    if (caption) lines.push(`Caption preview:\\n${caption}`);
+  }
   if (plan.missingApps.length) {
     lines.push(
       `\nConnect first: ${plan.missingApps.join(", ")}. Open Connections and search for them by name.`
