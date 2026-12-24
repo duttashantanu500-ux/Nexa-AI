@@ -12,6 +12,7 @@ import { discoverToolsForToolkit } from "@/lib/nexa/capabilityDiscovery";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
+    const integration = getLaunchIntegration(toolkit);
     const message = String(body.message || body.text || "list").trim();
 
     if (!userId) {
@@ -77,9 +79,9 @@ export async function POST(req: NextRequest) {
         { status: 401 }
       );
     }
-    if (!toolkit) {
+    if (!toolkit || !integration) {
       return NextResponse.json(
-        { ok: false, error: "Which app should I check?" },
+        { ok: false, error: "Choose a supported app chat first." },
         { status: 400 }
       );
     }
@@ -89,10 +91,7 @@ export async function POST(req: NextRequest) {
       isFullyConnected(a.status, a.isDisabled)
     );
     const match = active.find(
-      (a) =>
-        a.toolkit === toolkit ||
-        a.toolkit.includes(toolkit) ||
-        toolkit.includes(a.toolkit)
+      (a) => getLaunchIntegration(String(a.toolkit || ""))?.slug === integration.slug
     );
     if (!match) {
       return NextResponse.json(
