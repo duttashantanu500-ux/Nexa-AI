@@ -45,7 +45,7 @@ function isReadIntent(text: string): boolean {
 }
 
 function isWriteIntent(text: string): boolean {
-  return /\b(send|post|create|write|publish|update|delete|compose|reply|schedule)\b/i.test(
+  return /\b(send|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive)\b/i.test(
     text
   );
 }
@@ -324,62 +324,17 @@ export async function buildExecutionPlan(params: {
   let needsClarification: string | undefined;
 
   for (const app of apps) {
-    if (!connected.has(app.slug)) {
-      steps.push({
-        id: `step_${++i}`,
-        title: `Connect ${app.name || app.slug}`,
-        toolkit: app.slug,
-        requiresConnection: true,
-        requiresApproval: false,
-        readOnly: true,
-        dependsOn: [],
-        status: "pending",
-      });
-      continue;
-    }
-
-    let tools: DiscoveredTool[] = [];
-    try {
-      tools = await discoverToolsForToolkit(app.slug, text);
-    } catch {
-      tools = [];
-    }
-
-    if (read && !write) {
-      const tool = pickReadTool(app.slug, tools, text);
-      const defaultArgs =
-        tool?.slug === "GMAIL_FETCH_EMAILS"
-          ? { max_results: 10 }
-          : tool?.slug === "NOTION_SEARCH"
-            ? { query: "" }
-            : tool?.slug === "SLACK_LIST_CHANNELS"
-              ? {}
-              : {};
-      steps.push({
-        id: `step_${++i}`,
-        title: tool ? `${tool.name}` : `Read from ${app.name || app.slug}`,
-        toolkit: app.slug,
-        toolSlug: tool?.slug,
-        args: defaultArgs,
-        requiresConnection: true,
-        requiresApproval: false,
-        readOnly: true,
-        dependsOn: [],
-        status: "pending",
-      });
-    }
-
     if (
       write &&
       app.slug === "instagram" &&
-      /\\b(comment|reply)\\b/i.test(text)
+      /\b(comment|reply)\b/i.test(text)
     ) {
       const commentId = text.match(/([0-9]{8,30})/)?.[1] || "";
       const bodyMatch =
-        text.match(/\\b(?:saying|with|message|text)\\s*[:：]?\\s*["']?([\\s\\S]+?)["']?$/i) ||
-        text.match(/:\\s*["'](.+?)["']\\s*$/);
+        text.match(/\b(?:saying|with|message|text)\s*[:：]?\s*["']?([\s\S]+?)["']?$/i) ||
+        text.match(/:\s*["'](.+?)["']\s*$/);
       const commentBody = (bodyMatch?.[1] || "").trim().slice(0, 300);
-      const isReply = /\\breply\\b/i.test(text);
+      const isReply = /\breply\b/i.test(text);
       if (!commentId || !commentBody) {
         needsClarification = isReply
           ? "To reply, provide the numeric Instagram comment ID and the exact reply text (for example: “reply to comment 123456789 saying Thanks for sharing”)."
@@ -387,7 +342,7 @@ export async function buildExecutionPlan(params: {
         continue;
       }
       steps.push({
-        id: `step_${++i}`,
+        id: \`step_\${++i}\`,
         title: isReply ? "Reply to Instagram comment" : "Post Instagram comment",
         toolkit: "instagram",
         toolSlug: isReply ? "INSTAGRAM_POST_IG_COMMENT_REPLIES" : "INSTAGRAM_POST_IG_MEDIA_COMMENTS",
@@ -406,13 +361,13 @@ export async function buildExecutionPlan(params: {
     if (
       write &&
       app.slug === "instagram" &&
-      /\\b(post|publish|share|upload|reel|feed)\\b/i.test(text) &&
-      !/\\b(comment|reply|dm|direct message)\\b/i.test(text)
+      /\b(post|publish|share|upload|reel|feed)\b/i.test(text) &&
+      !/\b(comment|reply|dm|direct message)\b/i.test(text)
     ) {
-      const captionMatch = text.match(/\\bcaption\\s*[:：]\\s*([\\s\\S]+)$/i);
+      const captionMatch = text.match(/\bcaption\s*[:：]\s*([\s\S]+)$/i);
       const caption = (captionMatch?.[1] || params.draftedCaption || "")
         .trim()
-        .replace(/\\s+/g, " ")
+        .replace(/\s+/g, " ")
         .slice(0, 2200);
       if (!params.mediaAttachment) {
         needsClarification = "Attach one JPEG photo to create an Instagram post. Nothing has been uploaded or published.";
@@ -422,12 +377,12 @@ export async function buildExecutionPlan(params: {
         needsClarification = "Your photo is ready. Add the caption you want to publish (or ask me to draft one first). Nothing has been uploaded or published.";
         continue;
       }
-      const hashtags = caption.match(/#[\\p{L}\\p{N}_]+/gu) || [];
+      const hashtags = caption.match(/#[\p{L}\p{N}_]+/gu) || [];
       if (hashtags.length > 30) {
         needsClarification = "Instagram allows up to 30 hashtags per caption. Remove a few hashtags and try again.";
         continue;
       }
-      const createId = `step_${++i}`;
+      const createId = \`step_\${++i}\`;
       steps.push({
         id: createId,
         title: "Prepare Instagram photo post",
@@ -446,7 +401,7 @@ export async function buildExecutionPlan(params: {
         status: "pending",
       });
       steps.push({
-        id: `step_${++i}`,
+        id: \`step_\${++i}\`,
         title: "Publish Instagram photo",
         toolkit: "instagram",
         toolSlug: "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
