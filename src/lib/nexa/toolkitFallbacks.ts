@@ -33,7 +33,7 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "huggingface", readSlug: "HUGGINGFACE_LIST_MODELS", readName: "List models" },
   { toolkit: "replicate", readSlug: "REPLICATE_LIST_MODELS", readName: "List models" },
   { toolkit: "elevenlabs", readSlug: "ELEVENLABS_LIST_VOICES", readName: "List voices" },
-  { toolkit: "instagram", readSlug: "INSTAGRAM_GET_USER_INFO", readName: "User info", writeSlug: "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH", writeName: "Publish media" },
+  { toolkit: "instagram", readSlug: "INSTAGRAM_GET_IG_USER_MEDIA", readName: "List recent media", writeSlug: "INSTAGRAM_POST_IG_USER_MEDIA", writeName: "Prepare media post" },
   { toolkit: "facebook", readSlug: "FACEBOOK_LIST_PAGES", readName: "List pages", writeSlug: "FACEBOOK_CREATE_POST", writeName: "Create post" },
   { toolkit: "linkedin", readSlug: "LINKEDIN_GET_MY_INFO", readName: "My profile", writeSlug: "LINKEDIN_CREATE_POST", writeName: "Create post" },
   { toolkit: "twitter", readSlug: "TWITTER_USER_LOOKUP_BY_USERNAME", readName: "Lookup user", writeSlug: "TWITTER_CREATION_OF_A_TWEET", writeName: "Create tweet" },
