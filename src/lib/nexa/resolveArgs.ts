@@ -292,6 +292,27 @@ export async function resolveToolArgs(
     args.max_results = 10;
   }
 
+  // Instagram reads always use the connected Business/Creator account identity.
+  if (toolkit === "instagram") {
+    if (/INSTAGRAM_GET_IG_USER_MEDIA|INSTAGRAM_GET_USER_MEDIA/i.test(slug)) {
+      args.ig_user_id = str(args.ig_user_id) || "me";
+      args.fields = str(args.fields) ||
+        "id,media_type,media_url,permalink,caption,timestamp,like_count,comments_count";
+      if (args.limit == null) args.limit = 10;
+    }
+    if (/INSTAGRAM_GET_USER_INFO/i.test(slug)) {
+      args.ig_user_id = str(args.ig_user_id) || "me";
+    }
+    if (/INSTAGRAM_GET_USER_INSIGHTS/i.test(slug)) {
+      args.ig_user_id = str(args.ig_user_id) || "me";
+      args.metric = str(args.metric) || "reach,profile_views";
+      args.period = str(args.period) || "day";
+    }
+    if (/INSTAGRAM_GET_IG_USER_CONTENT_PUBLISHING_LIMIT/i.test(slug)) {
+      args.ig_user_id = str(args.ig_user_id) || "me";
+    }
+  }
+
   return { args, notes };
 }
 
