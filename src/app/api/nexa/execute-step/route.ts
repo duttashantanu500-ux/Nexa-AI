@@ -19,6 +19,29 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 
+function instagramConversationContainsRecipient(data: unknown, recipientId: string): boolean {
+  if (!recipientId) return false;
+  const visit = (value: unknown, insideParticipants = false, depth = 0): boolean => {
+    if (depth > 12 || value == null) return false;
+    if (Array.isArray(value)) {
+      return value.some((item) => visit(item, insideParticipants, depth + 1));
+    }
+    if (typeof value !== "object") return false;
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      const normalizedKey = key.toLowerCase();
+      if (
+        insideParticipants &&
+        ["id", "user_id", "instagram_scoped_id", "id_str"].includes(normalizedKey) &&
+        String(nested) === recipientId
+      ) return true;
+      if (normalizedKey === "participants" && visit(nested, true, depth + 1)) return true;
+      if (nested && typeof nested === "object" && visit(nested, insideParticipants, depth + 1)) return true;
+    }
+    return false;
+  };
+  return visit(data);
+}
+
 /**
  * POST /api/nexa/execute-step
  * Session-bound execution with arg auto-fill + verification.
@@ -121,6 +144,38 @@ export async function POST(req: NextRequest) {
     if (!match) {
       await updateStepResult({ taskId, userId: auth.userId, stepIndex, status: "failed", error: "App not connected." });
       return NextResponse.json({ ok: false, error: `${toolkit || "App"} isn’t connected.` }, { status: 403 });
+    }
+
+    if (toolkit === "instagram" && toolSlug === "INSTAGRAM_SEND_TEXT_MESSAGE") {
+      const recipientId = String(args.recipient_id || "");
+      const conversations = await executeComposioTool({
+        toolSlug: "INSTAGRAM_LIST_ALL_CONVERSATIONS",
+        userId,
+        arguments: { user_id: "me", limit: 100, fields: "id,participants,updated_time" },
+        connectedAccountId: match.id,
+      });
+      if (
+        !conversations.ok ||
+        !instagramConversationContainsRecipient(conversations.data, recipientId)
+      ) {
+        await updateStepResult({
+          taskId,
+          userId: auth.userId,
+          stepIndex,
+          status: "failed",
+          error: "Instagram DM recipient could not be verified in an existing conversation.",
+        });
+        await updateTaskStatus({
+          taskId,
+          userId: auth.userId,
+          status: "partial",
+          error: "The Instagram recipient could not be verified. No message was sent.",
+        });
+        return NextResponse.json(
+          { ok: false, error: "I couldn't verify this recipient in your existing Instagram conversations. Open your conversations and use the recipient ID shown there. No DM was sent." },
+          { status: 403 }
+        );
+      }
     }
 
     let fillNotes: string[] = [];
