@@ -14,6 +14,7 @@ import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 import { getReadFallback } from "@/lib/nexa/toolkitFallbacks";
+import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -181,10 +182,17 @@ export async function POST(req: NextRequest) {
       args.ig_user_id = "me";
     }
 
+    const resolved = await resolveToolArgs({
+      userId,
+      toolkit: match.toolkit,
+      toolSlug,
+      message,
+      args,
+    });
     const result = await executeComposioTool({
       toolSlug,
       userId,
-      arguments: args,
+      arguments: resolved.args,
       connectedAccountId: match.id,
     });
 
