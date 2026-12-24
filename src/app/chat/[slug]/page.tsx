@@ -190,7 +190,7 @@ export default function ConnectorChatPage() {
             : "Only images and PDFs can be attached (temporary).");
         continue;
       }
-      const maxBytes = isInstagram ? 2.5 * 1024 * 1024 : isCrmText ? 1024 * 1024 : 4 * 1024 * 1024;
+      const maxBytes = isCrmText ? 1024 * 1024 : (isInstagram || isCrm) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
       if (file.size > maxBytes) {
         setError(isInstagram
           ? "Instagram photos must be under 2.5 MB."
