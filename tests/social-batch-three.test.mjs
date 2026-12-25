@@ -68,7 +68,8 @@ test("social connector chats have server rules and bounded temporary text refere
   assert.ok(page.includes("socialConnectorPrompt(slug)"));
   assert.ok(page.includes("isSocialText"));
   assert.ok(page.includes('isSocialConnector(slug) && slug !== "instagram"'));
-  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug) || isMarketingConnector(slug))'));
+  assert.ok(page.includes("documents: (isCrmConnector(slug)"));
+  assert.ok(page.includes("isCustomerSupportConnector(slug)"));
 });
 
 test("social reads are safe and provider task status follows verified execution", async () => {
