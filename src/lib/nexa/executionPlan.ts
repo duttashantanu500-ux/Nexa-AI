@@ -46,6 +46,12 @@ import {
   isProductivityConnector,
   scoreProductivityTool,
 } from "@/lib/nexa/productivityConnectors";
+import {
+  buildCommunicationToolArgs,
+  getCommunicationAction,
+  isCommunicationConnector,
+  scoreCommunicationTool,
+} from "@/lib/nexa/communicationConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -85,6 +91,8 @@ function isWriteIntent(text: string): boolean {
   if (developerAction !== "unknown" && developerAction !== "read") return true;
   const productivityAction = getProductivityAction(text);
   if (productivityAction !== "unknown" && productivityAction !== "read") return true;
+  const communicationAction = getCommunicationAction(text);
+  if (communicationAction !== "unknown" && communicationAction !== "read") return true;
   return /\b(send|dm|direct message|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record|moderate|deploy|rollback|run|trigger|push)\b/i.test(text);
 }
 
@@ -387,6 +395,35 @@ export async function buildExecutionPlan(params: {
       const lower = text.toLowerCase();
       const instagramToolMatch = (patterns: RegExp[]) =>
         tools.find((tool) => patterns.some((pattern) => pattern.test(tool.slug)));
+      const communicationAction = isCommunicationConnector(app.slug) ? getCommunicationAction(text) : "unknown";
+      if (isCommunicationConnector(app.slug) && communicationAction === "read") {
+        const rankedCommunication = [...tools].sort((a, b) =>
+          scoreCommunicationTool(app.slug, text, b) - scoreCommunicationTool(app.slug, text, a)
+        );
+        const communicationTool = rankedCommunication[0];
+        if (!communicationTool || scoreCommunicationTool(app.slug, text, communicationTool) < 55) {
+          needsClarification = "This communication connection did not expose a matching safe read action. I won't select a send, call or invite tool for a read request.";
+          continue;
+        }
+        const preparedCommunication = buildCommunicationToolArgs(text, communicationTool);
+        if (!preparedCommunication.schemaAvailable || preparedCommunication.missingRequired.length) {
+          needsClarification = "This communication read action needs: " + preparedCommunication.missingRequired.join(", ") + ".";
+          continue;
+        }
+        steps.push({
+          id: `step_${++i}`,
+          title: communicationTool.name,
+          toolkit: app.slug,
+          toolSlug: communicationTool.slug,
+          args: preparedCommunication.args,
+          requiresConnection: true,
+          requiresApproval: false,
+          readOnly: true,
+          dependsOn: [],
+          status: "pending",
+        });
+        continue;
+      }
       const productivityAction = isProductivityConnector(app.slug) ? getProductivityAction(text) : "unknown";
       if (isProductivityConnector(app.slug) && productivityAction === "read") {
         const rankedProductivity = [...tools].sort((a, b) =>
@@ -722,6 +759,53 @@ export async function buildExecutionPlan(params: {
       continue;
     }
 
+    if (write && isCommunicationConnector(app.slug)) {
+      const action = getCommunicationAction(text);
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me whether you want to send an email/message, make a call, invite someone, schedule a meeting, update or delete a specific communication resource. Drafting stays in chat.";
+        continue;
+      }
+      if (/\b(bulk|mass|broadcast|everyone|all contacts|all members|all users)\b/i.test(text)) {
+        needsClarification = "Bulk messaging and mass invites are not supported. Specify one recipient, channel or meeting.";
+        continue;
+      }
+      if (["send", "message"].includes(action) && ["sendgrid", "mailgun", "resend"].includes(app.slug) &&
+          !/\b(?:recipient )?opt[- ]in\s*[:=]\s*(?:confirmed|yes|true)\b/i.test(text)) {
+        needsClarification = "Confirm that this recipient opted in to receive this email before I prepare a send.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) =>
+        scoreCommunicationTool(app.slug, text, b) - scoreCommunicationTool(app.slug, text, a)
+      );
+      const tool = ranked[0];
+      if (!tool || scoreCommunicationTool(app.slug, text, tool) < 55) {
+        needsClarification = "This connected communication account did not expose a matching live action. I won't guess recipients, phone numbers, chat IDs or meeting IDs.";
+        continue;
+      }
+      const prepared = buildCommunicationToolArgs(text, tool);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found a possible communication action, but its live input schema could not be verified. Nothing has been sent or scheduled.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I prepare this communication action, I need: " + prepared.missingRequired.join(", ") + ". Nothing has been sent, posted or called.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
     if (write && isProductivityConnector(app.slug)) {
       const action = getProductivityAction(text);
       if (action === "unknown" || action === "read") {
@@ -1020,6 +1104,18 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     lines.push("Action: " + (aiJob.toolSlug || aiJob.title));
     if (previewFields.length) lines.push(previewFields.join("\n"));
     lines.push("This provider operation may consume paid credits. Review and approve it in Activity before it runs.");
+  }
+  const communicationWrite = plan.steps.find((step) => isCommunicationConnector(step.toolkit) && !step.readOnly && step.args);
+  if (communicationWrite?.args) {
+    const previewFields = Object.entries(communicationWrite.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key|credential/i.test(key))
+      .slice(0, 14)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+    lines.push("Communication action preview:");
+    lines.push("Provider: " + communicationWrite.toolkit);
+    lines.push("Action: " + (communicationWrite.toolSlug || communicationWrite.title));
+    if (previewFields.length) lines.push(previewFields.join("\n"));
+    lines.push("Review recipient consent, channel, meeting details and exact content. Nothing is sent or scheduled until you approve in Activity.");
   }
   const productivityWrite = plan.steps.find((step) => isProductivityConnector(step.toolkit) && !step.readOnly && step.args);
   if (productivityWrite?.args) {
