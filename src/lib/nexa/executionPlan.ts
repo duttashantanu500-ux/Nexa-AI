@@ -70,7 +70,7 @@ function isWriteIntent(text: string): boolean {
   if (crmAction !== "unknown" && crmAction !== "read") return true;
   const aiAction = getAiAction(text);
   if (aiAction !== "unknown" && aiAction !== "read") return true;
-  return /\b(send|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record)\b/i.test(text);
+  return /\b(send|dm|direct message|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record|moderate)\b/i.test(text);
 }
 
 function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number {
