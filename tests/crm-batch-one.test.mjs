@@ -44,7 +44,7 @@ test("CRM write planning chooses a live entity-specific tool and schema fields o
   assert.ok(crm.includes("an email address to reduce duplicate records"));
   assert.ok(crm.includes("an exact record ID or email address"));
   const executor = await source("src/app/api/nexa/execute-step/route.ts");
-  assert.ok(executor.includes("(isCrmConnector(toolkit) || isAiConnector(toolkit)) && verified.status === \"completed\""));
+  assert.ok(executor.includes("(isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram")) && verified.status === \"completed\""));
   assert.ok(executor.includes("The CRM action did not complete."));
 });
 
@@ -71,7 +71,7 @@ test("CRM chat has server-side rules and temporary, bounded CSV JSON and TXT ref
   assert.ok(page.includes("text/csv"));
   assert.ok(page.includes("application/json"));
   assert.ok(page.includes("text/plain"));
-  assert.ok(page.includes("documents: (isCrmConnector(slug) || isAiConnector(slug))"));
+  assert.ok(page.includes("documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram"))"));
   assert.ok(page.includes("attachment.text"));
   assert.ok(store.includes("Filenames only — never store file bytes"));
 });
