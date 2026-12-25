@@ -142,6 +142,7 @@ export function buildCommunicationToolArgs(
   const subject = labelled("subject");
   const body = labelled("body") || labelled("message") || labelled("text") || labelled("content");
   const title = labelled("title") || labelled("meeting title") || labelled("topic");
+  const sender = labelled("from") || labelled("sender");
   const start = labelled("start") || labelled("start time") || labelled("start datetime");
   const end = labelled("end") || labelled("end time") || labelled("end datetime");
   const timezone = labelled("timezone") || labelled("time zone");
@@ -154,7 +155,9 @@ export function buildCommunicationToolArgs(
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
     if (/^(to|to_email|recipient|recipient_email|email|email_address|to_address)$/.test(k) && email) args[key] = email;
-    else if (/^(to_number|phone|phone_number|to_phone|recipient_phone)$/.test(k) && phone) args[key] = phone;
+    else if (/^(to|recipient|to_number|phone|phone_number|to_phone|recipient_phone)$/.test(k) && phone) args[key] = phone;
+    else if (/^(from|from_email|from_address|sender|sender_email)$/.test(k) && sender) args[key] = sender;
+    else if (/^(from_number|sender_number)$/.test(k) && sender) args[key] = sender;
     else if (/^(subject|subject_line)$/.test(k) && subject) args[key] = subject.slice(0, 300);
     else if (/^(body|message|text|content|description)$/.test(k) && body) args[key] = body.slice(0, 10000);
     else if (/^(title|topic|meeting_title|name)$/.test(k) && title) args[key] = title.slice(0, 300);
