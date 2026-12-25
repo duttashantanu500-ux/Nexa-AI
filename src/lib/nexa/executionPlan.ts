@@ -27,6 +27,7 @@ import {
   getAiAction,
   isAiConnector,
   scoreAiTool,
+  isAiConnector,
 } from "@/lib/nexa/aiConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
@@ -765,6 +766,18 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
       .slice(0, 10)
       .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value));
     if (previewFields.length) lines.push("\nCRM record preview:\n" + previewFields.join("\n"));
+  }
+  const aiJob = plan.steps.find((step) => isAiConnector(step.toolkit) && !step.readOnly && step.args);
+  if (aiJob?.args) {
+    const previewFields = Object.entries(aiJob.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key/i.test(key))
+      .slice(0, 12)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+    lines.push("AI provider job preview:");
+    lines.push("Provider: " + aiJob.toolkit);
+    lines.push("Action: " + (aiJob.toolSlug || aiJob.title));
+    if (previewFields.length) lines.push(previewFields.join("\n"));
+    lines.push("This provider operation may consume paid credits. Review and approve it in Activity before it runs.");
   }
   const instagramPrepare = plan.steps.find(
     (step) => step.toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA"
