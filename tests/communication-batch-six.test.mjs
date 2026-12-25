@@ -24,7 +24,7 @@ test("communication rules enforce consent, exact identities and provider limits"
   assert.ok(communication.includes("exact E.164 recipient"));
   assert.ok(communication.includes("explicit confirmation that the recipient opted in"));
   assert.ok(communication.includes("approved template"));
-  assert.ok(communication.includes("never mass-DM"));
+  assert.ok(communication.includes("Never mass-DM"));
   assert.ok(communication.includes("participant consent"));
   assert.ok(communication.includes("verified sender"));
 });
