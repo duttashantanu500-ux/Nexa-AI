@@ -273,7 +273,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!result.ok || verified.status === "failed") {
-      if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit)) {
+      if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isCustomerSupportConnector(toolkit)) {
         await updateTaskStatus({
           taskId,
           userId: auth.userId,
