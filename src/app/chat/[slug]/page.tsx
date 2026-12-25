@@ -211,10 +211,9 @@ export default function ConnectorChatPage() {
           ? "Attach a JPEG photo to publish, or a PDF as a reference for caption drafting."
           : isCrm
             ? "Attach an image, PDF, CSV, JSON, or TXT reference file."
-            : isAi
-              : isSocial
-                ? "Attach a JPEG image, PDF, CSV, JSON, TXT or Markdown reference file."
-                : "Only JPEG images and PDFs can be attached (temporary).");
+            : isAi || isSocial
+              ? "Attach a JPEG image, PDF, CSV, JSON, TXT or Markdown reference file."
+              : "Only JPEG images and PDFs can be attached (temporary).");
         continue;
       }
       const maxBytes = (isCrmText || isAiText || isSocialText) ? 1024 * 1024 : (isInstagram || isCrm || isAi || isSocial) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
@@ -223,7 +222,7 @@ export default function ConnectorChatPage() {
           ? "Instagram photos must be under 2.5 MB."
           : isCrmText
             ? "CRM text reference files must be under 1 MB."
-            : "Each file must be under 4 MB.");
+            : "Each image or PDF must be under 2.5 MB.");
         continue;
       }
       const textContent = (isCrmText || isAiText || isSocialText) ? (await file.text()).slice(0, 30000) : undefined;
