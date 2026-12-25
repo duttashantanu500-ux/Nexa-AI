@@ -148,7 +148,8 @@ export function buildDeveloperToolArgs(
   const branch = text.match(/\b(?:source )?branch\s*[:=]\s*([A-Za-z0-9._/-]{1,120})/i)?.[1] || "";
   const targetBranch = text.match(/\b(?:target|base|destination) branch\s*[:=]\s*([A-Za-z0-9._/-]{1,120})/i)?.[1] || "";
   const environment = text.match(/\b(?:environment|target env)\s*[:=]\s*(production|preview|development|staging|test)\b/i)?.[1] ||
-    text.match(/\b(?:to|on|into)\s+(production|preview|development|staging|test)\b/i)?.[1] || "";
+    text.match(/\b(?:to|on|into)\s+(production|preview|development|staging|test)\b/i)?.[1] ||
+    text.match(/\bdeploy(?:ment)?\s+(production|preview|development|staging|test)\b/i)?.[1] || "";
   const owner = text.match(/\b(?:owner|workspace|namespace)\s*[:=]\s*([A-Za-z0-9_.-]{1,100})/i)?.[1] || "";
   const repository = text.match(/\b(?:repository|repo)\s*[:=]\s*([A-Za-z0-9_.-]{1,120})/i)?.[1] || "";
   const project = text.match(/\bproject\s*[:=]\s*([A-Za-z0-9_.-]{1,120})/i)?.[1] || "";
