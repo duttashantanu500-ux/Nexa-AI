@@ -22,6 +22,7 @@ import { isProductivityConnector } from "@/lib/nexa/productivityConnectors";
 import { isCommunicationConnector } from "@/lib/nexa/communicationConnectors";
 import { isMarketingConnector } from "@/lib/nexa/marketingConnectors";
 import { isCustomerSupportConnector } from "@/lib/nexa/customerSupportConnectors";
+import { isEcommerceConnector } from "@/lib/nexa/ecommerceConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -263,7 +264,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if ((isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isProductivityConnector(toolkit) || isCommunicationConnector(toolkit) || isMarketingConnector(toolkit) || isCustomerSupportConnector(toolkit)) && verified.status === "completed") {
+    if ((isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isProductivityConnector(toolkit) || isCommunicationConnector(toolkit) || isMarketingConnector(toolkit) || isCustomerSupportConnector(toolkit) || isEcommerceConnector(toolkit)) && verified.status === "completed") {
       await updateTaskStatus({
         taskId,
         userId: auth.userId,
@@ -273,7 +274,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!result.ok || verified.status === "failed") {
-      if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isCustomerSupportConnector(toolkit)) {
+      if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isCustomerSupportConnector(toolkit) || isEcommerceConnector(toolkit)) {
         await updateTaskStatus({
           taskId,
           userId: auth.userId,
