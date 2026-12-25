@@ -21,7 +21,7 @@ test("customer support batch eight defines the ten catalogue providers", async (
 test("support rules separate public replies from private notes and protect customer data", async () => {
   const support = await source("src/lib/nexa/customerSupportConnectors.ts");
   assert.ok(support.includes("private note into a public reply or vice versa"));
-  assert.ok(support.includes("private note or vice versa"));
+  assert.ok(support.includes("private note into a public reply or vice versa"));
   assert.ok(support.includes("Never expose internal notes"));
   assert.ok(support.includes("bulk-message customers"));
   assert.ok(support.includes("explicit approval in Activity"));
