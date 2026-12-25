@@ -1,0 +1,77 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const source = (path) => readFile(join(process.cwd(), path), "utf8");
+
+test("data and forms batch ten defines the ten catalogue connectors", async () => {
+  const data = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const catalog = await source("src/lib/composio/launchIntegrations.ts");
+  for (const slug of [
+    "supabase", "firebase", "postgresql", "mysql", "dropbox",
+    "box", "typeform", "googleforms", "calendly", "googletasks",
+  ]) {
+    assert.ok(data.includes('slug: "' + slug + '"'), slug + " data profile missing");
+    assert.ok(catalog.includes('slug: "' + slug + '"'), slug + " catalogue connector missing");
+  }
+  assert.ok(data.includes("DATA_FORMS_BATCH_TEN_SLUGS"));
+});
+
+test("database safeguards keep production schema, auth and destructive SQL protected", async () => {
+  const data = await source("src/lib/nexa/dataFormsConnectors.ts");
+  assert.ok(data.includes("Supabase production schema and auth/security changes are not enabled here"));
+  assert.ok(data.includes("Never run DROP, TRUNCATE, ALTER, GRANT, REVOKE"));
+  assert.ok(data.includes("a bounded WHERE clause so only the intended rows are affected"));
+  assert.ok(data.includes("destructive database-wide operations are blocked"));
+  assert.ok(data.includes("schema, permission, policy and destructive SQL changes are blocked"));
+});
+
+test("data and forms intent separates safe reads from external writes", async () => {
+  const data = await source("src/lib/nexa/dataFormsConnectors.ts");
+  for (const action of ["read", "create", "update", "delete", "share", "upload", "schedule", "unknown"]) {
+    assert.ok(data.includes('"' + action + '"'), action + " action missing");
+  }
+  assert.ok(data.includes("insert\\s+into"));
+  assert.ok(data.includes("delete\\s+from"));
+});
+
+test("data and forms argument building is schema-limited and asks for exact values", async () => {
+  const data = await source("src/lib/nexa/dataFormsConnectors.ts");
+  assert.ok(data.includes("Object.keys(schema.properties)"));
+  assert.ok(data.includes("schema.required.filter"));
+  assert.ok(data.includes("the exact recipient email address"));
+  assert.ok(data.includes("a provider-supported public file URL"));
+  assert.ok(data.includes("the exact destination folder/path"));
+  assert.ok(data.includes("the exact start and end date-times"));
+  assert.ok(data.includes("the event timezone"));
+  assert.ok(data.includes("the invitee email address"));
+  assert.ok(data.includes("the exact SQL statement or provider query"));
+});
+
+test("data and forms chats use provider rules and temporary references", async () => {
+  const chat = await source("src/app/api/nexa/chat/route.ts");
+  const page = await source("src/app/chat/[slug]/page.tsx");
+  assert.ok(chat.includes("dataFormsConnectorPrompt(connector.slug)"));
+  assert.ok(chat.includes("isDataFormsConnector(connector.slug)"));
+  assert.ok(page.includes("dataFormsConnectorPrompt(slug)"));
+  assert.ok(page.includes("isDataFormsConnector(slug)"));
+  assert.ok(page.includes("const isDataFormsText"));
+  assert.ok(page.includes("documents: (isCrmConnector(slug)"));
+  assert.ok(page.includes("isDataFormsConnector(slug) && turnAttachments.some"));
+});
+
+test("data and forms writes require approval and safe reads use live tools", async () => {
+  const planner = await source("src/lib/nexa/executionPlan.ts");
+  const read = await source("src/app/api/nexa/read-app/route.ts");
+  const exec = await source("src/app/api/nexa/execute-step/route.ts");
+  assert.ok(planner.includes("if (write && isDataFormsConnector(app.slug))"));
+  assert.ok(planner.includes("scoreDataFormsTool(app.slug, text, b)"));
+  assert.ok(planner.includes("buildDataFormsToolArgs(text, tool, app.slug)"));
+  assert.ok(planner.includes("requiresApproval: true"));
+  assert.ok(planner.includes("Data & forms action preview:"));
+  assert.ok(read.includes("isDataFormsConnector(match.toolkit)"));
+  assert.ok(read.includes("getDataFormsAction(message, match.toolkit) !== \"read\""));
+  assert.ok(read.includes("scoreDataFormsTool(match.toolkit, message, b)"));
+  assert.ok(exec.includes("isDataFormsConnector(toolkit)"));
+});
