@@ -167,7 +167,7 @@ export function buildAiToolArgs(
     } else if (/^(prompt|input|text|content|message|query|instruction|transcript|source_text)$/.test(k) && (!propertyType || propertyType === "string")) {
       if (prompt) args[key] = prompt;
     } else if (/^(model|model_id|version|voice_id|output_format|format|size|image_size|aspect_ratio|quality|language|task)$/.test(k)) {
-      const value = text.match(new RegExp("\\b" + k.replace(/_/g, "[_ ]?") + "\\s*[:=]\\s*[\\"']?([^,\\n;\\"']+)", "i"))?.[1]?.trim();
+      const value = text.match(new RegExp("\\b" + k.replace(/_/g, "[_ ]?") + "\\s*[:=]\\s*[\"']?([^,\\n;\"']+)", "i"))?.[1]?.trim();
       if (value) args[key] = value.slice(0, 120);
     } else if (/^(image_url|video_url|audio_url|file_url|input_url|source_url)$/.test(k)) {
       if (url) args[key] = url.slice(0, 2000);
