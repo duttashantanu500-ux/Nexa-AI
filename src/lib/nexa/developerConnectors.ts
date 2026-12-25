@@ -61,7 +61,11 @@ export type DeveloperAction = "read" | "create" | "update" | "delete" | "comment
 
 export function getDeveloperAction(text: string): DeveloperAction {
   const t = String(text || "").toLowerCase();
-  const explicit = /\b(create|open|file|submit|update|edit|change|modify|delete|remove|comment|merge|deploy|promote|rollback|roll back|revert|run|trigger|push|publish|transition|assign|resolve|ignore|close)\b/.test(t);
+  const explicit = /\b(create|open|file|submit|update|edit|change|modify|delete|remove|comment|promote|revert|run|trigger|push|publish|transition|assign|resolve|ignore|close)\b/.test(t) ||
+    /\bmerge\s+(?:pr|pull request|mr|merge request)\b/.test(t) ||
+    /\bdeploy(?:\s+(?:to|on|into|production|preview|staging|this|the|my))\b/.test(t) ||
+    /^\s*(?:please\s+)?(?:deploy|merge|rollback|roll back)\b/.test(t) ||
+    /\brollback\s+(?:deployment|deploy|to)\b/.test(t);
   if (!explicit && /\b(draft|write|prepare|outline|summarize|explain|suggest|plan|debug|analyze)\b/.test(t)) return "unknown";
   if (/\b(rollback|roll back|revert deployment)\b/.test(t)) return "rollback";
   if (/\b(deploy|promote|release to production)\b/.test(t)) return "deploy";
