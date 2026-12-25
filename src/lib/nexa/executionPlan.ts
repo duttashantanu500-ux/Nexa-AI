@@ -938,6 +938,18 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     if (previewFields.length) lines.push(previewFields.join("\n"));
     lines.push("This provider operation may consume paid credits. Review and approve it in Activity before it runs.");
   }
+  const developerWrite = plan.steps.find((step) => isDeveloperConnector(step.toolkit) && !step.readOnly && step.args);
+  if (developerWrite?.args) {
+    const previewFields = Object.entries(developerWrite.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key|credential|private.?key/i.test(key))
+      .slice(0, 12)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+    lines.push("Developer action preview:");
+    lines.push("Provider: " + developerWrite.toolkit);
+    lines.push("Action: " + (developerWrite.toolSlug || developerWrite.title));
+    if (previewFields.length) lines.push(previewFields.join("\n"));
+    lines.push("This changes a developer resource or runs an external job. Review and explicitly approve it in Activity before execution.");
+  }
   const socialWrite = plan.steps.find((step) => isSocialConnector(step.toolkit) && step.toolkit !== "instagram" && !step.readOnly && step.args);
   if (socialWrite?.args) {
     const previewFields = Object.entries(socialWrite.args)
