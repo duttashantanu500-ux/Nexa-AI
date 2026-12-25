@@ -15,6 +15,7 @@ import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 import { isCrmConnector } from "@/lib/nexa/crmConnectors";
+import { isAiConnector } from "@/lib/nexa/aiConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -252,7 +253,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (isCrmConnector(toolkit) && verified.status === "completed") {
+    if ((isCrmConnector(toolkit) || isAiConnector(toolkit)) && verified.status === "completed") {
       await updateTaskStatus({
         taskId,
         userId: auth.userId,
@@ -262,7 +263,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!result.ok || verified.status === "failed") {
-      if (isCrmConnector(toolkit)) {
+      if (isCrmConnector(toolkit) || isAiConnector(toolkit)) {
         await updateTaskStatus({
           taskId,
           userId: auth.userId,
