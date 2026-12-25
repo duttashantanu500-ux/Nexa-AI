@@ -123,7 +123,8 @@ export function scoreCommunicationTool(
 
 export function buildCommunicationToolArgs(
   text: string,
-  tool: { parameters?: unknown }
+  tool: { parameters?: unknown },
+  toolkit = ""
 ): { args: Record<string, unknown>; missingRequired: string[]; schemaAvailable: boolean } {
   const schema = schemaFrom(tool);
   const args: Record<string, unknown> = {};
@@ -180,7 +181,7 @@ export function buildCommunicationToolArgs(
     if (!body) missingRequired.push("the exact email body");
   }
   if (action === "message") {
-    if (/\b(whatsapp|twilio|sms|phone|text message)\b/i.test(text)) {
+    if (["whatsapp", "whatsappbusiness", "twilio"].includes(normalize(toolkit)) || /\b(whatsapp|twilio|sms|phone|text message)\b/i.test(text)) {
       if (!/^\+[1-9]\d{7,14}$/.test(phone)) missingRequired.push("the exact recipient phone number in E.164 format");
       if (!consent) missingRequired.push("confirmation that this recipient opted in to receive messages");
       if (/whatsapp/i.test(text) && !templateId && !conversationId) missingRequired.push("an approved WhatsApp template ID or existing conversation ID");
