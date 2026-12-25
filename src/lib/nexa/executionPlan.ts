@@ -405,7 +405,7 @@ export async function buildExecutionPlan(params: {
           needsClarification = "This communication connection did not expose a matching safe read action. I won't select a send, call or invite tool for a read request.";
           continue;
         }
-        const preparedCommunication = buildCommunicationToolArgs(text, communicationTool);
+        const preparedCommunication = buildCommunicationToolArgs(text, communicationTool, app.slug);
         if (!preparedCommunication.schemaAvailable || preparedCommunication.missingRequired.length) {
           needsClarification = "This communication read action needs: " + preparedCommunication.missingRequired.join(", ") + ".";
           continue;
@@ -782,7 +782,7 @@ export async function buildExecutionPlan(params: {
         needsClarification = "This connected communication account did not expose a matching live action. I won't guess recipients, phone numbers, chat IDs or meeting IDs.";
         continue;
       }
-      const prepared = buildCommunicationToolArgs(text, tool);
+      const prepared = buildCommunicationToolArgs(text, tool, app.slug);
       if (!prepared.schemaAvailable) {
         needsClarification = "I found a possible communication action, but its live input schema could not be verified. Nothing has been sent or scheduled.";
         continue;
