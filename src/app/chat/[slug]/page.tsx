@@ -25,6 +25,7 @@ import {
 } from "@/lib/connectorChatStore";
 import { crmConnectorPrompt, getCrmAction, isCrmConnector } from "@/lib/nexa/crmConnectors";
 import { aiConnectorPrompt, getAiAction, isAiConnector } from "@/lib/nexa/aiConnectors";
+import { getSocialAction, isSocialConnector, socialConnectorPrompt } from "@/lib/nexa/socialConnectors";
 
 type TempAttachment = {
   name: string;
@@ -93,7 +94,8 @@ export default function ConnectorChatPage() {
         ? " You are an Instagram Business/Creator content strategist. Draft natural, audience-aware captions. When drafting, use exactly these labeled sections: Caption: (caption text only), Hashtags: (relevant hashtags), Alt text: (optional accessibility description). Never invent product claims, engagement numbers, or account facts. Instagram captions must stay within 2,200 characters and no more than 30 hashtags. Explain that personal Instagram accounts are not supported by the publishing connection. Drafts are not published until the user reviews and approves the exact post. For DMs, require the real numeric Instagram-scoped recipient ID from an existing conversation; never guess from a username. Instagram cannot start new DM threads and Meta's messaging window can block replies, so never retry a closed-window failure automatically."
         : "") +
       (isCrmConnector(slug) ? " " + crmConnectorPrompt(slug) : "") +
-      (isAiConnector(slug) ? " " + aiConnectorPrompt(slug) : "")
+      (isAiConnector(slug) ? " " + aiConnectorPrompt(slug) : "") +
+      (isSocialConnector(slug) && slug !== "instagram" ? " " + socialConnectorPrompt(slug) : "")
     );
   }, [name, slug]);
 
@@ -184,6 +186,14 @@ export default function ConnectorChatPage() {
         file.type === "text/markdown" ||
         /\.(csv|json|txt|md|markdown)$/i.test(file.name)
       );
+      const isSocial = isSocialConnector(slug) && slug !== "instagram";
+      const isSocialText = isSocial && (
+        file.type === "text/csv" ||
+        file.type === "application/json" ||
+        file.type === "text/plain" ||
+        file.type === "text/markdown" ||
+        /\.(csv|json|txt|md|markdown)$/i.test(file.name)
+      );
       const isOk = isInstagram
         ? (file.type === "image/jpeg" && /\.jpe?g$/i.test(file.name)) ||
           (file.type === "application/pdf" && file.name.toLowerCase().endsWith(".pdf"))
@@ -191,7 +201,9 @@ export default function ConnectorChatPage() {
           ? isCrmText || file.type === "image/jpeg" || file.type === "application/pdf"
           : isAi
             ? isAiText || file.type === "image/jpeg" || file.type === "application/pdf"
-            : file.type === "image/jpeg" ||
+            : isSocial
+              ? isSocialText || file.type === "image/jpeg" || file.type === "application/pdf"
+              : file.type === "image/jpeg" ||
               file.type === "application/pdf" ||
               file.name.toLowerCase().endsWith(".pdf");
       if (!isOk) {
@@ -204,7 +216,7 @@ export default function ConnectorChatPage() {
               : "Only JPEG images and PDFs can be attached (temporary).");
         continue;
       }
-      const maxBytes = (isCrmText || isAiText) ? 1024 * 1024 : (isInstagram || isCrm || isAi) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
+      const maxBytes = (isCrmText || isAiText || isSocialText) ? 1024 * 1024 : (isInstagram || isCrm || isAi || isSocial) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
       if (file.size > maxBytes) {
         setError(isInstagram
           ? "Instagram photos must be under 2.5 MB."
@@ -213,8 +225,8 @@ export default function ConnectorChatPage() {
             : "Each file must be under 4 MB.");
         continue;
       }
-      const textContent = (isCrmText || isAiText) ? (await file.text()).slice(0, 30000) : undefined;
-      const dataUrl = (isCrmText || isAiText) ? "" : await new Promise<string>((resolve, reject) => {
+      const textContent = (isCrmText || isAiText || isSocialText) ? (await file.text()).slice(0, 30000) : undefined;
+      const dataUrl = (isCrmText || isAiText || isSocialText) ? "" : await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ""));
         reader.onerror = () => reject(new Error("read failed"));
@@ -222,7 +234,7 @@ export default function ConnectorChatPage() {
       });
       next.push({
         name: file.name,
-        mime: (isCrmText || isAiText)
+        mime: (isCrmText || isAiText || isSocialText)
           ? file.type || (file.name.toLowerCase().endsWith(".csv") ? "text/csv" : file.name.toLowerCase().endsWith(".json") ? "application/json" : file.name.toLowerCase().match(/\.(md|markdown)$/) ? "text/markdown" : "text/plain")
           : file.type || "application/octet-stream",
         size: file.size,
@@ -279,18 +291,23 @@ export default function ConnectorChatPage() {
 
       const crmAction = isCrmConnector(slug) ? getCrmAction(message) : "unknown";
       const aiAction = isAiConnector(slug) ? getAiAction(message) : "unknown";
+      const socialAction = isSocialConnector(slug) && slug !== "instagram" ? getSocialAction(message) : "unknown";
       const writeIntent = isCrmConnector(slug)
         ? ["create", "update", "delete", "import"].includes(crmAction)
         : isAiConnector(slug)
           ? !["unknown", "read"].includes(aiAction)
           : slug === "instagram"
-          ? /\b(send|post|publish|share|upload|delete|remove|comment|reply|schedule|archive)\b/i.test(message)
-          : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
+            ? /\b(send|post|publish|share|upload|delete|remove|comment|reply|schedule|archive)\b/i.test(message)
+            : isSocialConnector(slug)
+              ? ["post", "schedule", "comment", "reply", "message", "update", "delete"].includes(socialAction)
+              : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
       const readIntent = isCrmConnector(slug)
         ? crmAction === "read"
         : isAiConnector(slug)
           ? aiAction === "read"
-          : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
+          : isSocialConnector(slug) && slug !== "instagram"
+            ? socialAction === "read"
+            : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
 
       let reply = "";
       if (writeIntent) {
@@ -357,7 +374,7 @@ export default function ConnectorChatPage() {
               .filter((a) => a.mime === "image/jpeg" || a.mime === "application/pdf")
               .slice(0, 1)
               .map((a) => a.dataUrl),
-            documents: (isCrmConnector(slug) || isAiConnector(slug))
+            documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram"))
               ? turnAttachments.filter((a) => a.text).slice(0, 3).map((a) => ({
                   name: a.name,
                   mime: a.mime,
