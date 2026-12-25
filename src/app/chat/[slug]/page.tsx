@@ -32,6 +32,7 @@ import { communicationConnectorPrompt, getCommunicationAction, isCommunicationCo
 import { getMarketingAction, isMarketingConnector, marketingConnectorPrompt } from "@/lib/nexa/marketingConnectors";
 import { customerSupportConnectorPrompt, getCustomerSupportAction, isCustomerSupportConnector } from "@/lib/nexa/customerSupportConnectors";
 import { ecommerceConnectorPrompt, getEcommerceAction, isEcommerceConnector } from "@/lib/nexa/ecommerceConnectors";
+import { dataFormsConnectorPrompt, getDataFormsAction, isDataFormsConnector } from "@/lib/nexa/dataFormsConnectors";
 
 type TempAttachment = {
   name: string;
@@ -107,7 +108,8 @@ export default function ConnectorChatPage() {
       (isCommunicationConnector(slug) ? " " + communicationConnectorPrompt(slug) : "") +
       (isMarketingConnector(slug) ? " " + marketingConnectorPrompt(slug) : "") +
       (isCustomerSupportConnector(slug) ? " " + customerSupportConnectorPrompt(slug) : "") +
-      (isEcommerceConnector(slug) ? " " + ecommerceConnectorPrompt(slug) : "")
+      (isEcommerceConnector(slug) ? " " + ecommerceConnectorPrompt(slug) : "") +
+      (isDataFormsConnector(slug) ? " " + dataFormsConnectorPrompt(slug) : "")
     );
   }, [name, slug]);
 
@@ -225,6 +227,14 @@ export default function ConnectorChatPage() {
         file.type === "text/markdown" ||
         /\.(csv|json|txt|md|markdown)$/i.test(file.name)
       );
+      const isDataForms = isDataFormsConnector(slug);
+      const isDataFormsText = isDataForms && (
+        file.type === "text/csv" ||
+        file.type === "application/json" ||
+        file.type === "text/plain" ||
+        file.type === "text/markdown" ||
+        /\.(csv|json|txt|md|markdown)$/i.test(file.name)
+      );
       const isEcommerce = isEcommerceConnector(slug);
       const isEcommerceText = isEcommerce && (
         file.type === "text/csv" ||
@@ -270,7 +280,9 @@ export default function ConnectorChatPage() {
                         ? isCustomerSupportText || file.type === "image/jpeg" || file.type === "application/pdf"
                         : isEcommerce
                           ? isEcommerceText || file.type === "image/jpeg" || file.type === "application/pdf"
-                          : file.type === "image/jpeg" ||
+                          : isDataForms
+                            ? isDataFormsText || file.type === "image/jpeg" || file.type === "application/pdf"
+                            : file.type === "image/jpeg" ||
               file.type === "application/pdf" ||
               file.name.toLowerCase().endsWith(".pdf");
       if (!isOk) {
@@ -282,12 +294,12 @@ export default function ConnectorChatPage() {
               ? "Attach a JPEG image, PDF, CSV, JSON, TXT or Markdown reference file."
               : isDeveloper
                 ? "Attach code, logs, configuration text (excluding secrets), JPEG or PDF references."
-                : isProductivity || isCommunication || isMarketing || isCustomerSupport || isEcommerce
+                : isProductivity || isCommunication || isMarketing || isCustomerSupport || isEcommerce || isDataForms
                   ? "Attach a JPEG image, PDF, CSV, JSON, TXT or Markdown reference file."
                   : "Only JPEG images and PDFs can be attached (temporary).");
         continue;
       }
-      const maxBytes = (isCrmText || isAiText || isSocialText || isDeveloperText || isProductivityText || isCommunicationText || isMarketingText || isCustomerSupportText || isEcommerceText) ? 1024 * 1024 : (isInstagram || isCrm || isAi || isSocial || isDeveloper || isProductivity || isCommunication || isMarketing || isCustomerSupport || isEcommerce) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
+      const maxBytes = (isCrmText || isAiText || isSocialText || isDeveloperText || isProductivityText || isCommunicationText || isMarketingText || isCustomerSupportText || isEcommerceText || isDataFormsText) ? 1024 * 1024 : (isInstagram || isCrm || isAi || isSocial || isDeveloper || isProductivity || isCommunication || isMarketing || isCustomerSupport || isEcommerce || isDataForms) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
       if (file.size > maxBytes) {
         setError(isInstagram
           ? "Instagram photos must be under 2.5 MB."
@@ -296,7 +308,7 @@ export default function ConnectorChatPage() {
             : "Each image or PDF must be under 2.5 MB.");
         continue;
       }
-      const textContent = (isCrmText || isAiText || isSocialText || isDeveloperText || isProductivityText || isCommunicationText || isMarketingText || isCustomerSupportText || isEcommerceText) ? (await file.text()).slice(0, 30000) : undefined;
+      const textContent = (isCrmText || isAiText || isSocialText || isDeveloperText || isProductivityText || isCommunicationText || isMarketingText || isCustomerSupportText || isEcommerceText || isDataFormsText) ? (await file.text()).slice(0, 30000) : undefined;
       if (isDeveloperText && textContent && /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bsk-[A-Za-z0-9]{20,}\b|(?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*["']?(?:Bearer\s+)?[A-Za-z0-9_./+=-]{12,}/i.test(textContent)) {
         setError("This reference appears to contain a secret or credential. Remove it before attaching the file.");
         continue;
@@ -375,6 +387,7 @@ export default function ConnectorChatPage() {
       const marketingAction = isMarketingConnector(slug) ? getMarketingAction(message) : "unknown";
       const customerSupportAction = isCustomerSupportConnector(slug) ? getCustomerSupportAction(message) : "unknown";
       const ecommerceAction = isEcommerceConnector(slug) ? getEcommerceAction(message) : "unknown";
+      const dataFormsAction = isDataFormsConnector(slug) ? getDataFormsAction(message, slug) : "unknown";
       const writeIntent = isCrmConnector(slug)
         ? ["create", "update", "delete", "import"].includes(crmAction)
         : isAiConnector(slug)
@@ -395,7 +408,9 @@ export default function ConnectorChatPage() {
                         ? !["unknown", "read"].includes(customerSupportAction)
                         : isEcommerceConnector(slug)
                           ? !["unknown", "read"].includes(ecommerceAction)
-                          : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
+                          : isDataFormsConnector(slug)
+                            ? !["unknown", "read"].includes(dataFormsAction)
+                            : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
       const readIntent = isCrmConnector(slug)
         ? crmAction === "read"
         : isAiConnector(slug)
@@ -414,7 +429,9 @@ export default function ConnectorChatPage() {
                       ? customerSupportAction === "read"
                       : isEcommerceConnector(slug)
                         ? ecommerceAction === "read"
-                        : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
+                        : isDataFormsConnector(slug)
+                          ? dataFormsAction === "read"
+                          : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
 
       let reply = "";
       if (writeIntent) {
@@ -460,7 +477,8 @@ export default function ConnectorChatPage() {
         !(slug === "instagram" && turnAttachments.length) &&
         !(isCrmConnector(slug) && turnAttachments.some((attachment) => attachment.text)) &&
         !(isCustomerSupportConnector(slug) && turnAttachments.some((attachment) => attachment.text)) &&
-        !(isEcommerceConnector(slug) && turnAttachments.some((attachment) => attachment.text))
+        !(isEcommerceConnector(slug) && turnAttachments.some((attachment) => attachment.text)) &&
+        !(isDataFormsConnector(slug) && turnAttachments.some((attachment) => attachment.text))
       ) {
         const res = await fetch("/api/nexa/read-app", {
           method: "POST",
@@ -483,7 +501,7 @@ export default function ConnectorChatPage() {
               .filter((a) => a.mime === "image/jpeg" || a.mime === "application/pdf")
               .slice(0, 1)
               .map((a) => a.dataUrl),
-            documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug) || isMarketingConnector(slug) || isCustomerSupportConnector(slug) || isEcommerceConnector(slug))
+            documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug) || isMarketingConnector(slug) || isCustomerSupportConnector(slug) || isEcommerceConnector(slug) || isDataFormsConnector(slug))
               ? turnAttachments.filter((a) => a.text).slice(0, 3).map((a) => ({
                   name: a.name,
                   mime: a.mime,
