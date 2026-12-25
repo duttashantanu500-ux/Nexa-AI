@@ -17,6 +17,7 @@ import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 import { isCrmConnector } from "@/lib/nexa/crmConnectors";
 import { isAiConnector } from "@/lib/nexa/aiConnectors";
 import { isSocialConnector } from "@/lib/nexa/socialConnectors";
+import { isDeveloperConnector } from "@/lib/nexa/developerConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -254,7 +255,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if ((isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram")) && verified.status === "completed") {
+    if ((isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit)) && verified.status === "completed") {
       await updateTaskStatus({
         taskId,
         userId: auth.userId,
@@ -264,7 +265,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!result.ok || verified.status === "failed") {
-      if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram")) {
+      if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit)) {
         await updateTaskStatus({
           taskId,
           userId: auth.userId,
