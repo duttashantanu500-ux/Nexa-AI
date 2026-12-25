@@ -72,7 +72,7 @@ test("AI connector chat gets provider rules, multimodal references and temporary
   assert.ok(page.includes("aiConnectorPrompt(slug)"));
   assert.ok(page.includes("isAiConnector(slug)"));
   assert.ok(page.includes("isAiText"));
-  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug))'));
+  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug) || isMarketingConnector(slug))'));
 });
 
 test("AI reads and execution status stay within the selected provider", async () => {
