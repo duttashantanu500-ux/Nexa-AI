@@ -64,6 +64,12 @@ import {
   isCustomerSupportConnector,
   scoreCustomerSupportTool,
 } from "@/lib/nexa/customerSupportConnectors";
+import {
+  buildEcommerceToolArgs,
+  getEcommerceAction,
+  isEcommerceConnector,
+  scoreEcommerceTool,
+} from "@/lib/nexa/ecommerceConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -109,6 +115,8 @@ function isWriteIntent(text: string): boolean {
   if (marketingAction !== "unknown" && marketingAction !== "read") return true;
   const supportAction = getCustomerSupportAction(text);
   if (supportAction !== "unknown" && supportAction !== "read") return true;
+  const ecommerceAction = getEcommerceAction(text);
+  if (ecommerceAction !== "unknown" && ecommerceAction !== "read") return true;
   return /\b(send|dm|direct message|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record|moderate|deploy|rollback|run|trigger|push)\b/i.test(text);
 }
 
@@ -432,6 +440,35 @@ export async function buildExecutionPlan(params: {
           toolkit: app.slug,
           toolSlug: marketingTool.slug,
           args: preparedMarketing.args,
+          requiresConnection: true,
+          requiresApproval: false,
+          readOnly: true,
+          dependsOn: [],
+          status: "pending",
+        });
+        continue;
+      }
+      const ecommerceAction = isEcommerceConnector(app.slug) ? getEcommerceAction(text) : "unknown";
+      if (isEcommerceConnector(app.slug) && ecommerceAction === "read") {
+        const rankedEcommerce = [...tools].sort((a, b) =>
+          scoreEcommerceTool(app.slug, text, b) - scoreEcommerceTool(app.slug, text, a)
+        );
+        const ecommerceTool = rankedEcommerce[0];
+        if (!ecommerceTool || scoreEcommerceTool(app.slug, text, ecommerceTool) < 55) {
+          needsClarification = "This store connection did not expose a matching safe read action.";
+          continue;
+        }
+        const preparedEcommerce = buildEcommerceToolArgs(text, ecommerceTool);
+        if (!preparedEcommerce.schemaAvailable || preparedEcommerce.missingRequired.length) {
+          needsClarification = "This store read action needs: " + preparedEcommerce.missingRequired.join(", ") + ".";
+          continue;
+        }
+        steps.push({
+          id: `step_${++i}`,
+          title: ecommerceTool.name,
+          toolkit: app.slug,
+          toolSlug: ecommerceTool.slug,
+          args: preparedEcommerce.args,
           requiresConnection: true,
           requiresApproval: false,
           readOnly: true,
@@ -879,6 +916,44 @@ export async function buildExecutionPlan(params: {
       continue;
     }
 
+    if (write && isEcommerceConnector(app.slug)) {
+      const action = getEcommerceAction(text);
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me whether you want to create/update a product, change stock, fulfill an order, issue a refund or cancel an order. Product copy and store analysis stay in chat.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) =>
+        scoreEcommerceTool(app.slug, text, b) - scoreEcommerceTool(app.slug, text, a)
+      );
+      const tool = ranked[0];
+      if (!tool || scoreEcommerceTool(app.slug, text, tool) < 55) {
+        needsClarification = "This store connection did not expose a matching live action. I won't guess a product, SKU, order or fulfillment tool.";
+        continue;
+      }
+      const prepared = buildEcommerceToolArgs(text, tool);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found a possible store action, but its live input schema could not be verified. Nothing was changed.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I prepare this store action, I need: " + prepared.missingRequired.join(", ") + ". Nothing was changed or sent.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
     if (write && isCustomerSupportConnector(app.slug)) {
       const action = getCustomerSupportAction(text);
       if (action === "unknown" || action === "read") {
@@ -1274,6 +1349,18 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     lines.push("Action: " + (marketingWrite.toolSlug || marketingWrite.title));
     if (previewFields.length) lines.push(previewFields.join("\n"));
     lines.push("Review audience, consent, campaign content, targeting and exact budget. Nothing is sent or spent until you approve in Activity.");
+  }
+  const ecommerceWrite = plan.steps.find((step) => isEcommerceConnector(step.toolkit) && !step.readOnly && step.args);
+  if (ecommerceWrite?.args) {
+    const previewFields = Object.entries(ecommerceWrite.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key|credential|card|payment/i.test(key))
+      .slice(0, 14)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+    lines.push("E-commerce action preview:");
+    lines.push("Store: " + ecommerceWrite.toolkit);
+    lines.push("Action: " + (ecommerceWrite.toolSlug || ecommerceWrite.title));
+    if (previewFields.length) lines.push(previewFields.join("\n"));
+    lines.push("Review exact product/order, variant, location, amount, currency and shipment details. Nothing is published, shipped, refunded or changed until you approve in Activity.");
   }
   const supportWrite = plan.steps.find((step) => isCustomerSupportConnector(step.toolkit) && !step.readOnly && step.args);
   if (supportWrite?.args) {
