@@ -17,7 +17,7 @@ import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 import { isCrmConnector } from "@/lib/nexa/crmConnectors";
 import { isAiConnector } from "@/lib/nexa/aiConnectors";
 import { isSocialConnector } from "@/lib/nexa/socialConnectors";
-import { isDeveloperConnector } from "@/lib/nexa/developerConnectors";
+import { isDeveloperConnector, redactDeveloperOutput } from "@/lib/nexa/developerConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -218,15 +218,19 @@ export async function POST(req: NextRequest) {
       data: result.data,
       toolSlug,
     });
+    const safeResult = isDeveloperConnector(toolkit) ? redactDeveloperOutput(result.data) : result.data;
+    const safeSummary = isDeveloperConnector(toolkit)
+      ? String(redactDeveloperOutput(verified.summary) || "")
+      : verified.summary;
 
     await updateStepResult({
       taskId,
       userId: auth.userId,
       stepIndex,
       status: verified.status,
-      result: result.data,
-      resultSummary: verified.summary,
-      error: verified.status === "failed" ? verified.summary : undefined,
+      result: safeResult,
+      resultSummary: safeSummary,
+      error: verified.status === "failed" ? safeSummary : undefined,
       verified: verified.verified,
     });
 
@@ -250,7 +254,7 @@ export async function POST(req: NextRequest) {
           taskId,
           userId: auth.userId,
           status: "completed",
-          resultSummary: verified.summary,
+          resultSummary: safeSummary,
         });
       }
     }
@@ -281,7 +285,7 @@ export async function POST(req: NextRequest) {
           error: "The Instagram action did not complete. Review the step before retrying.",
         });
       }
-      let error = verified.summary;
+      let error = safeSummary;
       if (
         toolkit === "instagram" &&
         toolSlug === "INSTAGRAM_SEND_TEXT_MESSAGE" &&
@@ -314,7 +318,7 @@ export async function POST(req: NextRequest) {
         verified: false,
         status: "failed",
         error,
-        summary: verified.summary,
+        summary: safeSummary,
         filled: fillNotes,
       });
     }
@@ -323,9 +327,9 @@ export async function POST(req: NextRequest) {
       ok: true,
       verified: verified.verified,
       status: verified.status,
-      summary: verified.summary,
-      formatted: formatToolResult(result.data),
-      result: result.data,
+      summary: safeSummary,
+      formatted: formatToolResult(safeResult),
+      result: safeResult,
       toolkit: match.toolkit,
       toolSlug,
       wrote: requiresApproval || isWriteToolSlug(toolSlug),
