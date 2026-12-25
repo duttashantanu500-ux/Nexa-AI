@@ -126,7 +126,8 @@ export function scoreMarketingTool(
 
 export function buildMarketingToolArgs(
   text: string,
-  tool: { parameters?: unknown }
+  tool: { parameters?: unknown },
+  toolkit = ""
 ): { args: Record<string, unknown>; missingRequired: string[]; schemaAvailable: boolean } {
   const schema = schemaFrom(tool);
   const args: Record<string, unknown> = {};
@@ -182,6 +183,8 @@ export function buildMarketingToolArgs(
   }
 
   const action = getMarketingAction(text);
+  const emailMarketing = ["mailchimp", "brevo", "klaviyo", "activecampaign", "customerio", "kit"].includes(normalize(toolkit));
+  const adsProvider = ["googleads", "metaads", "facebookads", "facebook_ads"].includes(normalize(toolkit));
   if (["send_campaign", "create"].includes(action)) {
     if (!name && Object.keys(schema.properties).some((key) => /^(name|title|campaign_name|ad_name)$/i.test(key))) {
       missingRequired.push("the exact campaign/contact/segment name");
@@ -189,15 +192,25 @@ export function buildMarketingToolArgs(
   }
   if (action === "send_campaign") {
     if (!exactId("campaign id") && !name) missingRequired.push("the exact campaign ID or campaign name");
-    if (!audience && !exactId("audience id") && !exactId("segment id") && !exactId("list id")) {
-      missingRequired.push("the exact audience/segment/list ID");
+    if (emailMarketing) {
+      if (!audience && !exactId("audience id") && !exactId("segment id") && !exactId("list id")) {
+        missingRequired.push("the exact audience/segment/list ID");
+      }
+      if (!optIn) missingRequired.push("confirmation that the audience has opted in");
+      if (!suppressionChecked) missingRequired.push("confirmation that unsubscribe/suppression status was checked");
     }
-    if (!optIn) missingRequired.push("confirmation that the audience has opted in");
-    if (!suppressionChecked) missingRequired.push("confirmation that unsubscribe/suppression status was checked");
+  }
+  if (action === "create" && emailMarketing && /\b(subscriber|contact|profile)\b/i.test(text)) {
+    if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(email)) missingRequired.push("the exact subscriber/contact email address");
+    if (!optIn) missingRequired.push("confirmation that this contact opted in");
+  }
+  if (action === "create" && adsProvider && !budgetText) {
+    missingRequired.push("an exact initial budget amount, currency and daily/lifetime period");
   }
   if (action === "budget") {
-    if (!budgetText) missingRequired.push("an exact numeric budget, currency and daily/lifetime period");
-    if (!currency) missingRequired.push("the budget currency");
+    if (!budgetText && !bidText) missingRequired.push("an exact numeric budget or bid amount, currency and period");
+    if (!currency) missingRequired.push("the budget/bid currency");
+    if (budgetText && !period) missingRequired.push("the daily/lifetime budget period");
   }
   if (action === "submit" && !sitemapUrl) missingRequired.push("the exact sitemap URL");
   if (["update", "pause", "delete", "budget"].includes(action) &&
