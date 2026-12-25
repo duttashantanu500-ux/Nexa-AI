@@ -279,6 +279,9 @@ export async function POST(req: NextRequest) {
         if (!["text/csv", "application/json", "text/plain", "text/markdown"].includes(mime) || !content) {
           return NextResponse.json({ ok: false, error: "Attach a CSV, JSON, TXT or Markdown reference file." }, { status: 415 });
         }
+        if (isDeveloperConnector(connector.slug) && /-----BEGIN [A-Z ]*PRIVATE KEY-----|\\bAKIA[0-9A-Z]{16}\\b|\\bgh[pousr]_[A-Za-z0-9]{20,}\\b|\\bsk-[A-Za-z0-9]{20,}\\b|(?:api[_-]?key|secret|token|password|authorization)\\s*[:=]\\s*[\\"']?(?:Bearer\\s+)?[A-Za-z0-9_./+=-]{12,}/i.test(content)) {
+          return NextResponse.json({ ok: false, error: "This reference appears to contain a secret or credential. Remove it before attaching the file." }, { status: 400 });
+        }
         const bytes = Buffer.byteLength(content, "utf8");
         totalBytes += bytes;
         if (bytes > 30000 || totalBytes > 50000) {
