@@ -62,12 +62,12 @@ export function getProductivityAction(text: string): ProductivityAction {
   const t = String(text || "").toLowerCase();
   const explicitExternal = /\b(send|forward|reply|post|schedule|share|invite|create|add|update|edit|modify|append|move|delete|remove|trash|archive|label|transition)\b/.test(t);
   if (!explicitExternal && /\b(draft|write|compose|prepare|outline|summarize|brainstorm|review|explain|suggest|plan)\b/.test(t)) return "unknown";
-  if (/\b(send|forward|reply)\b/.test(t) && /\b(email|gmail|outlook|mail|message)\b/.test(t)) return "send";
+  if (/\b(post|send|message|reply)\b/.test(t) && /\b(slack|channel|thread|dm|direct message)\b/.test(t)) return "message";
+  if (/\b(send|forward|reply)\b/.test(t) && /\b(email|gmail|outlook|mail)\b/.test(t)) return "send";
   if (/\b(schedule|create|add|book)\b/.test(t) && /\b(event|meeting|appointment|calendar)\b/.test(t)) return "schedule";
   if (/\b(share|invite|grant access|permission|public link)\b/.test(t)) return "share";
   if (/\b(delete|remove|trash|permanently delete)\b/.test(t)) return "delete";
   if (/\b(update|edit|modify|append|move|archive|label|rename)\b/.test(t)) return "update";
-  if (/\b(post|send|message|reply)\b/.test(t) && /\b(slack|channel|thread|dm|direct message)\b/.test(t)) return "message";
   if (/\b(send|forward|reply)\b/.test(t)) return "send";
   if (/\b(create|add|new|upload|import)\b/.test(t)) return "create";
   if (/\b(list|show|get|fetch|read|search|find|inspect|check|review|view|download|open)\b/.test(t)) return "read";
@@ -131,7 +131,8 @@ export function buildProductivityToolArgs(
   const missingRequired: string[] = [];
   const labelled = (label: string) => {
     const pattern = label.split(" ").join("[_\\s-]+");
-    return text.match(new RegExp("\\b" + pattern + "\\s*[:=]\\s*[\"']?([^,\\n;\"']+)", "i"))?.[1]?.trim() || "";
+    const quoted = text.match(new RegExp("\\b" + pattern + "\\s*[:=]\\s*([\"'])([\\s\\S]*?)\\1", "i"))?.[2]?.trim();
+    return quoted || text.match(new RegExp("\\b" + pattern + "\\s*[:=]\\s*([^\\n;]+)", "i"))?.[1]?.trim() || "";
   };
   const exactId = (label: string) => {
     const pattern = label.split(" ").join("[_\\s-]+");
@@ -147,7 +148,7 @@ export function buildProductivityToolArgs(
   const end = labelled("end") || labelled("end time") || labelled("end datetime");
   const timezone = labelled("timezone") || labelled("time zone");
   const range = labelled("range") || labelled("cell range");
-  const values = labelled("values");
+  const values = text.match(/\bvalues\s*[:=]\s*([\s\S]+)$/i)?.[1]?.trim() || labelled("values");
   const explicitUrl = text.match(/\b(?:file|attachment|document|image) url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
   const channel = labelled("channel") || labelled("channel name");
   const table = labelled("table") || labelled("table name");
@@ -195,7 +196,9 @@ export function buildProductivityToolArgs(
   }
   if (action === "schedule") {
     if (!start || !end) missingRequired.push("exact start and end date-times");
-    if (!timezone && !/(?:Z|[+-]\d{2}:\d{2})$/.test(start) ) missingRequired.push("the event timezone");
+    const hasStartZone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(start);
+    const hasEndZone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(end);
+    if (!timezone && (!hasStartZone || !hasEndZone)) missingRequired.push("the event timezone");
   }
   if (action === "share") {
     if (!exactId("file id") && !exactId("page id") && !exactId("document id") && !exactId("record id")) {
