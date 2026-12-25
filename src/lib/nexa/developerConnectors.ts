@@ -68,7 +68,7 @@ export function getDeveloperAction(text: string): DeveloperAction {
     /\brollback\s+(?:deployment|deploy|to)\b/.test(t);
   if (!explicit && /\b(draft|write|prepare|outline|summarize|explain|suggest|plan|debug|analyze)\b/.test(t)) return "unknown";
   if (/\b(rollback|roll back|revert deployment)\b/.test(t)) return "rollback";
-  if (/\b(deploy|promote|release to production)\b/.test(t)) return "deploy";
+  if (/\b(deploy|deployment|promote|release to production)\b/.test(t)) return "deploy";
   if (/\b(merge)\b/.test(t)) return "merge";
   if (/\b(run|trigger|start)\b/.test(t) && /\b(test|pipeline|workflow|build|collection run|monitor check)\b/.test(t)) return "run";
   if (/\b(delete|remove|destroy|archive)\b/.test(t)) return "delete";
@@ -112,7 +112,7 @@ export function scoreDeveloperTool(
     delete: /\b(delete|remove|destroy|archive)\b/i,
     comment: /\b(comment|reply|add comment)\b/i,
     merge: /\b(merge|complete pull request|accept merge request)\b/i,
-    deploy: /\b(deploy|promote|publish deployment|production release)\b/i,
+    deploy: /\b(deploy|deployment|promote|publish deployment|production release)\b/i,
     rollback: /\b(rollback|roll back|revert deployment)\b/i,
     run: /\b(run|trigger|start|execute|test|pipeline|workflow|build)\b/i,
   };
