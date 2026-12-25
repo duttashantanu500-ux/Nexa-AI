@@ -30,6 +30,7 @@ import { developerConnectorPrompt, getDeveloperAction, isDeveloperConnector } fr
 import { getProductivityAction, isProductivityConnector, productivityConnectorPrompt } from "@/lib/nexa/productivityConnectors";
 import { communicationConnectorPrompt, getCommunicationAction, isCommunicationConnector } from "@/lib/nexa/communicationConnectors";
 import { getMarketingAction, isMarketingConnector, marketingConnectorPrompt } from "@/lib/nexa/marketingConnectors";
+import { customerSupportConnectorPrompt, getCustomerSupportAction, isCustomerSupportConnector } from "@/lib/nexa/customerSupportConnectors";
 
 type TempAttachment = {
   name: string;
@@ -103,7 +104,8 @@ export default function ConnectorChatPage() {
       (isDeveloperConnector(slug) ? " " + developerConnectorPrompt(slug) : "") +
       (isProductivityConnector(slug) ? " " + productivityConnectorPrompt(slug) : "") +
       (isCommunicationConnector(slug) ? " " + communicationConnectorPrompt(slug) : "") +
-      (isMarketingConnector(slug) ? " " + marketingConnectorPrompt(slug) : "")
+      (isMarketingConnector(slug) ? " " + marketingConnectorPrompt(slug) : "") +
+      (isCustomerSupportConnector(slug) ? " " + customerSupportConnectorPrompt(slug) : "")
     );
   }, [name, slug]);
 
@@ -221,6 +223,14 @@ export default function ConnectorChatPage() {
         file.type === "text/markdown" ||
         /\.(csv|json|txt|md|markdown)$/i.test(file.name)
       );
+      const isCustomerSupport = isCustomerSupportConnector(slug);
+      const isCustomerSupportText = isCustomerSupport && (
+        file.type === "text/csv" ||
+        file.type === "application/json" ||
+        file.type === "text/plain" ||
+        file.type === "text/markdown" ||
+        /\.(csv|json|txt|md|markdown)$/i.test(file.name)
+      );
       const isMarketing = isMarketingConnector(slug);
       const isMarketingText = isMarketing && (
         file.type === "text/csv" ||
@@ -246,7 +256,9 @@ export default function ConnectorChatPage() {
                     ? isCommunicationText || file.type === "image/jpeg" || file.type === "application/pdf"
                     : isMarketing
                       ? isMarketingText || file.type === "image/jpeg" || file.type === "application/pdf"
-                      : file.type === "image/jpeg" ||
+                      : isCustomerSupport
+                        ? isCustomerSupportText || file.type === "image/jpeg" || file.type === "application/pdf"
+                        : file.type === "image/jpeg" ||
               file.type === "application/pdf" ||
               file.name.toLowerCase().endsWith(".pdf");
       if (!isOk) {
@@ -258,12 +270,12 @@ export default function ConnectorChatPage() {
               ? "Attach a JPEG image, PDF, CSV, JSON, TXT or Markdown reference file."
               : isDeveloper
                 ? "Attach code, logs, configuration text (excluding secrets), JPEG or PDF references."
-                : isProductivity || isCommunication || isMarketing
+                : isProductivity || isCommunication || isMarketing || isCustomerSupport
                   ? "Attach a JPEG image, PDF, CSV, JSON, TXT or Markdown reference file."
                   : "Only JPEG images and PDFs can be attached (temporary).");
         continue;
       }
-      const maxBytes = (isCrmText || isAiText || isSocialText || isDeveloperText || isProductivityText || isCommunicationText || isMarketingText) ? 1024 * 1024 : (isInstagram || isCrm || isAi || isSocial || isDeveloper || isProductivity || isCommunication || isMarketing) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
+      const maxBytes = (isCrmText || isAiText || isSocialText || isDeveloperText || isProductivityText || isCommunicationText || isMarketingText || isCustomerSupportText) ? 1024 * 1024 : (isInstagram || isCrm || isAi || isSocial || isDeveloper || isProductivity || isCommunication || isMarketing || isCustomerSupport) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
       if (file.size > maxBytes) {
         setError(isInstagram
           ? "Instagram photos must be under 2.5 MB."
@@ -272,7 +284,7 @@ export default function ConnectorChatPage() {
             : "Each image or PDF must be under 2.5 MB.");
         continue;
       }
-      const textContent = (isCrmText || isAiText || isSocialText || isDeveloperText || isProductivityText || isCommunicationText || isMarketingText) ? (await file.text()).slice(0, 30000) : undefined;
+      const textContent = (isCrmText || isAiText || isSocialText || isDeveloperText || isProductivityText || isCommunicationText || isMarketingText || isCustomerSupportText) ? (await file.text()).slice(0, 30000) : undefined;
       if (isDeveloperText && textContent && /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bsk-[A-Za-z0-9]{20,}\b|(?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*["']?(?:Bearer\s+)?[A-Za-z0-9_./+=-]{12,}/i.test(textContent)) {
         setError("This reference appears to contain a secret or credential. Remove it before attaching the file.");
         continue;
@@ -349,6 +361,7 @@ export default function ConnectorChatPage() {
       const productivityAction = isProductivityConnector(slug) ? getProductivityAction(message) : "unknown";
       const communicationAction = isCommunicationConnector(slug) ? getCommunicationAction(message) : "unknown";
       const marketingAction = isMarketingConnector(slug) ? getMarketingAction(message) : "unknown";
+      const customerSupportAction = isCustomerSupportConnector(slug) ? getCustomerSupportAction(message) : "unknown";
       const writeIntent = isCrmConnector(slug)
         ? ["create", "update", "delete", "import"].includes(crmAction)
         : isAiConnector(slug)
@@ -365,7 +378,9 @@ export default function ConnectorChatPage() {
                     ? !["unknown", "read"].includes(communicationAction)
                     : isMarketingConnector(slug)
                       ? !["unknown", "read"].includes(marketingAction)
-                      : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
+                      : isCustomerSupportConnector(slug)
+                        ? !["unknown", "read"].includes(customerSupportAction)
+                        : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
       const readIntent = isCrmConnector(slug)
         ? crmAction === "read"
         : isAiConnector(slug)
@@ -380,7 +395,9 @@ export default function ConnectorChatPage() {
                   ? communicationAction === "read"
                   : isMarketingConnector(slug)
                     ? marketingAction === "read"
-                    : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
+                    : isCustomerSupportConnector(slug)
+                      ? customerSupportAction === "read"
+                      : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
 
       let reply = "";
       if (writeIntent) {
@@ -447,7 +464,7 @@ export default function ConnectorChatPage() {
               .filter((a) => a.mime === "image/jpeg" || a.mime === "application/pdf")
               .slice(0, 1)
               .map((a) => a.dataUrl),
-            documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug) || isMarketingConnector(slug))
+            documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug) || isMarketingConnector(slug) || isCustomerSupportConnector(slug))
               ? turnAttachments.filter((a) => a.text).slice(0, 3).map((a) => ({
                   name: a.name,
                   mime: a.mime,
