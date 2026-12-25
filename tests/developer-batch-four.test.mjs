@@ -81,5 +81,7 @@ test("developer reads stay read-only and task status follows verified provider r
   assert.ok(read.includes("if (isDeveloperConnector(match.toolkit))"));
   assert.ok(read.includes("Developer changes, comments, merges, pipeline runs, deployments and rollbacks"));
   assert.ok(read.includes("Secret and environment-variable values are never read or displayed"));
+  assert.ok(read.includes("function redactDeveloperOutput"));
+  assert.ok(read.includes("[REDACTED]"));
   assert.ok(exec.includes("isDeveloperConnector(toolkit)"));
 });
