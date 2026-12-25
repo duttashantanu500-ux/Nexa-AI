@@ -264,7 +264,7 @@ export async function POST(req: NextRequest) {
         taskId,
         userId: auth.userId,
         status: "completed",
-        resultSummary: verified.summary,
+        resultSummary: safeSummary,
       });
     }
 
