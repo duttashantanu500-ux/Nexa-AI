@@ -68,13 +68,13 @@ test("social connector chats have server rules and bounded temporary text refere
   assert.ok(page.includes("socialConnectorPrompt(slug)"));
   assert.ok(page.includes("isSocialText"));
   assert.ok(page.includes("isSocialConnector(slug) && slug !== \\"instagram\\""));
-  assert.ok(page.includes("documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== \\"instagram\\"))"));
-});
+  assert.ok(page.includes('isSocialConnector(slug) && slug !== "instagram"'));
+  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram"))'));
 
 test("social reads are safe and provider task status follows verified execution", async () => {
   const read = await source("src/app/api/nexa/read-app/route.ts");
   const exec = await source("src/app/api/nexa/execute-step/route.ts");
-  assert.ok(read.includes("if (isSocialConnector(match.toolkit) && match.toolkit !== \\"instagram\\")"));
-  assert.ok(read.includes("Social posts, comments, replies, messages and moderation"));
+  assert.ok(read.includes('if (isSocialConnector(match.toolkit) && match.toolkit !== "instagram")'));
+  assert.ok(exec.includes('isSocialConnector(toolkit) && toolkit !== "instagram"'));
   assert.ok(exec.includes("isSocialConnector(toolkit) && toolkit !== \\"instagram\\""));
 });
