@@ -138,7 +138,7 @@ export function buildProductivityToolArgs(
     const pattern = label.split(" ").join("[_\\s-]+");
     return text.match(new RegExp("\\b" + pattern + "\\s*(?:id|key)?\\s*[:#=]\\s*([A-Za-z0-9:_-]{2,120})", "i"))?.[1] || "";
   };
-  const recipient = text.match(/\b(?:to|recipient)\s*[:=]?\s*([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i)?.[1] || labelled("to");
+  const recipient = text.match(/\b(?:to|recipient|with)\s*[:=]?\s*([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i)?.[1] || labelled("to");
   const cc = labelled("cc");
   const bcc = labelled("bcc");
   const subject = labelled("subject");
