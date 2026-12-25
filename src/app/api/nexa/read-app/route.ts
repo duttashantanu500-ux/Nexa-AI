@@ -14,6 +14,7 @@ import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 import { buildCrmReadArgs, getCrmAction, getCrmEntity, isCrmConnector, scoreCrmTool } from "@/lib/nexa/crmConnectors";
+import { buildAiToolArgs, getAiAction, isAiConnector, scoreAiTool } from "@/lib/nexa/aiConnectors";
 import { getReadFallback } from "@/lib/nexa/toolkitFallbacks";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 
@@ -122,7 +123,36 @@ export async function POST(req: NextRequest) {
           : KNOWN[match.toolkit] || KNOWN[toolkit] || "";
     let args: Record<string, unknown> = {};
 
-    if (isCrmConnector(match.toolkit)) {
+    if (isAiConnector(match.toolkit)) {
+      if (getAiAction(message) !== "read") {
+        return NextResponse.json({
+          ok: false,
+          needsConfirmation: true,
+          error: "AI generation, training and other provider jobs must be prepared in this chat and explicitly approved in Activity.",
+        }, { status: 403 });
+      }
+      const tools = await discoverToolsForToolkit(match.toolkit, message);
+      const ranked = [...tools].sort((a, b) =>
+        scoreAiTool(match.toolkit, message, b) - scoreAiTool(match.toolkit, message, a)
+      );
+      const best = ranked[0];
+      if (!best || scoreAiTool(match.toolkit, message, best) < 50) {
+        return NextResponse.json({
+          ok: false,
+          error: "This AI provider did not expose a matching safe read action.",
+        }, { status: 404 });
+      }
+      const prepared = buildAiToolArgs(message, best);
+      if (!prepared.schemaAvailable || prepared.missingRequired.length) {
+        return NextResponse.json({
+          ok: false,
+          needsClarification: true,
+          error: "This provider read action needs: " + prepared.missingRequired.join(", ") + ".",
+        }, { status: 400 });
+      }
+      toolSlug = best.slug;
+      args = prepared.args;
+    } else if (isCrmConnector(match.toolkit)) {
       if (getCrmAction(message) !== "read") {
         return NextResponse.json({
           ok: false,
