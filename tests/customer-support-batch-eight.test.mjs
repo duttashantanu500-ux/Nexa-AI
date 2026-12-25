@@ -42,6 +42,9 @@ test("support arguments use live schema and require exact ticket identifiers", a
   assert.ok(support.includes("the exact ticket, case, conversation or issue ID"));
   assert.ok(support.includes("the exact reply or private note text"));
   assert.ok(support.includes("whether this is a public customer reply or a private internal note"));
+  assert.ok(support.includes("const explicitBody"));
+  assert.ok(support.includes("the new ticket subject"));
+  assert.ok(support.includes("the exact field and new value to update"));
   assert.ok(support.includes("bulk support operations are not supported"));
   assert.ok(support.includes("delete and merge operations are not enabled"));
 });
