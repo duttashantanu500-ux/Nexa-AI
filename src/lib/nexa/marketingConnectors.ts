@@ -66,7 +66,7 @@ export function getMarketingAction(text: string): MarketingAction {
   if (/\b(budget|bid|spend|cost cap|daily cap|lifetime cap)\b/.test(t) && /\b(change|update|edit|modify|increase|decrease|set|raise|lower|budget|bid)\b/.test(t)) return "budget";
   if (/\b(pause|resume|enable|disable|stop|activate|deactivate)\b/.test(t)) return "pause";
   if (/\b(submit)\b/.test(t) && /\b(sitemap|url)\b/.test(t)) return "submit";
-  if (/\b(send|launch|publish|schedule|broadcast)\b/.test(t) && /\b(campaign|broadcast|newsletter|ad|ads)\b/.test(t)) return "send_campaign";
+  if (/\b(send|launch|publish|schedule|broadcast)\b/.test(t) && /\b(email|campaign|broadcast|newsletter|ad|ads)\b/.test(t)) return "send_campaign";
   if (/\b(delete|remove|trash|archive)\b/.test(t)) return "delete";
   if (/\b(update|edit|modify|change|add tag|unsubscribe|subscribe)\b/.test(t)) return "update";
   if (/\b(create|add|new|import)\b/.test(t)) return "create";
@@ -191,13 +191,22 @@ export function buildMarketingToolArgs(
     }
   }
   if (action === "send_campaign") {
-    if (!exactId("campaign id") && !name) missingRequired.push("the exact campaign ID or campaign name");
-    if (emailMarketing) {
+    const isEmailCampaign = /\b(campaign|newsletter|broadcast)\b/i.test(text);
+    if (emailMarketing && isEmailCampaign) {
+      if (!exactId("campaign id") && !name) missingRequired.push("the exact campaign ID or campaign name");
       if (!audience && !exactId("audience id") && !exactId("segment id") && !exactId("list id")) {
         missingRequired.push("the exact audience/segment/list ID");
       }
       if (!optIn) missingRequired.push("confirmation that the audience has opted in");
       if (!suppressionChecked) missingRequired.push("confirmation that unsubscribe/suppression status was checked");
+    } else if (emailMarketing) {
+      if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(email)) missingRequired.push("the exact recipient email address");
+      if (!subject) missingRequired.push("the exact email subject");
+      if (!body) missingRequired.push("the exact email body");
+      if (!optIn) missingRequired.push("confirmation that this recipient opted in");
+      if (!suppressionChecked) missingRequired.push("confirmation that unsubscribe/suppression status was checked");
+    } else if (!exactId("campaign id") && !name) {
+      missingRequired.push("the exact campaign ID or campaign name");
     }
   }
   if (action === "create" && emailMarketing && /\b(subscriber|contact|profile)\b/i.test(text)) {
