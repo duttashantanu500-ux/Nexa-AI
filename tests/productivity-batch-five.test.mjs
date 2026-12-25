@@ -22,7 +22,7 @@ test("productivity provider rules distinguish email, calendar, file, document, m
   const productivity = await source("src/lib/nexa/productivityConnectors.ts");
   assert.ok(productivity.includes("exact recipient email addresses, subject and body"));
   assert.ok(productivity.includes("exact start/end date-time with timezone"));
-  assert.ok(productivity.includes("never create public links"));
+  assert.ok(productivity.includes("Never create public links"));
   assert.ok(productivity.includes("exact spreadsheet, sheet and cell range"));
   assert.ok(productivity.includes("exact channel or existing thread"));
   assert.ok(productivity.includes("exact base, table and record IDs"));
