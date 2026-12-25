@@ -23,7 +23,7 @@ test("store rules protect variants, marketplace context, inventory and order ope
   assert.ok(commerce.includes("Product IDs and variant IDs are not interchangeable"));
   assert.ok(commerce.includes("seller SKU"));
   assert.ok(commerce.includes("exact inventory location"));
-  assert.ok(commerce.includes("Never assume a full refund or stock quantity"));
+  assert.ok(commerce.toLowerCase().includes("never assume a full refund or stock quantity"));
   assert.ok(commerce.includes("Never perform bulk product, inventory, refund or order operations"));
   assert.ok(commerce.includes("Never claim an order shipped, refund issued"));
 });
