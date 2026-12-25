@@ -156,12 +156,18 @@ export function buildMarketingToolArgs(
   const keywords = labelled("keywords");
   const metrics = labelled("metrics");
   const dateRange = labelled("date range");
+  const query = labelled("query") || labelled("search query");
+  const startDate = labelled("start date");
+  const endDate = labelled("end date");
   const currency = budgetText?.[2]?.toUpperCase() || bidText?.[2]?.toUpperCase() || labelled("currency").toUpperCase();
   const period = budgetText?.[3]?.toLowerCase() || labelled("period").toLowerCase();
 
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
-    if (/^(name|title|campaign_name|ad_name|segment_name)$/.test(k) && name) args[key] = name.slice(0, 300);
+    if (/^(query|search_query|search_term|gaql_query|filter)$/.test(k) && query) args[key] = query.slice(0, 1000);
+    else if (/^(start_date|date_start|from_date)$/.test(k) && startDate) args[key] = startDate;
+    else if (/^(end_date|date_end|to_date)$/.test(k) && endDate) args[key] = endDate;
+    else if (/^(name|title|campaign_name|ad_name|segment_name)$/.test(k) && name) args[key] = name.slice(0, 300);
     else if (/^(subject|subject_line)$/.test(k) && subject) args[key] = subject.slice(0, 300);
     else if (/^(body|content|text|message|copy|description)$/.test(k) && body) args[key] = body.slice(0, 10000);
     else if (/^(email|email_address|subscriber_email|contact_email)$/.test(k) && email) args[key] = email;
@@ -176,7 +182,7 @@ export function buildMarketingToolArgs(
     else if (/^(keywords|keyword_list)$/.test(k) && keywords) args[key] = keywords.split(/[;,]/).map((item) => item.trim()).filter(Boolean);
     else if (/^(metrics|metric_names)$/.test(k) && metrics) args[key] = metrics.split(/[;,]/).map((item) => item.trim()).filter(Boolean);
     else if (/^(date_range|date_range_type|period)$/.test(k) && dateRange) args[key] = dateRange;
-    else if (/^(campaign_id|ad_group_id|adset_id|ad_set_id|ad_id|audience_id|segment_id|list_id|contact_id|subscriber_id|profile_id|flow_id|automation_id|account_id|customer_id|customer_account_id|property_id|site_id|keyword_id|conversion_id)$/.test(k)) {
+    else if (/^(campaign_id|ad_group_id|adset_id|ad_set_id|ad_id|ad_account_id|audience_id|segment_id|list_id|contact_id|subscriber_id|profile_id|flow_id|automation_id|account_id|customer_id|customer_account_id|property_id|site_id|keyword_id|conversion_id)$/.test(k)) {
       const value = exactId(k.replace(/_/g, " "));
       if (value) args[key] = value;
     } else if (/^(limit|max_results|page_size|per_page)$/.test(k)) args[key] = 10;
