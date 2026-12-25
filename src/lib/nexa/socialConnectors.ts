@@ -137,14 +137,14 @@ export function buildSocialToolArgs(
   const missingRequired: string[] = [];
   const explicitUrlFor = (labels: string[]) => {
     for (const label of labels) {
-      const pattern = label.split(" ").join("\\s+");
+      const pattern = label.split(" ").join("[_\\s-]+");
       const value = text.match(new RegExp("\\b" + pattern + "\\s*[:=]\\s*(https?://[^\\s\"'<>]+)", "i"))?.[1];
       if (value) return value;
     }
     return "";
   };
   const explicitId = (label: string) => {
-    const escaped = label.split(" ").join("\\s+");
+    const escaped = label.split(" ").join("[_\\s-]+");
     return text.match(new RegExp("\\b" + escaped + "\\s*(?:id)?\\s*[:#=]\\s*([A-Za-z0-9:_-]{3,120})", "i"))?.[1] || "";
   };
   const body = text.match(/(?:caption|post text|post body|message|comment|text|content|body|description)\s*[:=]\s*["“]?([\s\S]{3,5000}?)["”]?\s*$/i)?.[1]?.trim() ||
