@@ -161,7 +161,8 @@ export function buildProductivityToolArgs(
 
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
-    if (/^(to|to_email|recipient|recipient_email|email|email_address|to_address)$/.test(k) && recipient) args[key] = recipient;
+    if (/^(query|search_query|filter|search)$/.test(k)) args[key] = text.slice(0, 500);
+    else if (/^(to|to_email|recipient|recipient_email|email|email_address|to_address)$/.test(k) && recipient) args[key] = recipient;
     else if (/^cc$/.test(k) && cc) args[key] = cc;
     else if (/^bcc$/.test(k) && bcc) args[key] = bcc;
     else if (/^(subject|subject_line)$/.test(k) && subject) args[key] = subject.slice(0, 300);
@@ -196,6 +197,7 @@ export function buildProductivityToolArgs(
   const action = getProductivityAction(text);
   if (action === "send") {
     if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(recipient)) missingRequired.push("the exact recipient email address");
+    if (/\b(reply|forward)\b/i.test(text) && !exactId("message id") && !exactId("thread id")) missingRequired.push("the exact existing message/thread ID to reply to or forward");
     if (!subject) missingRequired.push("the email subject");
     if (!body) missingRequired.push("the exact email body");
   }
@@ -217,8 +219,11 @@ export function buildProductivityToolArgs(
       missingRequired.push("the exact recipient or sharing audience");
     }
   }
-  if (action === "delete" && !/\b(?:file|folder|event|document|page|database|record|row|message|thread)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{2,120}/i.test(text)) {
+  if (action === "delete" && !/\b(?:file|folder|event|document|page|database|record|row|message|thread|spreadsheet|sheet|base|table|calendar|drive|channel|workspace|block)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{2,120}/i.test(text)) {
     missingRequired.push("the exact resource ID to delete");
+  }
+  if (action === "update" && !/\b(?:file|folder|event|document|page|database|record|row|message|thread|spreadsheet|sheet|base|table|calendar|drive|channel|workspace|block)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{2,120}/i.test(text) && !range) {
+    missingRequired.push("the exact resource ID or spreadsheet cell range to update");
   }
   if (/\b(bulk|mass|all records|all rows|entire spreadsheet|every contact|send to everyone|send to all)\b/i.test(text)) {
     missingRequired.push("bulk operations are not supported in this workflow; specify one bounded resource or range");
