@@ -64,7 +64,8 @@ export function getDataFormsAction(text: string, toolkit = ""): DataFormsAction 
   if (/\b(delete|remove|erase|cancel)\b/.test(t)) return "delete";
   if (/\b(create|add|insert|new|make|build|publish|submit)\b/.test(t) &&
       /\b(record|row|document|file|folder|form|question|task|table|event|booking|appointment|collection)\b/.test(t)) return "create";
-  if (/\b(update|edit|change|modify|rename|move|complete|mark done|mark as complete)\b/.test(t)) return "update";
+  if (/\b(update|edit|change|modify|rename|move|complete|mark done|mark as complete)\b/.test(t) &&
+      /\b(files?|folders?|records?|rows?|documents?|forms?|questions?|tasks?|tables?|schemas?|databases?|buckets?|collections?|events?|bookings?|appointments?)\b/.test(t)) return "update";
   if (toolkit === "googletasks" && /\b(complete|mark done)\b/.test(t)) return "update";
   return "unknown";
 }
