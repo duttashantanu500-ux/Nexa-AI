@@ -34,6 +34,12 @@ import {
   isSocialConnector,
   scoreSocialTool,
 } from "@/lib/nexa/socialConnectors";
+import {
+  buildDeveloperToolArgs,
+  getDeveloperAction,
+  isDeveloperConnector,
+  scoreDeveloperTool,
+} from "@/lib/nexa/developerConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -69,7 +75,9 @@ function isWriteIntent(text: string): boolean {
   if (crmAction !== "unknown" && crmAction !== "read") return true;
   const aiAction = getAiAction(text);
   if (aiAction !== "unknown" && aiAction !== "read") return true;
-  return /\b(send|dm|direct message|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record|moderate)\b/i.test(text);
+  const developerAction = getDeveloperAction(text);
+  if (developerAction !== "unknown" && developerAction !== "read") return true;
+  return /\b(send|dm|direct message|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record|moderate|deploy|rollback|run|trigger|push)\b/i.test(text);
 }
 
 function scoreTool(tool: DiscoveredTool, toolkit: string, text: string): number {
@@ -371,6 +379,35 @@ export async function buildExecutionPlan(params: {
       const lower = text.toLowerCase();
       const instagramToolMatch = (patterns: RegExp[]) =>
         tools.find((tool) => patterns.some((pattern) => pattern.test(tool.slug)));
+      const developerAction = isDeveloperConnector(app.slug) ? getDeveloperAction(text) : "unknown";
+      if (isDeveloperConnector(app.slug) && developerAction === "read") {
+        const rankedDeveloper = [...tools].sort((a, b) =>
+          scoreDeveloperTool(app.slug, text, b) - scoreDeveloperTool(app.slug, text, a)
+        );
+        const developerTool = rankedDeveloper[0];
+        if (!developerTool || scoreDeveloperTool(app.slug, text, developerTool) < 55) {
+          needsClarification = "This developer connection did not expose a matching safe read action. I won't select a write, merge or deployment tool for a read request.";
+          continue;
+        }
+        const preparedDeveloper = buildDeveloperToolArgs(text, developerTool);
+        if (!preparedDeveloper.schemaAvailable || preparedDeveloper.missingRequired.length) {
+          needsClarification = "This developer read action needs: " + preparedDeveloper.missingRequired.join(", ") + ".";
+          continue;
+        }
+        steps.push({
+          id: `step_${++i}`,
+          title: developerTool.name,
+          toolkit: app.slug,
+          toolSlug: developerTool.slug,
+          args: preparedDeveloper.args,
+          requiresConnection: true,
+          requiresApproval: false,
+          readOnly: true,
+          dependsOn: [],
+          status: "pending",
+        });
+        continue;
+      }
       const socialAction = isSocialConnector(app.slug) && app.slug !== "instagram" ? getSocialAction(text) : "unknown";
       if (isSocialConnector(app.slug) && app.slug !== "instagram" && socialAction === "read") {
         const rankedSocial = [...tools].sort((a, b) =>
@@ -639,6 +676,48 @@ export async function buildExecutionPlan(params: {
         requiresApproval: true,
         readOnly: false,
         dependsOn: [createId],
+        status: "pending",
+      });
+      continue;
+    }
+
+    if (write && isDeveloperConnector(app.slug)) {
+      const action = getDeveloperAction(text);
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me whether you want to create/update an issue or pull request, comment, merge, run a pipeline/test, deploy, roll back, or change a specific resource. Drafting and code review stay in chat.";
+        continue;
+      }
+      if (/\b(environment variables?|env vars?|secrets?|tokens?|api keys?|credentials?|private keys?)\b/i.test(text)) {
+        needsClarification = "Secret and environment-variable changes are not available in this workflow. Manage them in the provider's secure settings; do not paste secret values here.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) =>
+        scoreDeveloperTool(app.slug, text, b) - scoreDeveloperTool(app.slug, text, a)
+      );
+      const tool = ranked[0];
+      if (!tool || scoreDeveloperTool(app.slug, text, tool) < 55) {
+        needsClarification = "This connected developer account did not expose a matching live action. I won't guess a repository, project, deployment or tool ID.";
+        continue;
+      }
+      const prepared = buildDeveloperToolArgs(text, tool);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found a possible developer action, but its live input schema could not be verified. Nothing has been changed.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I prepare this developer action, I need: " + prepared.missingRequired.join(", ") + ". Nothing has been changed or deployed.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
         status: "pending",
       });
       continue;
