@@ -212,8 +212,9 @@ export default function ConnectorChatPage() {
           : isCrm
             ? "Attach an image, PDF, CSV, JSON, or TXT reference file."
             : isAi
-              ? "Attach a JPEG image, PDF, CSV, JSON, TXT or Markdown reference file."
-              : "Only JPEG images and PDFs can be attached (temporary).");
+              : isSocial
+                ? "Attach a JPEG image, PDF, CSV, JSON, TXT or Markdown reference file."
+                : "Only JPEG images and PDFs can be attached (temporary).");
         continue;
       }
       const maxBytes = (isCrmText || isAiText || isSocialText) ? 1024 * 1024 : (isInstagram || isCrm || isAi || isSocial) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
@@ -299,7 +300,7 @@ export default function ConnectorChatPage() {
           : slug === "instagram"
             ? /\b(send|post|publish|share|upload|delete|remove|comment|reply|schedule|archive)\b/i.test(message)
             : isSocialConnector(slug)
-              ? ["post", "schedule", "comment", "reply", "message", "update", "delete"].includes(socialAction)
+              ? ["post", "schedule", "comment", "reply", "message", "moderate", "update", "delete"].includes(socialAction)
               : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
       const readIntent = isCrmConnector(slug)
         ? crmAction === "read"
