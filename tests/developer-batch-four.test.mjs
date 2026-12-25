@@ -48,6 +48,7 @@ test("developer action arguments use live schema fields and require exact target
   assert.ok(dev.includes("the exact deployment ID to roll back"));
   assert.ok(dev.includes("the exact pull/merge request ID or issue key"));
   assert.ok(dev.includes("the exact resource ID/key to change"));
+  assert.ok(dev.includes("environment-variable values are never read or displayed"));
 });
 
 test("developer operations are planned with explicit approval and a preview", async () => {
@@ -77,5 +78,7 @@ test("developer reads stay read-only and task status follows verified provider r
   const exec = await source("src/app/api/nexa/execute-step/route.ts");
   assert.ok(read.includes("if (isDeveloperConnector(match.toolkit))"));
   assert.ok(read.includes("Developer changes, comments, merges, pipeline runs, deployments and rollbacks"));
+  assert.ok(read.includes("Secret and environment-variable values are never read or displayed"));
+  assert.ok(exec.includes("isDeveloperConnector(toolkit)"));
   assert.ok(exec.includes("isDeveloperConnector(toolkit)"));
 });
