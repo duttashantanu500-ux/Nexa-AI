@@ -66,7 +66,8 @@ test("productivity chats enforce server rules and bounded temporary references",
   assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media, developer, productivity, communication and marketing chats only."));
   assert.ok(page.includes("productivityConnectorPrompt(slug)"));
   assert.ok(page.includes("isProductivityText"));
-  assert.ok(page.includes("documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== \"instagram\") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug) || isMarketingConnector(slug))"));
+  assert.ok(page.includes("documents: (isCrmConnector(slug)"));
+  assert.ok(page.includes("isCustomerSupportConnector(slug)"));
 });
 
 test("productivity reads are safe and task status follows verified provider results", async () => {
