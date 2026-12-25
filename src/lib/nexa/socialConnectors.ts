@@ -135,7 +135,14 @@ export function buildSocialToolArgs(
   const schema = schemaFrom(tool);
   const args: Record<string, unknown> = {};
   const missingRequired: string[] = [];
-  const explicitUrl = text.match(/https?:\/\/[^\s"'<>]+/i)?.[0] || "";
+  const explicitUrlFor = (labels: string[]) => {
+    for (const label of labels) {
+      const pattern = label.split(" ").join("\\s+");
+      const value = text.match(new RegExp("\\b" + pattern + "\\s*[:=]\\s*(https?://[^\\s\"'<>]+)", "i"))?.[1];
+      if (value) return value;
+    }
+    return "";
+  };
   const explicitId = (label: string) => {
     const escaped = label.split(" ").join("\\s+");
     return text.match(new RegExp("\\b" + escaped + "\\s*(?:id)?\\s*[:#=]\\s*([A-Za-z0-9:_-]{3,120})", "i"))?.[1] || "";
@@ -145,7 +152,7 @@ export function buildSocialToolArgs(
     text.match(/\b(?:publish|post|share|schedule|comment|reply|send)\b[^:\n]*:\s*([\s\S]{3,5000})$/i)?.[1]?.trim() || "";
   const title = text.match(/\btitle\s*[:=]\s*["']?([^,\n;]+)["']?/i)?.[1]?.trim() || "";
   const subreddit = text.match(/\br\/([A-Za-z0-9_]{2,40})\b/i)?.[1] || text.match(/\bsubreddit\s*[:=]\s*([A-Za-z0-9_]{2,40})/i)?.[1] || "";
-  const schedule = text.match(/\b(?:at|for|scheduled(?:\s+at)?)\s+(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)\b/i)?.[1] || "";
+  const schedule = text.match(/\b(?:at|for|scheduled(?:\s+at)?)\s+(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2}))\b/i)?.[1] || "";
 
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
@@ -153,7 +160,19 @@ export function buildSocialToolArgs(
     else if (/^(title|subject)$/.test(k) && title) args[key] = title.slice(0, 300);
     else if (/^(subreddit|community|community_name)$/.test(k) && subreddit) args[key] = subreddit;
     else if (/^(scheduled_at|publish_at|schedule_at|scheduled_time|publish_time)$/.test(k) && schedule) args[key] = schedule;
-    else if (/^(url|link|destination_url|target_url|external_url|media_url|image_url|video_url)$/.test(k) && explicitUrl) args[key] = explicitUrl.slice(0, 2000);
+    else if (/^(image_url|media_url)$/.test(k)) {
+      const value = explicitUrlFor(["image url", "media url"]);
+      if (value) args[key] = value.slice(0, 2000);
+    } else if (/^video_url$/.test(k)) {
+      const value = explicitUrlFor(["video url", "media url"]);
+      if (value) args[key] = value.slice(0, 2000);
+    } else if (/^(destination_url|target_url|external_url|link)$/.test(k)) {
+      const value = explicitUrlFor(["destination url", "target url", "link"]);
+      if (value) args[key] = value.slice(0, 2000);
+    } else if (/^url$/.test(k)) {
+      const value = explicitUrlFor(["url"]);
+      if (value) args[key] = value.slice(0, 2000);
+    }
     else if (/^(post_id|tweet_id|thread_id|video_id|pin_id|comment_id|message_id|board_id|page_id|organization_id|channel_id|account_id|media_id|recipient_id|user_id)$/.test(k)) {
       const label = k.replace(/_/g, " ");
       const value = explicitId(label);
