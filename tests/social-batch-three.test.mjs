@@ -64,17 +64,17 @@ test("social connector chats have server rules and bounded temporary text refere
   const page = await source("src/app/chat/[slug]/page.tsx");
   assert.ok(route.includes("socialConnectorPrompt(connector.slug)"));
   assert.ok(route.includes("isSocialConnector(connector.slug)"));
-  assert.ok(route.includes("Reference text files are supported in CRM and AI provider chats only.") === false);
+  assert.ok(route.includes("Reference text files are supported in CRM, AI provider and social media chats only."));
   assert.ok(page.includes("socialConnectorPrompt(slug)"));
   assert.ok(page.includes("isSocialText"));
-  assert.ok(page.includes("isSocialConnector(slug) && slug !== \\"instagram\\""));
   assert.ok(page.includes('isSocialConnector(slug) && slug !== "instagram"'));
   assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram"))'));
+});
 
 test("social reads are safe and provider task status follows verified execution", async () => {
   const read = await source("src/app/api/nexa/read-app/route.ts");
   const exec = await source("src/app/api/nexa/execute-step/route.ts");
   assert.ok(read.includes('if (isSocialConnector(match.toolkit) && match.toolkit !== "instagram")'));
+  assert.ok(read.includes("Social posts, comments, replies, messages and moderation"));
   assert.ok(exec.includes('isSocialConnector(toolkit) && toolkit !== "instagram"'));
-  assert.ok(exec.includes("isSocialConnector(toolkit) && toolkit !== \\"instagram\\""));
 });
