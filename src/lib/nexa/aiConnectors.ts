@@ -108,7 +108,7 @@ export function scoreAiTool(
   if (/\b(delete|revoke|admin|api[_ -]?key|secret|billing|payment|usage reset)\b/.test(blob)) return -100;
   const actionPatterns: Record<Exclude<AiAction, "unknown">, RegExp> = {
     read: /\b(list|get|fetch|search|find|retrieve|models?|voices?|versions?|status|usage|credits?)\b/i,
-    generate_text: /\b(generate|completion|response|chat|inference|prediction|run model)\b/i,
+    generate_text: /\b(generate|completion|response|chat|message|inference|prediction|run model)\b/i,
     generate_image: /\b(image|picture|video|generation|prediction|run model)\b/i,
     generate_audio: /\b(audio|speech|text.to.speech|voice|synthesize|generation)\b/i,
     transcribe: /\b(transcrib|speech.to.text|audio.to.text|recognition)\b/i,
