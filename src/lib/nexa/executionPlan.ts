@@ -52,6 +52,12 @@ import {
   isCommunicationConnector,
   scoreCommunicationTool,
 } from "@/lib/nexa/communicationConnectors";
+import {
+  buildMarketingToolArgs,
+  getMarketingAction,
+  isMarketingConnector,
+  scoreMarketingTool,
+} from "@/lib/nexa/marketingConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -93,6 +99,8 @@ function isWriteIntent(text: string): boolean {
   if (productivityAction !== "unknown" && productivityAction !== "read") return true;
   const communicationAction = getCommunicationAction(text);
   if (communicationAction !== "unknown" && communicationAction !== "read") return true;
+  const marketingAction = getMarketingAction(text);
+  if (marketingAction !== "unknown" && marketingAction !== "read") return true;
   return /\b(send|dm|direct message|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record|moderate|deploy|rollback|run|trigger|push)\b/i.test(text);
 }
 
@@ -395,6 +403,35 @@ export async function buildExecutionPlan(params: {
       const lower = text.toLowerCase();
       const instagramToolMatch = (patterns: RegExp[]) =>
         tools.find((tool) => patterns.some((pattern) => pattern.test(tool.slug)));
+      const marketingAction = isMarketingConnector(app.slug) ? getMarketingAction(text) : "unknown";
+      if (isMarketingConnector(app.slug) && marketingAction === "read") {
+        const rankedMarketing = [...tools].sort((a, b) =>
+          scoreMarketingTool(app.slug, text, b) - scoreMarketingTool(app.slug, text, a)
+        );
+        const marketingTool = rankedMarketing[0];
+        if (!marketingTool || scoreMarketingTool(app.slug, text, marketingTool) < 55) {
+          needsClarification = "This marketing connection did not expose a matching safe read action.";
+          continue;
+        }
+        const preparedMarketing = buildMarketingToolArgs(text, marketingTool, app.slug);
+        if (!preparedMarketing.schemaAvailable || preparedMarketing.missingRequired.length) {
+          needsClarification = "This marketing read action needs: " + preparedMarketing.missingRequired.join(", ") + ".";
+          continue;
+        }
+        steps.push({
+          id: `step_${++i}`,
+          title: marketingTool.name,
+          toolkit: app.slug,
+          toolSlug: marketingTool.slug,
+          args: preparedMarketing.args,
+          requiresConnection: true,
+          requiresApproval: false,
+          readOnly: true,
+          dependsOn: [],
+          status: "pending",
+        });
+        continue;
+      }
       const communicationAction = isCommunicationConnector(app.slug) ? getCommunicationAction(text) : "unknown";
       if (isCommunicationConnector(app.slug) && communicationAction === "read") {
         const rankedCommunication = [...tools].sort((a, b) =>
@@ -759,6 +796,52 @@ export async function buildExecutionPlan(params: {
       continue;
     }
 
+    if (write && isMarketingConnector(app.slug)) {
+      const action = getMarketingAction(text);
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me whether you want to create/update a campaign, send a campaign, change a budget/bid, pause a campaign, manage a subscriber or submit a sitemap. Drafting and analytics reviews stay in chat.";
+        continue;
+      }
+      if (app.slug === "googleanalytics" && action !== "read") {
+        needsClarification = "Google Analytics is read-only in this workflow. I won't change tracking, properties or events.";
+        continue;
+      }
+      if (app.slug === "googlesearchconsole" && !["read", "submit"].includes(action)) {
+        needsClarification = "Google Search Console supports read-only inspection and approved sitemap submission only in this workflow.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) =>
+        scoreMarketingTool(app.slug, text, b) - scoreMarketingTool(app.slug, text, a)
+      );
+      const tool = ranked[0];
+      if (!tool || scoreMarketingTool(app.slug, text, tool) < 55) {
+        needsClarification = "This connected marketing account did not expose a matching live action. I won't guess audiences, campaign IDs, ad accounts or property IDs.";
+        continue;
+      }
+      const prepared = buildMarketingToolArgs(text, tool, app.slug);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found a possible marketing action, but its live input schema could not be verified. Nothing has been sent or changed.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I prepare this marketing action, I need: " + prepared.missingRequired.join(", ") + ". Nothing has been sent, published or spent.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
     if (write && isCommunicationConnector(app.slug)) {
       const action = getCommunicationAction(text);
       if (action === "unknown" || action === "read") {
@@ -1104,6 +1187,18 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     lines.push("Action: " + (aiJob.toolSlug || aiJob.title));
     if (previewFields.length) lines.push(previewFields.join("\n"));
     lines.push("This provider operation may consume paid credits. Review and approve it in Activity before it runs.");
+  }
+  const marketingWrite = plan.steps.find((step) => isMarketingConnector(step.toolkit) && !step.readOnly && step.args);
+  if (marketingWrite?.args) {
+    const previewFields = Object.entries(marketingWrite.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key|credential/i.test(key))
+      .slice(0, 14)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+    lines.push("Marketing action preview:");
+    lines.push("Provider: " + marketingWrite.toolkit);
+    lines.push("Action: " + (marketingWrite.toolSlug || marketingWrite.title));
+    if (previewFields.length) lines.push(previewFields.join("\n"));
+    lines.push("Review audience, consent, campaign content, targeting and exact budget. Nothing is sent or spent until you approve in Activity.");
   }
   const communicationWrite = plan.steps.find((step) => isCommunicationConnector(step.toolkit) && !step.readOnly && step.args);
   if (communicationWrite?.args) {
