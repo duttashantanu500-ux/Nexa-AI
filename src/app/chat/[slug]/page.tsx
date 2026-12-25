@@ -441,7 +441,8 @@ export default function ConnectorChatPage() {
       } else if (
         readIntent &&
         !(slug === "instagram" && turnAttachments.length) &&
-        !(isCrmConnector(slug) && turnAttachments.some((attachment) => attachment.text))
+        !(isCrmConnector(slug) && turnAttachments.some((attachment) => attachment.text)) &&
+        !(isCustomerSupportConnector(slug) && turnAttachments.some((attachment) => attachment.text))
       ) {
         const res = await fetch("/api/nexa/read-app", {
           method: "POST",
