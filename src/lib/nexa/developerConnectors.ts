@@ -61,7 +61,7 @@ export type DeveloperAction = "read" | "create" | "update" | "delete" | "comment
 
 export function getDeveloperAction(text: string): DeveloperAction {
   const t = String(text || "").toLowerCase();
-  const explicit = /\b(create|open|file|submit|update|edit|change|modify|delete|remove|comment|promote|revert|run|trigger|push|publish|transition|assign|resolve|ignore|close)\b/.test(t) ||
+  const explicit = /\b(create|open|file|submit|update|edit|change|modify|delete|remove|comment|promote|revert|run|trigger|push|publish|transition|assign|resolve|ignore|close|set|configure)\b/.test(t) ||
     /\bmerge\s+(?:pr|pull request|mr|merge request)\b/.test(t) ||
     /\bdeploy(?:\s+(?:to|on|into|production|preview|staging|this|the|my))\b/.test(t) ||
     /^\s*(?:please\s+)?(?:deploy|merge|rollback|roll back)\b/.test(t) ||
@@ -73,7 +73,7 @@ export function getDeveloperAction(text: string): DeveloperAction {
   if (/\b(run|trigger|start)\b/.test(t) && /\b(test|pipeline|workflow|build|collection run|monitor check)\b/.test(t)) return "run";
   if (/\b(delete|remove|destroy|archive)\b/.test(t)) return "delete";
   if (/\b(comment|reply)\b/.test(t)) return "comment";
-  if (/\b(update|edit|change|modify|transition|assign|resolve|ignore|close)\b/.test(t)) return "update";
+  if (/\b(update|edit|change|modify|transition|assign|resolve|ignore|close|set|configure)\b/.test(t)) return "update";
   if (/\b(create|open|file|submit|push|publish)\b/.test(t)) return "create";
   if (/\b(list|show|get|fetch|read|search|find|inspect|check|review|status|logs?|events?|issues?|pull requests?|merge requests?|deployments?|projects?|repositories|repos|branches|commits|releases|tags|collections|environments|sites|builds|pipelines|tests)\b/.test(t)) return "read";
   return "unknown";
@@ -104,7 +104,7 @@ export function scoreDeveloperTool(
   const action = getDeveloperAction(text);
   if (action === "unknown") return -100;
   const blob = (tool.slug + " " + tool.name + " " + (tool.description || "")).toLowerCase();
-  if (/\b(secret|environment variable|env var|api key|token|credential|private key)\b/i.test(blob)) return -100;
+  if (/\b(env[_ -]?vars?|environment[_ -]?variables?|secrets?|tokens?|api[_ -]?keys?|credentials?|private[_ -]?keys?)\b/i.test(blob)) return -100;
   const patterns: Record<Exclude<DeveloperAction, "unknown">, RegExp> = {
     read: /\b(list|get|fetch|search|find|read|inspect|status|logs?|events?|issues?|pull requests?|merge requests?|deployments?|projects?|repositories|repos|branches|commits|releases|tags|collections|sites|pipelines|tests)\b/i,
     create: /\b(create|open|file|submit|push|publish|new)\b/i,
