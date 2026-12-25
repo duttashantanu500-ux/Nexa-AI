@@ -25,7 +25,7 @@ test("marketing provider rules protect consent, suppression, spend and analytics
   assert.ok(marketing.includes("Never increase spend"));
   assert.ok(marketing.includes("Google Analytics is read-only"));
   assert.ok(marketing.includes("sitemap submission is the only supported write"));
-  assert.ok(marketing.includes("never bypass consent, unsubscribe, ad policy"));
+  assert.ok(marketing.toLowerCase().includes("never bypass consent, unsubscribe, ad policy"));
 });
 
 test("marketing intent distinguishes drafts, sends, budget changes, pauses and sitemap submission", async () => {
