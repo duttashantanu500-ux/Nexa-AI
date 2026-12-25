@@ -70,14 +70,14 @@ export function aiConnectorPrompt(slug: string): string {
 
 export function getAiAction(text: string): AiAction {
   const t = String(text || "").toLowerCase();
-  if (/\b(list|show|browse|search|find|get|check|inspect)\b/.test(t) &&
-      /\b(models?|voices?|versions?|endpoints?|jobs?|runs?|usage|credits?|capabilities)\b/.test(t)) return "read";
+  if (/\b(list|show|browse|search|find|get|check|inspect|research|look up)\b/.test(t) &&
+      /\b(models?|voices?|versions?|endpoints?|jobs?|runs?|usage|credits?|capabilities|web|internet|sources?|news|citations?)\b/.test(t)) return "read";
   if (/\b(fine[\s-]?tun(?:e|ing)|train|training|create a model|custom model)\b/.test(t)) return "train";
   if (/\b(transcrib(?:e|e audio|ing)|speech[- ]to[- ]text|audio to text|speech recognition)\b/.test(t)) return "transcribe";
   if (/\b(embed(?:ding|dings)?|vectori[sz]e|semantic vector)\b/.test(t)) return "embed";
   if (/\b(text[- ]to[- ]speech|generate (?:a )?(?:voice|speech|audio)|voice clone|clone (?:my|this) voice|synthesize speech)\b/.test(t)) return "generate_audio";
   if (/\b(generate|create|make|render)\b/.test(t) && /\b(image|picture|illustration|artwork|video|clip)\b/.test(t)) return "generate_image";
-  if (/\b(run|execute|submit|generate|complete|infer|call)\b/.test(t) && /\b(model|inference|prompt|completion|response|prediction)\b/.test(t)) return "generate_text";
+  if (/\b(run|execute|submit|generate|complete|infer|call)\b/.test(t) && /\b(model|text|inference|prompt|completion|response|prediction)\b/.test(t)) return "generate_text";
   return "unknown";
 }
 
