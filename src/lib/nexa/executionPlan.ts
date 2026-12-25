@@ -28,6 +28,12 @@ import {
   isAiConnector,
   scoreAiTool,
 } from "@/lib/nexa/aiConnectors";
+import {
+  buildSocialToolArgs,
+  getSocialAction,
+  isSocialConnector,
+  scoreSocialTool,
+} from "@/lib/nexa/socialConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -365,6 +371,35 @@ export async function buildExecutionPlan(params: {
       const lower = text.toLowerCase();
       const instagramToolMatch = (patterns: RegExp[]) =>
         tools.find((tool) => patterns.some((pattern) => pattern.test(tool.slug)));
+      const socialAction = isSocialConnector(app.slug) && app.slug !== "instagram" ? getSocialAction(text) : "unknown";
+      if (isSocialConnector(app.slug) && app.slug !== "instagram" && socialAction === "read") {
+        const rankedSocial = [...tools].sort((a, b) =>
+          scoreSocialTool(app.slug, text, b) - scoreSocialTool(app.slug, text, a)
+        );
+        const socialTool = rankedSocial[0];
+        if (!socialTool || scoreSocialTool(app.slug, text, socialTool) < 55) {
+          needsClarification = "This social connection did not expose a matching safe read action. I won't select a publishing or moderation tool for a read request.";
+          continue;
+        }
+        const preparedSocial = buildSocialToolArgs(text, socialTool);
+        if (!preparedSocial.schemaAvailable || preparedSocial.missingRequired.length) {
+          needsClarification = "This social read action needs: " + preparedSocial.missingRequired.join(", ") + ".";
+          continue;
+        }
+        steps.push({
+          id: `step_${++i}`,
+          title: socialTool.name,
+          toolkit: app.slug,
+          toolSlug: socialTool.slug,
+          args: preparedSocial.args,
+          requiresConnection: true,
+          requiresApproval: false,
+          readOnly: true,
+          dependsOn: [],
+          status: "pending",
+        });
+        continue;
+      }
       const crmAction = isCrmConnector(app.slug) ? getCrmAction(text) : "unknown";
       const aiAction = isAiConnector(app.slug) ? getAiAction(text) : "unknown";
       if (isAiConnector(app.slug) && aiAction === "read") {
@@ -604,6 +639,44 @@ export async function buildExecutionPlan(params: {
         requiresApproval: true,
         readOnly: false,
         dependsOn: [createId],
+        status: "pending",
+      });
+      continue;
+    }
+
+    if (write && isSocialConnector(app.slug) && app.slug !== "instagram") {
+      const action = getSocialAction(text);
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me whether you want to publish/schedule a post, comment, reply, send a direct message, update or delete a specific item. Drafting and brainstorming stay in chat and do not publish anything.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) =>
+        scoreSocialTool(app.slug, text, b) - scoreSocialTool(app.slug, text, a)
+      );
+      const tool = ranked[0];
+      if (!tool || scoreSocialTool(app.slug, text, tool) < 55) {
+        needsClarification = "This connected social account did not expose a matching live action for that operation. I won't guess a provider tool or switch to another connector.";
+        continue;
+      }
+      const prepared = buildSocialToolArgs(text, tool);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found a possible social action, but its live input schema could not be verified. Nothing has been staged.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I prepare this social action, I need: " + prepared.missingRequired.join(", ") + ". Nothing has been published or sent.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
         status: "pending",
       });
       continue;
