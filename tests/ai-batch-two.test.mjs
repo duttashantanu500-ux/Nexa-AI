@@ -23,7 +23,7 @@ test("AI provider instructions describe capability boundaries and safe operation
   assert.ok(ai.includes("Use only live tools, model IDs, versions, voices, parameters and input fields"));
   assert.ok(ai.includes("require explicit user approval before execution"));
   assert.ok(ai.includes("Never claim a model ran"));
-  assert.ok(ai.includes("speaker's consent"));
+  assert.ok(ai.includes("consent for the speaker"));
   assert.ok(ai.includes("Do not claim Anthropic image generation or audio generation"));
 });
 
