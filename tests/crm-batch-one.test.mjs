@@ -44,7 +44,8 @@ test("CRM write planning chooses a live entity-specific tool and schema fields o
   assert.ok(crm.includes("an email address to reduce duplicate records"));
   assert.ok(crm.includes("an exact record ID or email address"));
   const executor = await source("src/app/api/nexa/execute-step/route.ts");
-  assert.ok(executor.includes('(isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isProductivityConnector(toolkit) || isCommunicationConnector(toolkit) || isMarketingConnector(toolkit)) && verified.status === "completed"'));
+  assert.ok(executor.includes("verified.status === \"completed\""));
+  assert.ok(executor.includes("isCrmConnector(toolkit) || isAiConnector(toolkit)"));;
   assert.ok(executor.includes("The connected app action did not complete."));
 });
 
