@@ -1,0 +1,77 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const source = (path) => readFile(join(process.cwd(), path), "utf8");
+
+test("e-commerce batch nine defines the ten catalogue stores", async () => {
+  const commerce = await source("src/lib/nexa/ecommerceConnectors.ts");
+  const catalog = await source("src/lib/composio/launchIntegrations.ts");
+  for (const slug of [
+    "shopify", "woocommerce", "amazonsellercentral", "etsy", "bigcommerce",
+    "wix", "squarespace", "magento", "prestashop", "ecwid",
+  ]) {
+    assert.ok(commerce.includes('slug: "' + slug + '"'), slug + " commerce profile missing");
+    assert.ok(catalog.includes('slug: "' + slug + '"'), slug + " catalogue connector missing");
+  }
+  assert.ok(commerce.includes("ECOMMERCE_BATCH_NINE_SLUGS"));
+});
+
+test("store rules protect variants, marketplace context, inventory and order operations", async () => {
+  const commerce = await source("src/lib/nexa/ecommerceConnectors.ts");
+  assert.ok(commerce.includes("Product IDs and variant IDs are not interchangeable"));
+  assert.ok(commerce.includes("seller SKU"));
+  assert.ok(commerce.includes("exact inventory location"));
+  assert.ok(commerce.includes("Never assume a full refund or stock quantity"));
+  assert.ok(commerce.includes("Never perform bulk product, inventory, refund or order operations"));
+  assert.ok(commerce.includes("Never claim an order shipped, refund issued"));
+});
+
+test("e-commerce action classifier separates reads, product, inventory and order writes", async () => {
+  const commerce = await source("src/lib/nexa/ecommerceConnectors.ts");
+  for (const action of ["read", "create_product", "update_product", "inventory", "fulfill", "refund", "cancel", "unknown"]) {
+    assert.ok(commerce.includes('"' + action + '"'), action + " action missing");
+  }
+  assert.ok(commerce.includes("export function getEcommerceAction"));
+});
+
+test("e-commerce arguments are schema-limited and require exact identifiers and values", async () => {
+  const commerce = await source("src/lib/nexa/ecommerceConnectors.ts");
+  assert.ok(commerce.includes("Object.keys(schema.properties)"));
+  assert.ok(commerce.includes("schema.required.filter"));
+  assert.ok(commerce.includes("the exact product, variant or seller SKU identifier"));
+  assert.ok(commerce.includes("the exact order or receipt ID"));
+  assert.ok(commerce.includes("the exact inventory location or source ID"));
+  assert.ok(commerce.includes("the exact shipment tracking number"));
+  assert.ok(commerce.includes("the exact refund amount and currency"));
+  assert.ok(commerce.includes("the reason for the refund"));
+  assert.ok(commerce.includes("bulk store operations are not supported"));
+});
+
+test("e-commerce chat uses provider rules and temporary image/document references", async () => {
+  const chat = await source("src/app/api/nexa/chat/route.ts");
+  const page = await source("src/app/chat/[slug]/page.tsx");
+  assert.ok(chat.includes("ecommerceConnectorPrompt(connector.slug)"));
+  assert.ok(chat.includes("isEcommerceConnector(connector.slug)"));
+  assert.ok(page.includes("ecommerceConnectorPrompt(slug)"));
+  assert.ok(page.includes("isEcommerceConnector(slug)"));
+  assert.ok(page.includes("const isEcommerceText"));
+  assert.ok(page.includes("documents: (isCrmConnector(slug)"));
+  assert.ok(page.includes("isEcommerceConnector(slug) && turnAttachments.some"));
+});
+
+test("e-commerce writes require approval, previews and safe reads", async () => {
+  const planner = await source("src/lib/nexa/executionPlan.ts");
+  const read = await source("src/app/api/nexa/read-app/route.ts");
+  const exec = await source("src/app/api/nexa/execute-step/route.ts");
+  assert.ok(planner.includes("if (write && isEcommerceConnector(app.slug))"));
+  assert.ok(planner.includes("scoreEcommerceTool(app.slug, text, b)"));
+  assert.ok(planner.includes("buildEcommerceToolArgs(text, tool)"));
+  assert.ok(planner.includes("requiresApproval: true"));
+  assert.ok(planner.includes("E-commerce action preview:"));
+  assert.ok(read.includes("isEcommerceConnector(match.toolkit)"));
+  assert.ok(read.includes("getEcommerceAction(message) !== \"read\""));
+  assert.ok(read.includes("scoreEcommerceTool(match.toolkit, message, b)"));
+  assert.ok(exec.includes("isEcommerceConnector(toolkit)"));
+});
