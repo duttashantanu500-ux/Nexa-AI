@@ -384,6 +384,9 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.ok || verified.status === "failed") {
+      const safeFailureSummary = isDeveloperConnector(match.toolkit)
+        ? String(redactDeveloperOutput(verified.summary) || "")
+        : verified.summary;
       const instagramAccountHelp =
         match.toolkit === "instagram" &&
         /unsupported|personal account|business account|creator account|account type/i.test(verified.summary)
