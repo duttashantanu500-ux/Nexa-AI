@@ -60,10 +60,10 @@ export type CommunicationAction = "read" | "send" | "message" | "call" | "schedu
 
 export function getCommunicationAction(text: string): CommunicationAction {
   const t = String(text || "").toLowerCase();
-  const explicit = /\b(send|forward|reply|post|message|call|dial|invite|schedule|create|book|update|edit|modify|delete|remove|cancel|reschedule|join|start)\b/.test(t);
+  const explicit = /\b(send|forward|reply|post|dial|invite|schedule|create|book|update|edit|modify|delete|remove|cancel|reschedule|join|start)\b/.test(t) || /^\s*(?:please\s+)?call\b/.test(t);
   if (!explicit && /\b(draft|write|compose|prepare|outline|summarize|brainstorm|review|explain|suggest|plan)\b/.test(t)) return "unknown";
+  if (/\b(schedule|create|book|reschedule)\b/.test(t) && /\b(meeting|zoom|meet|calendar|appointment|session|call)\b/.test(t)) return "schedule";
   if (/\b(call|dial|phone|voice call)\b/.test(t)) return "call";
-  if (/\b(schedule|create|book|reschedule)\b/.test(t) && /\b(meeting|zoom|meet|calendar|appointment|session)\b/.test(t)) return "schedule";
   if (/\b(invite|add participant|add attendee)\b/.test(t)) return "invite";
   if (/\b(delete|remove|cancel|end meeting)\b/.test(t)) return "delete";
   if (/\b(update|edit|modify|reschedule)\b/.test(t)) return "update";
