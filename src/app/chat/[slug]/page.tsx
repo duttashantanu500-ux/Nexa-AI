@@ -243,7 +243,7 @@ export default function ConnectorChatPage() {
       if (file.size > maxBytes) {
         setError(isInstagram
           ? "Instagram photos must be under 2.5 MB."
-          : (isCrmText || isAiText || isSocialText || isDeveloperText)
+          : (isCrmText || isAiText || isSocialText || isDeveloperText || isProductivityText)
             ? "Text reference files must be under 1 MB."
             : "Each image or PDF must be under 2.5 MB.");
         continue;
