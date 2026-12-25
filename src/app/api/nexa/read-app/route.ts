@@ -15,6 +15,7 @@ import { requireAuthUser } from "@/lib/apiAuth";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 import { buildCrmReadArgs, getCrmAction, getCrmEntity, isCrmConnector, scoreCrmTool } from "@/lib/nexa/crmConnectors";
 import { buildAiToolArgs, getAiAction, isAiConnector, scoreAiTool } from "@/lib/nexa/aiConnectors";
+import { buildSocialToolArgs, getSocialAction, isSocialConnector, scoreSocialTool } from "@/lib/nexa/socialConnectors";
 import { getReadFallback } from "@/lib/nexa/toolkitFallbacks";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 
@@ -123,7 +124,36 @@ export async function POST(req: NextRequest) {
           : KNOWN[match.toolkit] || KNOWN[toolkit] || "";
     let args: Record<string, unknown> = {};
 
-    if (isAiConnector(match.toolkit)) {
+    if (isSocialConnector(match.toolkit) && match.toolkit !== "instagram") {
+      if (getSocialAction(message) !== "read") {
+        return NextResponse.json({
+          ok: false,
+          needsConfirmation: true,
+          error: "Social posts, comments, replies, messages and moderation must be prepared in the connector chat and explicitly approved in Activity.",
+        }, { status: 403 });
+      }
+      const tools = await discoverToolsForToolkit(match.toolkit, message);
+      const ranked = [...tools].sort((a, b) =>
+        scoreSocialTool(match.toolkit, message, b) - scoreSocialTool(match.toolkit, message, a)
+      );
+      const best = ranked[0];
+      if (!best || scoreSocialTool(match.toolkit, message, best) < 55) {
+        return NextResponse.json({
+          ok: false,
+          error: "This social connection did not expose a matching safe read action.",
+        }, { status: 404 });
+      }
+      const prepared = buildSocialToolArgs(message, best);
+      if (!prepared.schemaAvailable || prepared.missingRequired.length) {
+        return NextResponse.json({
+          ok: false,
+          needsClarification: true,
+          error: "This social read action needs: " + prepared.missingRequired.join(", ") + ".",
+        }, { status: 400 });
+      }
+      toolSlug = best.slug;
+      args = prepared.args;
+    } else if (isAiConnector(match.toolkit)) {
       if (getAiAction(message) !== "read") {
         return NextResponse.json({
           ok: false,
