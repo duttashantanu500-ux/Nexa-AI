@@ -70,6 +70,12 @@ import {
   isEcommerceConnector,
   scoreEcommerceTool,
 } from "@/lib/nexa/ecommerceConnectors";
+import {
+  buildDataFormsToolArgs,
+  getDataFormsAction,
+  isDataFormsConnector,
+  scoreDataFormsTool,
+} from "@/lib/nexa/dataFormsConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -117,6 +123,8 @@ function isWriteIntent(text: string): boolean {
   if (supportAction !== "unknown" && supportAction !== "read") return true;
   const ecommerceAction = getEcommerceAction(text);
   if (ecommerceAction !== "unknown" && ecommerceAction !== "read") return true;
+  const dataFormsAction = getDataFormsAction(text);
+  if (dataFormsAction !== "unknown" && dataFormsAction !== "read") return true;
   return /\b(send|dm|direct message|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record|moderate|deploy|rollback|run|trigger|push)\b/i.test(text);
 }
 
@@ -440,6 +448,35 @@ export async function buildExecutionPlan(params: {
           toolkit: app.slug,
           toolSlug: marketingTool.slug,
           args: preparedMarketing.args,
+          requiresConnection: true,
+          requiresApproval: false,
+          readOnly: true,
+          dependsOn: [],
+          status: "pending",
+        });
+        continue;
+      }
+      const dataFormsAction = isDataFormsConnector(app.slug) ? getDataFormsAction(text, app.slug) : "unknown";
+      if (isDataFormsConnector(app.slug) && dataFormsAction === "read") {
+        const rankedData = [...tools].sort((a, b) =>
+          scoreDataFormsTool(app.slug, text, b) - scoreDataFormsTool(app.slug, text, a)
+        );
+        const dataTool = rankedData[0];
+        if (!dataTool || scoreDataFormsTool(app.slug, text, dataTool) < 55) {
+          needsClarification = "This data connection did not expose a matching safe read action.";
+          continue;
+        }
+        const preparedData = buildDataFormsToolArgs(text, dataTool, app.slug);
+        if (!preparedData.schemaAvailable || preparedData.missingRequired.length) {
+          needsClarification = "This data read action needs: " + preparedData.missingRequired.join(", ") + ".";
+          continue;
+        }
+        steps.push({
+          id: `step_${++i}`,
+          title: dataTool.name,
+          toolkit: app.slug,
+          toolSlug: dataTool.slug,
+          args: preparedData.args,
           requiresConnection: true,
           requiresApproval: false,
           readOnly: true,
@@ -916,6 +953,44 @@ export async function buildExecutionPlan(params: {
       continue;
     }
 
+    if (write && isDataFormsConnector(app.slug)) {
+      const action = getDataFormsAction(text, app.slug);
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me whether you want to create or update a record/form/task, share or upload a file, schedule an event, or make a database change. Data analysis and drafts stay in chat.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) =>
+        scoreDataFormsTool(app.slug, text, b) - scoreDataFormsTool(app.slug, text, a)
+      );
+      const tool = ranked[0];
+      if (!tool || scoreDataFormsTool(app.slug, text, tool) < 55) {
+        needsClarification = "This data connection did not expose a matching live action. I won't guess a query, resource ID, file destination or booking tool.";
+        continue;
+      }
+      const prepared = buildDataFormsToolArgs(text, tool, app.slug);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found a possible data action, but its live input schema could not be verified. Nothing was run or changed.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I prepare this data action, I need: " + prepared.missingRequired.join(", ") + ". Nothing was run, uploaded or changed.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
     if (write && isEcommerceConnector(app.slug)) {
       const action = getEcommerceAction(text);
       if (action === "unknown" || action === "read") {
@@ -1349,6 +1424,18 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     lines.push("Action: " + (marketingWrite.toolSlug || marketingWrite.title));
     if (previewFields.length) lines.push(previewFields.join("\n"));
     lines.push("Review audience, consent, campaign content, targeting and exact budget. Nothing is sent or spent until you approve in Activity.");
+  }
+  const dataWrite = plan.steps.find((step) => isDataFormsConnector(step.toolkit) && !step.readOnly && step.args);
+  if (dataWrite?.args) {
+    const previewFields = Object.entries(dataWrite.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key|credential|authorization/i.test(key))
+      .slice(0, 14)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+    lines.push("Data & forms action preview:");
+    lines.push("Provider: " + dataWrite.toolkit);
+    lines.push("Action: " + (dataWrite.toolSlug || dataWrite.title));
+    if (previewFields.length) lines.push(previewFields.join("\n"));
+    lines.push("Review exact query/resource, recipient, destination, event time or task details. Nothing is run, uploaded, shared or scheduled until you approve in Activity.");
   }
   const ecommerceWrite = plan.steps.find((step) => isEcommerceConnector(step.toolkit) && !step.readOnly && step.args);
   if (ecommerceWrite?.args) {
