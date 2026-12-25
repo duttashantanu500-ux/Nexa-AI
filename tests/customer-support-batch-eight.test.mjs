@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const source = (path) => readFile(join(process.cwd(), path), "utf8");
+
+test("customer support batch eight defines the ten catalogue providers", async () => {
+  const support = await source("src/lib/nexa/customerSupportConnectors.ts");
+  const catalog = await source("src/lib/composio/launchIntegrations.ts");
+  for (const slug of [
+    "zendesk", "freshdesk", "intercom", "helpscout", "crisp",
+    "gorgias", "tawkto", "jiraservicemanagement", "front", "zohodesk",
+  ]) {
+    assert.ok(support.includes('slug: "' + slug + '"'), slug + " support profile missing");
+    assert.ok(catalog.includes('slug: "' + slug + '"'), slug + " catalogue connector missing");
+  }
+  assert.ok(support.includes("CUSTOMER_SUPPORT_BATCH_EIGHT_SLUGS"));
+});
+
+test("support rules separate public replies from private notes and protect customer data", async () => {
+  const support = await source("src/lib/nexa/customerSupportConnectors.ts");
+  assert.ok(support.includes("public replies and private notes are different"));
+  assert.ok(support.includes("private note or vice versa"));
+  assert.ok(support.includes("Never expose internal notes"));
+  assert.ok(support.includes("bulk-message customers"));
+  assert.ok(support.includes("explicit approval in Activity"));
+});
+
+test("support intent distinguishes read, reply, create, assign, close and reopen", async () => {
+  const support = await source("src/lib/nexa/customerSupportConnectors.ts");
+  for (const action of ["read", "reply", "create", "assign", "close", "reopen", "tag", "update"]) {
+    assert.ok(support.includes('"' + action + '"'), action + " action missing");
+  }
+  assert.ok(support.includes("getCustomerSupportAction"));
+});
+
+test("support arguments use live schema and require exact ticket identifiers", async () => {
+  const support = await source("src/lib/nexa/customerSupportConnectors.ts");
+  assert.ok(support.includes("Object.keys(schema.properties)"));
+  assert.ok(support.includes("schema.required.filter"));
+  assert.ok(support.includes("the exact ticket, case, conversation or issue ID"));
+  assert.ok(support.includes("the exact customer-facing reply or private note text"));
+  assert.ok(support.includes("bulk support operations are not supported"));
+  assert.ok(support.includes("delete and merge operations are not enabled"));
+});
+
+test("support connector chats receive provider rules and temporary bounded references", async () => {
+  const chat = await source("src/app/api/nexa/chat/route.ts");
+  const page = await source("src/app/chat/[slug]/page.tsx");
+  assert.ok(chat.includes("customerSupportConnectorPrompt(connector.slug)"));
+  assert.ok(chat.includes("isCustomerSupportConnector(connector.slug)"));
+  assert.ok(page.includes("customerSupportConnectorPrompt(slug)"));
+  assert.ok(page.includes("isCustomerSupportConnector(slug)"));
+  assert.ok(page.includes("const isCustomerSupportText"));
+  assert.ok(page.includes("isCustomerSupportText"));
+  assert.ok(page.includes("isCustomerSupportConnector(slug) ? getCustomerSupportAction(message)"));
+});
+
+test("support writes require approval and read requests use only safe live tools", async () => {
+  const planner = await source("src/lib/nexa/executionPlan.ts");
+  const read = await source("src/app/api/nexa/read-app/route.ts");
+  const exec = await source("src/app/api/nexa/execute-step/route.ts");
+  assert.ok(planner.includes("if (write && isCustomerSupportConnector(app.slug))"));
+  assert.ok(planner.includes("scoreCustomerSupportTool(app.slug, text, b)"));
+  assert.ok(planner.includes("buildCustomerSupportToolArgs(text, tool)"));
+  assert.ok(planner.includes("requiresApproval: true"));
+  assert.ok(planner.includes("Customer support action preview:"));
+  assert.ok(read.includes("if (isCustomerSupportConnector(match.toolkit))"));
+  assert.ok(read.includes("getCustomerSupportAction(message) !== \"read\""));
+  assert.ok(read.includes("scoreCustomerSupportTool(match.toolkit, message, b)"));
+  assert.ok(exec.includes("isCustomerSupportConnector(toolkit)"));
+});
