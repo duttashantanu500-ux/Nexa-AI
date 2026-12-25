@@ -15,6 +15,7 @@ import { crmConnectorPrompt, isCrmConnector } from "@/lib/nexa/crmConnectors";
 import { aiConnectorPrompt, isAiConnector } from "@/lib/nexa/aiConnectors";
 import { isSocialConnector, socialConnectorPrompt } from "@/lib/nexa/socialConnectors";
 import { developerConnectorPrompt, isDeveloperConnector } from "@/lib/nexa/developerConnectors";
+import { isProductivityConnector, productivityConnectorPrompt } from "@/lib/nexa/productivityConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -229,6 +230,9 @@ export async function POST(req: NextRequest) {
     if (connector && isDeveloperConnector(connector.slug)) {
       system += "\n\n" + developerConnectorPrompt(connector.slug);
     }
+    if (connector && isProductivityConnector(connector.slug)) {
+      system += "\n\n" + productivityConnectorPrompt(connector.slug);
+    }
 
     if (connector?.slug === "instagram") {
       system +=
@@ -264,7 +268,7 @@ export async function POST(req: NextRequest) {
     let connectorDocumentContext = "";
     if (Array.isArray(body.documents) && body.documents.length) {
       if (!connector || (!isCrmConnector(connector.slug) && !isAiConnector(connector.slug) && !(isSocialConnector(connector.slug) && connector.slug !== "instagram") && !isDeveloperConnector(connector.slug))) {
-        return NextResponse.json({ ok: false, error: "Reference text files are supported in CRM, AI provider, social media and developer chats only." }, { status: 415 });
+        return NextResponse.json({ ok: false, error: "Reference text files are supported in CRM, AI provider, social media, developer and productivity chats only." }, { status: 415 });
       }
       const docs = body.documents.slice(0, 3);
       let totalBytes = 0;
