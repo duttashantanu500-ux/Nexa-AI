@@ -138,7 +138,8 @@ export function buildCustomerSupportToolArgs(
     /\b(public|customer-visible)\s+(?:reply|comment)\b/i.test(t) ? "public" : "";
   const priority = t.match(/\b(low|normal|medium|high|urgent)\s+priority\b/i)?.[1]?.toLowerCase();
   const status = t.match(/\b(?:status|set to|mark as)\s*[:=]?\s*(open|pending|hold|solved|closed|resolved|new)\b/i)?.[1]?.toLowerCase();
-  const assignee = t.match(/\b(?:assign(?: to)?|reassign(?: to)?|transfer to)\s+([A-Za-z][A-Za-z .'-]{1,60})/i)?.[1]?.trim();
+  const assignee = t.match(/\b(?:assign(?: to)?|reassign(?: to)?|transfer to)\s+([A-Za-z][A-Za-z .'-]{1,60})/i)?.[1]?.trim() ||
+    t.match(/\bto\s+([A-Za-z][A-Za-z .'-]{1,60})/i)?.[1]?.trim();
   const subject = t.match(/\bsubject\s*[:=]\s*["']?([^"\n,;]{2,200})/i)?.[1]?.trim();
   const description = t.match(/\b(?:description|details)\s*[:=]\s*([\s\S]{3,3000})/i)?.[1]?.trim();
   const tags = t.match(/\btags?\s*[:=]\s*([A-Za-z0-9_, -]{1,300})/i)?.[1]?.split(",").map((x) => x.trim()).filter(Boolean);
@@ -173,6 +174,10 @@ export function buildCustomerSupportToolArgs(
   if (action === "create" && !description && !body) missingRequired.push("a short description for the new ticket");
   if (action === "assign" && !assignee && !/\b(?:assignee|agent|owner)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{2,120}/i.test(t)) {
     missingRequired.push("the exact agent or assignee name/ID");
+  }
+  if (action === "tag" && !tags?.length) missingRequired.push("the exact tag or label to add/remove");
+  if (action === "update" && !status && !priority && !assignee && !description && !tags?.length) {
+    missingRequired.push("the exact field and new value to update (status, priority, assignee, description or tags)");
   }
   if (/\b(?:bulk|mass|all tickets|every ticket|all customers|all conversations|everyone)\b/i.test(lower)) {
     missingRequired.push("bulk support operations are not supported; specify one exact ticket or conversation");
