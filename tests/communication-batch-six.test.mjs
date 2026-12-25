@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const source = (path) => readFile(join(process.cwd(), path), "utf8");
+
+test("communication batch six defines the ten catalogue connectors", async () => {
+  const communication = await source("src/lib/nexa/communicationConnectors.ts");
+  const catalog = await source("src/lib/composio/launchIntegrations.ts");
+  for (const slug of [
+    "discord", "telegram", "whatsapp", "twilio", "zoom",
+    "googlemeet", "microsoftteams", "sendgrid", "mailgun", "resend",
+  ]) {
+    assert.ok(communication.includes('slug: "' + slug + '"'), slug + " communication profile missing");
+    assert.ok(catalog.includes('slug: "' + slug + '"'), slug + " catalogue connector missing");
+  }
+  assert.ok(communication.includes('aliases: ["whatsappbusiness"]'));
+  assert.ok(communication.includes("COMMUNICATION_BATCH_SIX_SLUGS"));
+});
+
+test("communication rules enforce consent, exact identities and provider limits", async () => {
+  const communication = await source("src/lib/nexa/communicationConnectors.ts");
+  assert.ok(communication.includes("exact E.164 recipient"));
+  assert.ok(communication.includes("explicit confirmation that the recipient opted in"));
+  assert.ok(communication.includes("approved template"));
+  assert.ok(communication.includes("never mass-DM"));
+  assert.ok(communication.includes("participant consent"));
+  assert.ok(communication.includes("verified sender"));
+});
+
+test("communication intent distinguishes drafts, emails, messages, calls and meetings", async () => {
+  const communication = await source("src/lib/nexa/communicationConnectors.ts");
+  assert.ok(communication.includes("if (!explicit &&"));
+  assert.ok(communication.includes('return "send"'));
+  assert.ok(communication.includes('return "message"'));
+  assert.ok(communication.includes('return "call"'));
+  assert.ok(communication.includes('return "schedule"'));
+  assert.ok(communication.includes('return "invite"'));
+});
+
+test("communication action arguments require exact recipients, consent, template IDs and timezones", async () => {
+  const communication = await source("src/lib/nexa/communicationConnectors.ts");
+  assert.ok(communication.includes("Object.keys(schema.properties)"));
+  assert.ok(communication.includes("schema.required.filter"));
+  assert.ok(communication.includes("the exact recipient phone number in E.164 format"));
+  assert.ok(communication.includes("confirmation that this recipient opted in"));
+  assert.ok(communication.includes("an approved WhatsApp template ID or existing conversation ID"));
+  assert.ok(communication.includes("exact start and end date-times"));
+  assert.ok(communication.includes("the exact phone number in E.164 format"));
+});
+
+test("communication writes require approval and show a review preview", async () => {
+  const planner = await source("src/lib/nexa/executionPlan.ts");
+  assert.ok(planner.includes("if (write && isCommunicationConnector(app.slug))"));
+  assert.ok(planner.includes("scoreCommunicationTool(app.slug, text, b)"));
+  assert.ok(planner.includes("buildCommunicationToolArgs(text, tool)"));
+  assert.ok(planner.includes("requiresApproval: true"));
+  assert.ok(planner.includes("Communication action preview:"));
+  assert.ok(planner.includes("Confirm that this recipient opted in"));
+});
+
+test("communication chats enforce server rules and temporary references", async () => {
+  const route = await source("src/app/api/nexa/chat/route.ts");
+  const page = await source("src/app/chat/[slug]/page.tsx");
+  assert.ok(route.includes("communicationConnectorPrompt(connector.slug)"));
+  assert.ok(route.includes("isCommunicationConnector(connector.slug)"));
+  assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media, developer, productivity and communication chats only."));
+  assert.ok(page.includes("communicationConnectorPrompt(slug)"));
+  assert.ok(page.includes("isCommunicationText"));
+  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug))'));
+});
+
+test("communication reads stay read-only and task status follows verified provider results", async () => {
+  const read = await source("src/app/api/nexa/read-app/route.ts");
+  const exec = await source("src/app/api/nexa/execute-step/route.ts");
+  assert.ok(read.includes("if (isCommunicationConnector(match.toolkit))"));
+  assert.ok(read.includes("Communication sends, calls, invites and meeting changes"));
+  assert.ok(exec.includes("isCommunicationConnector(toolkit)"));
+});
