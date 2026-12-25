@@ -16,6 +16,7 @@ export type AiAction =
 
 type AiProfile = {
   slug: string;
+  aliases?: string[];
   name: string;
   capabilities: string;
   rules: string;
@@ -24,11 +25,11 @@ type AiProfile = {
 const AI_PROFILES: AiProfile[] = [
   { slug: "openai", name: "OpenAI", capabilities: "text and structured output, image generation, audio, transcription, embeddings, model discovery and fine-tuning where exposed", rules: "Prefer Responses/chat generation for text, image generation only when explicitly requested, audio/transcription tools for audio tasks, and embeddings only for semantic-vector tasks. Never expose API keys or hidden reasoning." },
   { slug: "anthropic", name: "Anthropic", capabilities: "Claude text generation, analysis, structured output, document and vision inputs where exposed", rules: "Use Claude generation for text and analysis; preserve source citations when available. Do not claim Anthropic image generation or audio generation unless the connected tool schema explicitly provides it." },
-  { slug: "gemini", name: "Google Gemini", capabilities: "text, multimodal understanding, image/audio/video inputs and generation features where exposed", rules: "Distinguish understanding an uploaded image/document from generating an image. Use only modalities and model parameters present in the live schema." },
-  { slug: "perplexityai", name: "Perplexity", capabilities: "web-grounded answers, search and research workflows where exposed", rules: "For research, preserve source URLs and dates returned by the provider; distinguish sourced facts from inference. Do not invent citations or claim a search occurred when no tool ran." },
-  { slug: "groqcloud", name: "Groq", capabilities: "fast inference and supported hosted language/audio models where exposed", rules: "Use only models listed by the connected account/tool schema. Do not imply Groq hosts a model or modality that its live catalog does not expose." },
+  { slug: "gemini", aliases: ["google_gemini"], name: "Google Gemini", capabilities: "text, multimodal understanding, image/audio/video inputs and generation features where exposed", rules: "Distinguish understanding an uploaded image/document from generating an image. Use only modalities and model parameters present in the live schema." },
+  { slug: "perplexityai", aliases: ["perplexity"], name: "Perplexity", capabilities: "web-grounded answers, search and research workflows where exposed", rules: "For research, preserve source URLs and dates returned by the provider; distinguish sourced facts from inference. Do not invent citations or claim a search occurred when no tool ran." },
+  { slug: "groqcloud", aliases: ["groq"], name: "Groq", capabilities: "fast inference and supported hosted language/audio models where exposed", rules: "Use only models listed by the connected account/tool schema. Do not imply Groq hosts a model or modality that its live catalog does not expose." },
   { slug: "cohere", name: "Cohere", capabilities: "text generation, embeddings, reranking, classification and retrieval features where exposed", rules: "Use embeddings for vectorization, reranking for ranking supplied candidates, and generation for text. Never fabricate a vector index or retrieved document." },
-  { slug: "mistral_ai", name: "Mistral", capabilities: "text generation, embeddings, OCR and supported document/image processing where exposed", rules: "Choose the model and modality from live available options; separate OCR/extraction from summarization and preserve original values." },
+  { slug: "mistral_ai", aliases: ["mistral"], name: "Mistral", capabilities: "text generation, embeddings, OCR and supported document/image processing where exposed", rules: "Choose the model and modality from live available options; separate OCR/extraction from summarization and preserve original values." },
   { slug: "huggingface", name: "Hugging Face", capabilities: "inference endpoints, model discovery and task-specific pipelines where exposed", rules: "Identify task type before selecting a model; verify the model supports that task and input shape. Do not assume a public model is deployed or callable by this account." },
   { slug: "replicate", name: "Replicate", capabilities: "hosted model runs for image, video, audio and other model tasks where exposed", rules: "Model runs may consume paid compute. Require approval before starting a run; show model/version and all input parameters. Never guess model versions or webhook URLs." },
   { slug: "elevenlabs", name: "ElevenLabs", capabilities: "text-to-speech, voice design/cloning, speech-to-text and audio tools where exposed", rules: "For voice cloning or custom voice creation, require clear authorization and consent for the speaker. Do not clone an identifiable person's voice without their explicit permission. Preview text, selected voice and output format before paid generation." },
@@ -42,7 +43,9 @@ function normalize(value: string): string {
 
 export function getAiProfile(slug: string): AiProfile | undefined {
   const key = normalize(slug);
-  return AI_PROFILES.find((profile) => normalize(profile.slug) === key);
+  return AI_PROFILES.find((profile) =>
+    [profile.slug, ...(profile.aliases || [])].some((candidate) => normalize(candidate) === key)
+  );
 }
 
 export function isAiConnector(slug: string): boolean {
