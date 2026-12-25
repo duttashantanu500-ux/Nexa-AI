@@ -148,7 +148,8 @@ export function buildCustomerSupportToolArgs(
     const k = key.toLowerCase();
     if (/^(ticket_id|case_id|conversation_id|chat_id|issue_id|issue_key|resource_id)$/.test(k) && ticketId) args[key] = ticketId;
     else if (/^(email|email_address|requester_email|customer_email)$/.test(k) && email) args[key] = email;
-    else if (/^(body|message|reply|content|comment|note|text|description)$/.test(k) && body) args[key] = body.slice(0, 5000);
+    else if (/^(body|message|reply|content|comment|note|text)$/.test(k) && body) args[key] = body.slice(0, 5000);
+    else if (/^(description|details)$/.test(k) && (description || body)) args[key] = (description || body).slice(0, 3000);
     else if (/^(subject|title)$/.test(k) && subject) args[key] = subject.slice(0, 200);
     else if (/^(priority|priority_level)$/.test(k) && priority) args[key] = priority;
     else if (/^(status|state)$/.test(k) && status) args[key] = status;
@@ -168,9 +169,8 @@ export function buildCustomerSupportToolArgs(
   }
   if (action === "reply" && !body) missingRequired.push("the exact reply or private note text");
   if (action === "reply" && !visibility) missingRequired.push("whether this is a public customer reply or a private internal note");
-  if (action === "create" && !subject && !description && !body) {
-    missingRequired.push("the new ticket subject and a short description");
-  }
+  if (action === "create" && !subject) missingRequired.push("the new ticket subject");
+  if (action === "create" && !description && !body) missingRequired.push("a short description for the new ticket");
   if (action === "assign" && !assignee && !/\b(?:assignee|agent|owner)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{2,120}/i.test(t)) {
     missingRequired.push("the exact agent or assignee name/ID");
   }
