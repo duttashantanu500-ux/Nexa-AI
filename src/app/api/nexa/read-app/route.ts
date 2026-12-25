@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
     let args: Record<string, unknown> = {};
 
     if (isDeveloperConnector(match.toolkit)) {
-      if (/\b(env[_ -]?vars?|environment[_ -]?variables?|secrets?|tokens?|api[_ -]?keys?|credentials?|private[_ -]?keys?)\b/i.test(message)) {
+      if (/\b(env[_ -]?(?:vars?|variables?)|environment[_ -]?variables?|secrets?|tokens?|api[_ -]?keys?|credentials?|private[_ -]?keys?)\b/i.test(message)) {
         return NextResponse.json({
           ok: false,
           error: "Secret and environment-variable values are never read or displayed in this workflow. Use the provider's secure settings instead.",
