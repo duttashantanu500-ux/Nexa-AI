@@ -67,9 +67,11 @@ test("developer connector chat enforces server rules and temporary code/log refe
   assert.ok(route.includes("developerConnectorPrompt(connector.slug)"));
   assert.ok(route.includes("isDeveloperConnector(connector.slug)"));
   assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media and developer chats only."));
+  assert.ok(route.includes("This reference appears to contain a secret or credential"));
   assert.ok(page.includes("developerConnectorPrompt(slug)"));
   assert.ok(page.includes("isDeveloperText"));
   assert.ok(page.includes("env|pem|key|crt|p12|pfx|secret|tfvars"));
+  assert.ok(page.includes("This reference appears to contain a secret or credential"));
   assert.ok(page.includes("documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== \"instagram\") || isDeveloperConnector(slug))"));
 });
 
