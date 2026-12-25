@@ -16,6 +16,10 @@ test("AI batch two defines exactly the ten selected providers", async () => {
     assert.ok(catalog.includes('slug: "' + slug + '"'), slug + " catalogue connector missing");
   }
   assert.ok(ai.includes("AI_BATCH_TWO_SLUGS"));
+  assert.ok(ai.includes('aliases: ["google_gemini"]'));
+  assert.ok(ai.includes('aliases: ["perplexity"]'));
+  assert.ok(ai.includes('aliases: ["groq"]'));
+  assert.ok(ai.includes('aliases: ["mistral"]'));
 });
 
 test("AI provider instructions describe capability boundaries and safe operation rules", async () => {
@@ -35,6 +39,7 @@ test("AI intent classification distinguishes normal drafts from provider jobs", 
   assert.ok(ai.includes('return "embed"'));
   assert.ok(ai.includes('return "train"'));
   assert.ok(ai.includes('return "read"'));
+  assert.ok(ai.includes("research|look up"));
   assert.ok(ai.includes('return "unknown"'));
   assert.ok(ai.includes("export function buildAiToolArgs"));
 });
