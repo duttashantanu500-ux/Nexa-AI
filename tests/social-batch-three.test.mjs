@@ -64,11 +64,11 @@ test("social connector chats have server rules and bounded temporary text refere
   const page = await source("src/app/chat/[slug]/page.tsx");
   assert.ok(route.includes("socialConnectorPrompt(connector.slug)"));
   assert.ok(route.includes("isSocialConnector(connector.slug)"));
-  assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media, developer and productivity chats only."));
+  assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media, developer, productivity and communication chats only."));
   assert.ok(page.includes("socialConnectorPrompt(slug)"));
   assert.ok(page.includes("isSocialText"));
   assert.ok(page.includes('isSocialConnector(slug) && slug !== "instagram"'));
-  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug))'));
+  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug))'));
 });
 
 test("social reads are safe and provider task status follows verified execution", async () => {
