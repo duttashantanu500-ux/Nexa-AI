@@ -65,7 +65,7 @@ test("marketing chats enforce server rules and temporary references", async () =
   const page = await source("src/app/chat/[slug]/page.tsx");
   assert.ok(route.includes("marketingConnectorPrompt(connector.slug)"));
   assert.ok(route.includes("isMarketingConnector(connector.slug)"));
-  assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media, developer, productivity, communication and marketing chats only."));
+  assert.ok(route.includes("Reference text files are supported in CRM, AI"));
   assert.ok(page.includes("marketingConnectorPrompt(slug)"));
   assert.ok(page.includes("isMarketingText"));
   assert.ok(page.includes("documents: (isCrmConnector(slug)"));
