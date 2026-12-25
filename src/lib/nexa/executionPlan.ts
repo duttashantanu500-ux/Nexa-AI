@@ -22,6 +22,12 @@ import {
   isCrmConnector,
   scoreCrmTool,
 } from "@/lib/nexa/crmConnectors";
+import {
+  buildAiToolArgs,
+  getAiAction,
+  isAiConnector,
+  scoreAiTool,
+} from "@/lib/nexa/aiConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -55,6 +61,8 @@ function isReadIntent(text: string): boolean {
 function isWriteIntent(text: string): boolean {
   const crmAction = getCrmAction(text);
   if (crmAction !== "unknown" && crmAction !== "read") return true;
+  const aiAction = getAiAction(text);
+  if (aiAction !== "unknown" && aiAction !== "read") return true;
   return /\b(send|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record)\b/i.test(text);
 }
 
@@ -358,6 +366,35 @@ export async function buildExecutionPlan(params: {
       const instagramToolMatch = (patterns: RegExp[]) =>
         tools.find((tool) => patterns.some((pattern) => pattern.test(tool.slug)));
       const crmAction = isCrmConnector(app.slug) ? getCrmAction(text) : "unknown";
+      const aiAction = isAiConnector(app.slug) ? getAiAction(text) : "unknown";
+      if (isAiConnector(app.slug) && aiAction === "read") {
+        const rankedAi = [...tools].sort((a, b) =>
+          scoreAiTool(app.slug, text, b) - scoreAiTool(app.slug, text, a)
+        );
+        const aiTool = rankedAi[0];
+        if (!aiTool || scoreAiTool(app.slug, text, aiTool) < 50) {
+          needsClarification = "This provider did not expose a safe read action for that request. I won't select a generation or account-management action.";
+          continue;
+        }
+        const preparedAi = buildAiToolArgs(text, aiTool);
+        if (!preparedAi.schemaAvailable || preparedAi.missingRequired.length) {
+          needsClarification = "The provider read action needs verified input fields: " + preparedAi.missingRequired.join(", ") + ".";
+          continue;
+        }
+        steps.push({
+          id: `step_${++i}`,
+          title: aiTool.name,
+          toolkit: app.slug,
+          toolSlug: aiTool.slug,
+          args: preparedAi.args,
+          requiresConnection: true,
+          requiresApproval: false,
+          readOnly: true,
+          dependsOn: [],
+          status: "pending",
+        });
+        continue;
+      }
       if (isCrmConnector(app.slug) && crmAction === "import") {
         needsClarification = "I can review a CSV/JSON file and prepare a field mapping, but this CRM connection has not exposed a verified bulk-import action. I won't create or change multiple records without a matching provider action and an approved record preview.";
         continue;
@@ -567,6 +604,49 @@ export async function buildExecutionPlan(params: {
         requiresApproval: true,
         readOnly: false,
         dependsOn: [createId],
+        status: "pending",
+      });
+      continue;
+    }
+
+    if (write && isAiConnector(app.slug)) {
+      const action = getAiAction(text);
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me which operation to run through this AI provider (for example, generate an image, synthesize speech, transcribe audio, create embeddings, or run a model). A normal writing draft stays in chat and does not start a paid provider job.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) =>
+        scoreAiTool(app.slug, text, b) - scoreAiTool(app.slug, text, a)
+      );
+      const tool = ranked[0];
+      if (!tool || scoreAiTool(app.slug, text, tool) < 50) {
+        needsClarification = "This connected provider did not expose a matching live action for that operation. I won't guess a model, version, endpoint or tool name.";
+        continue;
+      }
+      const prepared = buildAiToolArgs(text, tool);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found a possible provider action, but its live input schema could not be verified. Nothing has been submitted.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I prepare this provider job, I need: " + prepared.missingRequired.join(", ") + ". Nothing has been submitted.";
+        continue;
+      }
+      if (app.slug === "elevenlabs" && /voice clone|clone (?:my|this) voice|voice cloning/i.test(text) &&
+          !/\b(i have permission|i own this voice|i have the speaker's consent|the speaker consented)\b/i.test(text)) {
+        needsClarification = "Voice cloning needs explicit confirmation that you own the voice or have the speaker's permission. No voice job was submitted.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
         status: "pending",
       });
       continue;
