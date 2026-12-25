@@ -128,7 +128,36 @@ export async function POST(req: NextRequest) {
           : KNOWN[match.toolkit] || KNOWN[toolkit] || "";
     let args: Record<string, unknown> = {};
 
-    if (isMarketingConnector(match.toolkit)) {
+    if (isAiConnector(match.toolkit)) {
+      if (getAiAction(message) !== "read") {
+        return NextResponse.json({
+          ok: false,
+          needsConfirmation: true,
+          error: "AI generation, transcription, embedding, training and fine-tuning jobs must be prepared in this chat and explicitly approved in Activity.",
+        }, { status: 403 });
+      }
+      const tools = await discoverToolsForToolkit(match.toolkit, message);
+      const ranked = [...tools].sort((a, b) =>
+        scoreAiTool(match.toolkit, message, b) - scoreAiTool(match.toolkit, message, a)
+      );
+      const best = ranked[0];
+      if (!best || scoreAiTool(match.toolkit, message, best) < 50) {
+        return NextResponse.json({
+          ok: false,
+          error: "This AI provider did not expose a matching safe read action.",
+        }, { status: 404 });
+      }
+      const prepared = buildAiToolArgs(message, best);
+      if (!prepared.schemaAvailable || prepared.missingRequired.length) {
+        return NextResponse.json({
+          ok: false,
+          needsClarification: true,
+          error: "This AI provider read action needs: " + prepared.missingRequired.join(", ") + ".",
+        }, { status: 400 });
+      }
+      toolSlug = best.slug;
+      args = prepared.args;
+    } else if (isMarketingConnector(match.toolkit)) {
       if (getMarketingAction(message) !== "read") {
         return NextResponse.json({
           ok: false,
