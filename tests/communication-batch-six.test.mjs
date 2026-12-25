@@ -54,7 +54,7 @@ test("communication writes require approval and show a review preview", async ()
   const planner = await source("src/lib/nexa/executionPlan.ts");
   assert.ok(planner.includes("if (write && isCommunicationConnector(app.slug))"));
   assert.ok(planner.includes("scoreCommunicationTool(app.slug, text, b)"));
-  assert.ok(planner.includes("buildCommunicationToolArgs(text, tool)"));
+  assert.ok(planner.includes("buildCommunicationToolArgs(text, tool, app.slug)"));
   assert.ok(planner.includes("requiresApproval: true"));
   assert.ok(planner.includes("Communication action preview:"));
   assert.ok(planner.includes("Confirm that this recipient opted in"));
