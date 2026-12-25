@@ -33,7 +33,6 @@ import {
   getSocialAction,
   isSocialConnector,
   scoreSocialTool,
-  isSocialConnector,
 } from "@/lib/nexa/socialConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
