@@ -33,6 +33,7 @@ import {
   getSocialAction,
   isSocialConnector,
   scoreSocialTool,
+  isSocialConnector,
 } from "@/lib/nexa/socialConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
@@ -858,6 +859,18 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     lines.push("Action: " + (aiJob.toolSlug || aiJob.title));
     if (previewFields.length) lines.push(previewFields.join("\n"));
     lines.push("This provider operation may consume paid credits. Review and approve it in Activity before it runs.");
+  }
+  const socialWrite = plan.steps.find((step) => isSocialConnector(step.toolkit) && step.toolkit !== "instagram" && !step.readOnly && step.args);
+  if (socialWrite?.args) {
+    const previewFields = Object.entries(socialWrite.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key/i.test(key))
+      .slice(0, 12)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+    lines.push("Social action preview:");
+    lines.push("Platform: " + socialWrite.toolkit);
+    lines.push("Action: " + (socialWrite.toolSlug || socialWrite.title));
+    if (previewFields.length) lines.push(previewFields.join("\n"));
+    lines.push("Nothing will be published, sent or changed until you approve this exact action in Activity.");
   }
   const instagramPrepare = plan.steps.find(
     (step) => step.toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA"
