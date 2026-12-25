@@ -107,6 +107,8 @@ function isWriteIntent(text: string): boolean {
   if (communicationAction !== "unknown" && communicationAction !== "read") return true;
   const marketingAction = getMarketingAction(text);
   if (marketingAction !== "unknown" && marketingAction !== "read") return true;
+  const supportAction = getCustomerSupportAction(text);
+  if (supportAction !== "unknown" && supportAction !== "read") return true;
   return /\b(send|dm|direct message|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record|moderate|deploy|rollback|run|trigger|push)\b/i.test(text);
 }
 
