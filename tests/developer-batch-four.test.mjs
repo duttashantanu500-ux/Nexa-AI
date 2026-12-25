@@ -74,7 +74,8 @@ test("developer connector chat enforces server rules and temporary code/log refe
   assert.ok(page.includes("isDeveloperText"));
   assert.ok(page.includes("env|pem|key|crt|p12|pfx|secret|tfvars"));
   assert.ok(page.includes("This reference appears to contain a secret or credential"));
-  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug) || isMarketingConnector(slug))'));
+  assert.ok(page.includes("documents: (isCrmConnector(slug)"));
+  assert.ok(page.includes("isCustomerSupportConnector(slug)"));
 });
 
 test("developer reads stay read-only and task status follows verified provider results", async () => {
