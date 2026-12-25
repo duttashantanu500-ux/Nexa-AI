@@ -202,10 +202,11 @@ export function buildProductivityToolArgs(
     if (!body) missingRequired.push("the exact email body");
   }
   if (action === "message") {
-    if (!channel) missingRequired.push("the exact Slack channel name or ID");
+    if (!channel && !exactId("channel id") && !exactId("user id") && !exactId("recipient id")) missingRequired.push("the exact Slack channel or recipient ID");
     if (!body) missingRequired.push("the exact message text");
   }
   if (action === "schedule") {
+    if (!title) missingRequired.push("the exact event title");
     if (!start || !end) missingRequired.push("exact start and end date-times");
     const hasStartZone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(start);
     const hasEndZone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(end);
@@ -224,6 +225,9 @@ export function buildProductivityToolArgs(
   }
   if (action === "update" && !/\b(?:file|folder|event|document|page|database|record|row|message|thread|spreadsheet|sheet|base|table|calendar|drive|channel|workspace|block)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{2,120}/i.test(text) && !range) {
     missingRequired.push("the exact resource ID or spreadsheet cell range to update");
+  }
+  if (action === "update" && range && !exactId("spreadsheet id")) {
+    missingRequired.push("the exact spreadsheet ID for this cell-range update");
   }
   if (/\b(bulk|mass|all records|all rows|entire spreadsheet|every contact|send to everyone|send to all)\b/i.test(text)) {
     missingRequired.push("bulk operations are not supported in this workflow; specify one bounded resource or range");
