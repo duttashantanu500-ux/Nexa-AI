@@ -60,7 +60,7 @@ export function getDataFormsAction(text: string, toolkit = ""): DataFormsAction 
   if (/\bdelete\s+from\b/i.test(text)) return "delete";
   if (/\b(share|invite|collaborate|grant access)\b/.test(t)) return "share";
   if (/\b(upload|import file|put file)\b/.test(t)) return "upload";
-  if (/\b(book|schedule|create event|create booking|make appointment|cancel event|cancel booking)\b/.test(t) && /\b(event|booking|appointment|meeting|calendly)\b/.test(t)) return "schedule";
+  if (/\b(book|schedule|create event|create booking|make appointment)\b/.test(t) && /\b(event|booking|appointment|meeting|calendly)\b/.test(t)) return "schedule";
   if (/\b(delete|remove|erase|cancel)\b/.test(t)) return "delete";
   if (/\b(create|add|insert|new|make|build|publish|submit)\b/.test(t) &&
       /\b(record|row|document|file|folder|form|question|task|table|event|booking|appointment|collection)\b/.test(t)) return "create";
@@ -167,7 +167,7 @@ export function buildDataFormsToolArgs(
     if (["update", "delete"].includes(action) && sql && !/\bwhere\b/i.test(sql)) {
       missingRequired.push("a bounded WHERE clause so only the intended rows are affected");
     }
-    if (/\b(drop|truncate|alter|grant|revoke|create\s+policy|drop\s+policy|row\s+level\s+security)\b/i.test(t)) {
+    if (/\b(drop|truncate|alter|grant|revoke|create\s+table|create\s+schema|create\s+policy|drop\s+policy|row\s+level\s+security)\b/i.test(t)) {
       missingRequired.push("schema, permission, policy and destructive SQL changes are blocked in this workflow");
     }
   }
