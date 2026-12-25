@@ -104,7 +104,7 @@ export function scoreDeveloperTool(
   const action = getDeveloperAction(text);
   if (action === "unknown") return -100;
   const blob = (tool.slug + " " + tool.name + " " + (tool.description || "")).toLowerCase();
-  if (/\b(env[_ -]?vars?|environment[_ -]?variables?|secrets?|tokens?|api[_ -]?keys?|credentials?|private[_ -]?keys?)\b/i.test(blob)) return -100;
+  if (/\b(env[_ -]?(?:vars?|variables?)|environment[_ -]?variables?|secrets?|tokens?|api[_ -]?keys?|credentials?|private[_ -]?keys?)\b/i.test(blob)) return -100;
   const patterns: Record<Exclude<DeveloperAction, "unknown">, RegExp> = {
     read: /\b(list|get|fetch|search|find|read|inspect|status|logs?|events?|issues?|pull requests?|merge requests?|deployments?|projects?|repositories|repos|branches|commits|releases|tags|collections|sites|pipelines|tests)\b/i,
     create: /\b(create|open|file|submit|push|publish|new)\b/i,
