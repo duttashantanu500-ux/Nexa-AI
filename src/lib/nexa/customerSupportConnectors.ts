@@ -69,7 +69,7 @@ export function getCustomerSupportAction(text: string): CustomerSupportAction {
   if (/\b(close|resolve|mark as solved|mark solved)\b/.test(t)) return "close";
   if (/\b(assign|reassign|transfer|route to)\b/.test(t)) return "assign";
   if (/\b(tag|label|add tag|remove tag)\b/.test(t)) return "tag";
-  if (/\b(reply|respond|send (?:a )?(?:reply|message)|post (?:a )?comment)\b/.test(t)) return "reply";
+  if (/\b(reply|respond|send (?:a )?(?:reply|message)|post (?:a )?comment|internal note|private note|internal comment|private comment)\b/.test(t)) return "reply";
   if (/\b(create|open|raise|log)\b/.test(t) && /\b(ticket|case|conversation|request)\b/.test(t)) return "create";
   if (/\b(update|change|edit|set|escalate|prioriti[sz]e)\b/.test(t) && /\b(ticket|case|conversation|priority|status|assignee|owner)\b/.test(t)) return "update";
   return "unknown";
@@ -166,7 +166,8 @@ export function buildCustomerSupportToolArgs(
   if (["reply", "update", "assign", "close", "reopen", "tag"].includes(action) && !ticketId) {
     missingRequired.push("the exact ticket, case, conversation or issue ID (for example, ticket ID: 123)");
   }
-  if (action === "reply" && !body) missingRequired.push("the exact customer-facing reply or private note text");
+  if (action === "reply" && !body) missingRequired.push("the exact reply or private note text");
+  if (action === "reply" && !visibility) missingRequired.push("whether this is a public customer reply or a private internal note");
   if (action === "create" && !subject && !description && !body) {
     missingRequired.push("the new ticket subject and a short description");
   }
