@@ -23,6 +23,7 @@ import { buildMarketingToolArgs, getMarketingAction, isMarketingConnector, score
 import { getReadFallback } from "@/lib/nexa/toolkitFallbacks";
 import { buildCustomerSupportToolArgs, getCustomerSupportAction, isCustomerSupportConnector, scoreCustomerSupportTool } from "@/lib/nexa/customerSupportConnectors";
 import { buildEcommerceToolArgs, getEcommerceAction, isEcommerceConnector, scoreEcommerceTool } from "@/lib/nexa/ecommerceConnectors";
+import { buildDataFormsToolArgs, getDataFormsAction, isDataFormsConnector, scoreDataFormsTool } from "@/lib/nexa/dataFormsConnectors";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 
 export const runtime = "nodejs";
@@ -156,6 +157,28 @@ export async function POST(req: NextRequest) {
           needsClarification: true,
           error: "This AI provider read action needs: " + prepared.missingRequired.join(", ") + ".",
         }, { status: 400 });
+      }
+      toolSlug = best.slug;
+      args = prepared.args;
+    } else if (isDataFormsConnector(match.toolkit)) {
+      if (getDataFormsAction(message, match.toolkit) !== "read") {
+        return NextResponse.json({
+          ok: false,
+          needsConfirmation: true,
+          error: "Database writes, file changes, sharing, form edits, bookings and task changes must be prepared in this chat and explicitly approved in Activity.",
+        }, { status: 403 });
+      }
+      const tools = await discoverToolsForToolkit(match.toolkit, message);
+      const ranked = [...tools].sort((a, b) =>
+        scoreDataFormsTool(match.toolkit, message, b) - scoreDataFormsTool(match.toolkit, message, a)
+      );
+      const best = ranked[0];
+      if (!best || scoreDataFormsTool(match.toolkit, message, best) < 55) {
+        return NextResponse.json({ ok: false, error: "This data connection did not expose a matching safe read action." }, { status: 404 });
+      }
+      const prepared = buildDataFormsToolArgs(message, best, match.toolkit);
+      if (!prepared.schemaAvailable || prepared.missingRequired.length) {
+        return NextResponse.json({ ok: false, needsClarification: true, error: "This data read action needs: " + prepared.missingRequired.join(", ") + "." }, { status: 400 });
       }
       toolSlug = best.slug;
       args = prepared.args;
