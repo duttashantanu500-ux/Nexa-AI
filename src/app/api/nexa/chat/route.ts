@@ -13,6 +13,7 @@ import { composioUserId } from "@/lib/composio/client";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 import { crmConnectorPrompt, isCrmConnector } from "@/lib/nexa/crmConnectors";
 import { aiConnectorPrompt, isAiConnector } from "@/lib/nexa/aiConnectors";
+import { isSocialConnector, socialConnectorPrompt } from "@/lib/nexa/socialConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -221,6 +222,9 @@ export async function POST(req: NextRequest) {
     if (connector && isAiConnector(connector.slug)) {
       system += "\n\n" + aiConnectorPrompt(connector.slug);
     }
+    if (connector && isSocialConnector(connector.slug) && connector.slug !== "instagram") {
+      system += "\n\n" + socialConnectorPrompt(connector.slug);
+    }
 
     if (connector?.slug === "instagram") {
       system +=
@@ -255,7 +259,7 @@ export async function POST(req: NextRequest) {
 
     let connectorDocumentContext = "";
     if (Array.isArray(body.documents) && body.documents.length) {
-      if (!connector || (!isCrmConnector(connector.slug) && !isAiConnector(connector.slug))) {
+      if (!connector || (!isCrmConnector(connector.slug) && !isAiConnector(connector.slug) && !(isSocialConnector(connector.slug) && connector.slug !== "instagram"))) {
         return NextResponse.json({ ok: false, error: "Reference text files are supported in CRM and AI provider chats only." }, { status: 415 });
       }
       const docs = body.documents.slice(0, 3);
