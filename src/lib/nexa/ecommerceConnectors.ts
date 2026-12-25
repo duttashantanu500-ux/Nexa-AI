@@ -124,7 +124,8 @@ export function buildEcommerceToolArgs(
   const description = t.match(/\bdescription\s*[:=]\s*([\s\S]{3,3000})/i)?.[1]?.trim();
   const price = t.match(/\bprice\s*[:=]?\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(USD|EUR|GBP|INR|CAD|AUD|JPY)?\b/i);
   const currency = price?.[2]?.toUpperCase() || t.match(/\b(?:currency)\s*[:=]\s*(USD|EUR|GBP|INR|CAD|AUD|JPY)\b/i)?.[1]?.toUpperCase();
-  const quantity = t.match(/\b(?:quantity|qty|stock)\s*[:=]?\s*(-?\d{1,7})\b/i)?.[1];
+  const quantity = t.match(/\b(?:quantity|qty|stock)\s*[:=]?\s*(\d{1,7})\b/i)?.[1];
+  const location = t.match(/\b(?:location|source)\s*(?:id|code)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
   const refundAmount = t.match(/\b(?:refund|amount)\s*[:=]?\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(USD|EUR|GBP|INR|CAD|AUD|JPY)?\b/i);
   const reason = t.match(/\b(?:reason)\s*[:=]\s*([^\n,;]{3,300})/i)?.[1]?.trim();
   const tracking = t.match(/\b(?:tracking|tracking number)\s*[:=]\s*([A-Za-z0-9-]{5,80})/i)?.[1];
@@ -142,6 +143,7 @@ export function buildEcommerceToolArgs(
     else if (/^(price|amount|regular_price|sale_price)$/.test(k) && price) args[key] = Number(price[1]);
     else if (/^(currency|currency_code)$/.test(k) && currency) args[key] = currency;
     else if (/^(quantity|qty|stock_quantity|inventory_quantity|available_quantity)$/.test(k) && quantity) args[key] = Number(quantity);
+    else if (/^(location_id|source_code|inventory_location_id)$/.test(k) && location) args[key] = location;
     else if (/^(refund_amount|amount_to_refund)$/.test(k) && refundAmount) args[key] = Number(refundAmount[1]);
     else if (/^(reason|refund_reason|cancellation_reason)$/.test(k) && reason) args[key] = reason.slice(0, 300);
     else if (/^(tracking_number|tracking_code)$/.test(k) && tracking) args[key] = tracking;
@@ -163,11 +165,14 @@ export function buildEcommerceToolArgs(
   if (action === "update_product" && !title && !description && !price && !sku) {
     missingRequired.push("the exact product field and new value to update");
   }
+  if (action === "update_product" && price && !currency) missingRequired.push("the price currency");
+  if (action === "inventory" && !location) missingRequired.push("the exact inventory location or source ID");
   if (action === "inventory" && quantity == null) missingRequired.push("the exact new stock quantity");
   if (["fulfill", "refund", "cancel"].includes(action) && !orderId) {
     missingRequired.push("the exact order or receipt ID");
   }
   if (action === "fulfill" && !tracking) missingRequired.push("the exact shipment tracking number");
+  if (action === "fulfill" && !carrier) missingRequired.push("the shipping carrier");
   if (action === "refund") {
     if (!refundAmount) missingRequired.push("the exact refund amount and currency");
     if (!refundAmount?.[2] && !currency) missingRequired.push("the refund currency");
