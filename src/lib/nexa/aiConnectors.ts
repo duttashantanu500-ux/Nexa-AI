@@ -111,7 +111,6 @@ export function scoreAiTool(
     transcribe: /\b(transcrib|speech.to.text|audio.to.text|recognition)\b/i,
     embed: /\b(embed|vector|rerank|similarity)\b/i,
     train: /\b(fine.tun|train|training|create model|custom model)\b/i,
-    unknown: /$a/,
   };
   let score = action === "unknown" ? -100 : actionPatterns[action].test(blob) ? 35 : -30;
   if (action === "read" && /\b(list|get|fetch|search|retrieve)\b/i.test(blob)) score += 15;
