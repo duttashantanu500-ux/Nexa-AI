@@ -57,6 +57,28 @@ export function developerConnectorPrompt(slug: string): string {
   ].join(" ");
 }
 
+export function redactDeveloperOutput(value: unknown): unknown {
+  if (typeof value === "string") {
+    return value
+      .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
+      .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED AWS KEY]")
+      .replace(/\bgh[pousr]_[A-Za-z0-9_-]{16,}\b/g, "[REDACTED TOKEN]")
+      .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED TOKEN]")
+      .replace(/(authorization\s*[:=]\s*)(?:Bearer\s+)?[A-Za-z0-9._~+/-]{12,}/gi, "$1[REDACTED]")
+      .replace(/((?:api[_ -]?key|secret|token|password|credential)\s*[:=]\s*["']?)([^"'\s,}]{8,})/gi, "$1[REDACTED]");
+  }
+  if (Array.isArray(value)) return value.map(redactDeveloperOutput);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]): [string, unknown] => [
+      key,
+      /token|secret|password|api.?key|credential|private.?key|authorization/i.test(key)
+        ? "[REDACTED]"
+        : redactDeveloperOutput(item),
+    ]));
+  }
+  return value;
+}
+
 export type DeveloperAction = "read" | "create" | "update" | "delete" | "comment" | "merge" | "deploy" | "rollback" | "run" | "unknown";
 
 export function getDeveloperAction(text: string): DeveloperAction {
