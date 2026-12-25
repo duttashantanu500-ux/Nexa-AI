@@ -149,6 +149,8 @@ export function buildProductivityToolArgs(
   const timezone = labelled("timezone") || labelled("time zone");
   const range = labelled("range") || labelled("cell range");
   const values = text.match(/\bvalues\s*[:=]\s*([\s\S]+)$/i)?.[1]?.trim() || labelled("values");
+  const fields = text.match(/\b(?:fields|properties)\s*[:=]\s*([\s\S]+)$/i)?.[1]?.trim() || "";
+  const attendees = labelled("attendees") || labelled("participants");
   const explicitUrl = text.match(/\b(?:file|attachment|document|image) url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
   const channel = labelled("channel") || labelled("channel name");
   const table = labelled("table") || labelled("table name");
@@ -171,14 +173,21 @@ export function buildProductivityToolArgs(
     else if (/^(range|cell_range|a1_range|range_a1)$/.test(k) && range) args[key] = range;
     else if (/^(values|data|row_values)$/.test(k) && values) {
       try { args[key] = JSON.parse(values); } catch { missingRequired.push("valid JSON for the values field"); }
-    } else if (/^(channel|channel_name|channel_id)$/.test(k) && channel) args[key] = channel;
+    } else if (/^(fields|properties)$/.test(k) && fields) {
+      try { args[key] = JSON.parse(fields); } catch { missingRequired.push("valid JSON for the fields/properties object"); }
+    } else if (/^(attendees|participants)$/.test(k) && attendees) args[key] = attendees.split(/[;,]/).map((item) => item.trim()).filter(Boolean);
+    else if (/^(channel|channel_name)$/.test(k) && channel) args[key] = channel;
+    else if (k === "channel_id") {
+      const id = exactId("channel id");
+      if (id) args[key] = id;
+    }
     else if (/^(table|table_name)$/.test(k) && table) args[key] = table;
     else if (/^(sheet|sheet_name|worksheet)$/.test(k) && sheet) args[key] = sheet;
     else if (/^(base|base_name)$/.test(k) && base) args[key] = base;
     else if (/^(folder|folder_name|parent_folder)$/.test(k) && folder) args[key] = folder;
     else if (/^(workspace|workspace_name)$/.test(k) && workspace) args[key] = workspace;
     else if (/^(file_url|attachment_url|document_url|url)$/.test(k) && explicitUrl) args[key] = explicitUrl.slice(0, 2000);
-    else if (/^(message_id|thread_id|thread_ts|event_id|calendar_id|file_id|folder_id|drive_id|document_id|spreadsheet_id|sheet_id|page_id|database_id|block_id|base_id|table_id|record_id|row_id|channel_id|workspace_id|user_id)$/.test(k)) {
+    else if (/^(message_id|thread_id|thread_ts|event_id|calendar_id|file_id|folder_id|drive_id|document_id|spreadsheet_id|sheet_id|page_id|database_id|block_id|base_id|table_id|record_id|row_id|workspace_id|user_id|recipient_id)$/.test(k)) {
       const value = exactId(k.replace(/_/g, " "));
       if (value) args[key] = value;
     } else if (/^(limit|max_results|page_size|per_page)$/.test(k)) args[key] = 10;
@@ -186,7 +195,7 @@ export function buildProductivityToolArgs(
 
   const action = getProductivityAction(text);
   if (action === "send") {
-    if (!recipient) missingRequired.push("the exact recipient email address");
+    if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(recipient)) missingRequired.push("the exact recipient email address");
     if (!subject) missingRequired.push("the email subject");
     if (!body) missingRequired.push("the exact email body");
   }
