@@ -802,11 +802,11 @@ export async function buildExecutionPlan(params: {
         needsClarification = "Tell me whether you want to create/update a campaign, send a campaign, change a budget/bid, pause a campaign, manage a subscriber or submit a sitemap. Drafting and analytics reviews stay in chat.";
         continue;
       }
-      if (app.slug === "googleanalytics" && action !== "read") {
+      if (app.slug === "googleanalytics") {
         needsClarification = "Google Analytics is read-only in this workflow. I won't change tracking, properties or events.";
         continue;
       }
-      if (app.slug === "googlesearchconsole" && !["read", "submit"].includes(action)) {
+      if (app.slug === "googlesearchconsole" && action !== "submit") {
         needsClarification = "Google Search Console supports read-only inspection and approved sitemap submission only in this workflow.";
         continue;
       }
