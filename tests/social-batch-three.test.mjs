@@ -51,7 +51,7 @@ test("social action arguments use live schema keys and exact IDs, URLs and sched
 
 test("social writes are planned through live tools with approval and preview", async () => {
   const planner = await source("src/lib/nexa/executionPlan.ts");
-  assert.ok(planner.includes("if (write && isSocialConnector(app.slug) && app.slug !== \\"instagram\\")"));
+  assert.ok(planner.includes('if (write && isSocialConnector(app.slug) && app.slug !== "instagram")'));
   assert.ok(planner.includes("scoreSocialTool(app.slug, text, b)"));
   assert.ok(planner.includes("buildSocialToolArgs(text, tool)"));
   assert.ok(planner.includes("requiresApproval: true"));
