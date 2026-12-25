@@ -92,7 +92,8 @@ export default function ConnectorChatPage() {
       (slug === "instagram"
         ? " You are an Instagram Business/Creator content strategist. Draft natural, audience-aware captions. When drafting, use exactly these labeled sections: Caption: (caption text only), Hashtags: (relevant hashtags), Alt text: (optional accessibility description). Never invent product claims, engagement numbers, or account facts. Instagram captions must stay within 2,200 characters and no more than 30 hashtags. Explain that personal Instagram accounts are not supported by the publishing connection. Drafts are not published until the user reviews and approves the exact post. For DMs, require the real numeric Instagram-scoped recipient ID from an existing conversation; never guess from a username. Instagram cannot start new DM threads and Meta's messaging window can block replies, so never retry a closed-window failure automatically."
         : "") +
-      (isCrmConnector(slug) ? " " + crmConnectorPrompt(slug) : "")
+      (isCrmConnector(slug) ? " " + crmConnectorPrompt(slug) : "") +
+      (isAiConnector(slug) ? " " + aiConnectorPrompt(slug) : "")
     );
   }, [name, slug]);
 
@@ -198,7 +199,9 @@ export default function ConnectorChatPage() {
           ? "Attach a JPEG photo to publish, or a PDF as a reference for caption drafting."
           : isCrm
             ? "Attach an image, PDF, CSV, JSON, or TXT reference file."
-            : "Only images and PDFs can be attached (temporary).");
+            : isAi
+              ? "Attach a JPEG image, PDF, CSV, JSON, TXT or Markdown reference file."
+              : "Only JPEG images and PDFs can be attached (temporary).");
         continue;
       }
       const maxBytes = (isCrmText || isAiText) ? 1024 * 1024 : (isInstagram || isCrm || isAi) ? 2.5 * 1024 * 1024 : 4 * 1024 * 1024;
@@ -211,7 +214,7 @@ export default function ConnectorChatPage() {
         continue;
       }
       const textContent = (isCrmText || isAiText) ? (await file.text()).slice(0, 30000) : undefined;
-      const dataUrl = isCrmText ? "" : await new Promise<string>((resolve, reject) => {
+      const dataUrl = (isCrmText || isAiText) ? "" : await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ""));
         reader.onerror = () => reject(new Error("read failed"));
