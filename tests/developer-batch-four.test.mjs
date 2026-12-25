@@ -57,7 +57,7 @@ test("developer operations are planned with explicit approval and a preview", as
   assert.ok(planner.includes("buildDeveloperToolArgs(text, tool)"));
   assert.ok(planner.includes("requiresApproval: true"));
   assert.ok(planner.includes("Developer action preview:"));
-  assert.ok(planner.includes("Production deploys, rollbacks"));
+  assert.ok(planner.includes("Nothing has been changed or deployed."));
 });
 
 test("developer connector chat enforces server rules and temporary code/log references", async () => {
@@ -68,7 +68,7 @@ test("developer connector chat enforces server rules and temporary code/log refe
   assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media and developer chats only."));
   assert.ok(page.includes("developerConnectorPrompt(slug)"));
   assert.ok(page.includes("isDeveloperText"));
-  assert.ok(page.includes("! /\\.(env|pem|key|crt|p12|pfx|secret|tfvars)$/i.test(file.name)") === false);
+  assert.ok(page.includes("env|pem|key|crt|p12|pfx|secret|tfvars"));
   assert.ok(page.includes("documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== \"instagram\") || isDeveloperConnector(slug))"));
 });
 
