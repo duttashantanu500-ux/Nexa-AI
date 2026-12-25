@@ -21,6 +21,7 @@ import { isDeveloperConnector, redactDeveloperOutput } from "@/lib/nexa/develope
 import { isProductivityConnector } from "@/lib/nexa/productivityConnectors";
 import { isCommunicationConnector } from "@/lib/nexa/communicationConnectors";
 import { isMarketingConnector } from "@/lib/nexa/marketingConnectors";
+import { isCustomerSupportConnector } from "@/lib/nexa/customerSupportConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -262,7 +263,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if ((isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isProductivityConnector(toolkit) || isCommunicationConnector(toolkit) || isMarketingConnector(toolkit)) && verified.status === "completed") {
+    if ((isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isProductivityConnector(toolkit) || isCommunicationConnector(toolkit) || isMarketingConnector(toolkit) || isCustomerSupportConnector(toolkit)) && verified.status === "completed") {
       await updateTaskStatus({
         taskId,
         userId: auth.userId,
