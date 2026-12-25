@@ -381,6 +381,10 @@ export async function buildExecutionPlan(params: {
         tools.find((tool) => patterns.some((pattern) => pattern.test(tool.slug)));
       const developerAction = isDeveloperConnector(app.slug) ? getDeveloperAction(text) : "unknown";
       if (isDeveloperConnector(app.slug) && developerAction === "read") {
+        if (/\b(env[_ -]?vars?|environment[_ -]?variables?|secrets?|tokens?|api[_ -]?keys?|credentials?|private[_ -]?keys?)\b/i.test(text)) {
+          needsClarification = "Secret and environment-variable values are never read or displayed in this workflow. Use the provider's secure settings instead.";
+          continue;
+        }
         const rankedDeveloper = [...tools].sort((a, b) =>
           scoreDeveloperTool(app.slug, text, b) - scoreDeveloperTool(app.slug, text, a)
         );
