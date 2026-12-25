@@ -19,6 +19,7 @@ import { isProductivityConnector, productivityConnectorPrompt } from "@/lib/nexa
 import { communicationConnectorPrompt, isCommunicationConnector } from "@/lib/nexa/communicationConnectors";
 import { isMarketingConnector, marketingConnectorPrompt } from "@/lib/nexa/marketingConnectors";
 import { customerSupportConnectorPrompt, isCustomerSupportConnector } from "@/lib/nexa/customerSupportConnectors";
+import { ecommerceConnectorPrompt, isEcommerceConnector } from "@/lib/nexa/ecommerceConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -245,6 +246,9 @@ export async function POST(req: NextRequest) {
     if (connector && isCustomerSupportConnector(connector.slug)) {
       system += "\n\n" + customerSupportConnectorPrompt(connector.slug);
     }
+    if (connector && isEcommerceConnector(connector.slug)) {
+      system += "\n\n" + ecommerceConnectorPrompt(connector.slug);
+    }
 
     if (connector?.slug === "instagram") {
       system +=
@@ -279,7 +283,7 @@ export async function POST(req: NextRequest) {
 
     let connectorDocumentContext = "";
     if (Array.isArray(body.documents) && body.documents.length) {
-      if (!connector || (!isCrmConnector(connector.slug) && !isAiConnector(connector.slug) && !(isSocialConnector(connector.slug) && connector.slug !== "instagram") && !isDeveloperConnector(connector.slug) && !isProductivityConnector(connector.slug) && !isCommunicationConnector(connector.slug) && !isMarketingConnector(connector.slug) && !isCustomerSupportConnector(connector.slug))) {
+      if (!connector || (!isCrmConnector(connector.slug) && !isAiConnector(connector.slug) && !(isSocialConnector(connector.slug) && connector.slug !== "instagram") && !isDeveloperConnector(connector.slug) && !isProductivityConnector(connector.slug) && !isCommunicationConnector(connector.slug) && !isMarketingConnector(connector.slug) && !isCustomerSupportConnector(connector.slug) && !isEcommerceConnector(connector.slug))) {
         return NextResponse.json({ ok: false, error: "Reference text files are supported in CRM, AI provider, social media, developer, productivity, communication and marketing chats only." }, { status: 415 });
       }
       const docs = body.documents.slice(0, 3);
