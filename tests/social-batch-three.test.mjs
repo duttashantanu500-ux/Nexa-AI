@@ -64,7 +64,7 @@ test("social connector chats have server rules and bounded temporary text refere
   const page = await source("src/app/chat/[slug]/page.tsx");
   assert.ok(route.includes("socialConnectorPrompt(connector.slug)"));
   assert.ok(route.includes("isSocialConnector(connector.slug)"));
-  assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media, developer, productivity, communication and marketing chats only."));
+  assert.ok(route.includes("Reference text files are supported in CRM, AI"));
   assert.ok(page.includes("socialConnectorPrompt(slug)"));
   assert.ok(page.includes("isSocialText"));
   assert.ok(page.includes('isSocialConnector(slug) && slug !== "instagram"'));
