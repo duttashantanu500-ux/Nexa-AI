@@ -129,33 +129,66 @@ export function buildAiToolArgs(
 ): { args: Record<string, unknown>; missingRequired: string[]; schemaAvailable: boolean } {
   const schema = schemaFrom(tool);
   const args: Record<string, unknown> = {};
-  const prompt = String(text || "").replace(/^\s*(?:please\s+)?(?:run|execute|submit|generate|create|make|render|transcribe|embed|fine[- ]?tune|train)\b[^:]*[:\-]?\s*/i, "").trim();
+  const missingRequired: string[] = [];
   const quoted = text.match(/["“]([\s\S]{3,12000}?)["”]/)?.[1] || "";
+  const prompt = (quoted || String(text || "").trim()).slice(0, 12000);
+  const url = text.match(/https?:\/\/[^\s"'<>]+/i)?.[0] || "";
+
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
-    if (/^(prompt|input|text|content|message|query|instruction|transcript|source_text)$/.test(k)) {
-      if (quoted || prompt) args[key] = (quoted || prompt).slice(0, 12000);
+    const property = schema.properties[key] && typeof schema.properties[key] === "object"
+      ? schema.properties[key] as Record<string, unknown>
+      : {};
+    const propertyType = String(property.type || "");
+
+    if (k === "input" && propertyType === "object" && property.properties && typeof property.properties === "object") {
+      const nestedProperties = property.properties as Record<string, unknown>;
+      const nestedRequired = Array.isArray(property.required) ? property.required.map(String) : [];
+      const nested: Record<string, unknown> = {};
+      for (const nestedKey of Object.keys(nestedProperties)) {
+        const nestedName = nestedKey.toLowerCase();
+        const nestedProperty = nestedProperties[nestedKey] && typeof nestedProperties[nestedKey] === "object"
+          ? nestedProperties[nestedKey] as Record<string, unknown>
+          : {};
+        const nestedType = String(nestedProperty.type || "");
+        if (/^(prompt|text|description|instruction)$/.test(nestedName) && (!nestedType || nestedType === "string")) {
+          nested[nestedKey] = prompt;
+        } else if (/^(image_url|video_url|audio_url|file_url|image|video|audio)$/.test(nestedName) && url) {
+          nested[nestedKey] = url.slice(0, 2000);
+        }
+      }
+      for (const required of nestedRequired) {
+        if (nested[required] === undefined) missingRequired.push("input." + required);
+      }
+      if (Object.keys(nested).length) args[key] = nested;
+    } else if (/^(prompt|input|text|content|message|query|instruction|transcript|source_text)$/.test(k) && (!propertyType || propertyType === "string")) {
+      if (prompt) args[key] = prompt;
     } else if (/^(model|model_id|version|voice_id|output_format|format|size|image_size|aspect_ratio|quality|language|task)$/.test(k)) {
-      const value = text.match(new RegExp("\\b" + k.replace(/_/g, "[_ ]?") + "\\s*[:=]\\s*[\"']?([^,\\n;\"']+)", "i"))?.[1]?.trim();
+      const value = text.match(new RegExp("\\b" + k.replace(/_/g, "[_ ]?") + "\\s*[:=]\\s*[\\"']?([^,\\n;\\"']+)", "i"))?.[1]?.trim();
       if (value) args[key] = value.slice(0, 120);
     } else if (/^(image_url|video_url|audio_url|file_url|input_url|source_url)$/.test(k)) {
-      const url = text.match(/https?:\/\/[^\s"'<>]+/i)?.[0];
       if (url) args[key] = url.slice(0, 2000);
     } else if (/^(temperature|top_p)$/.test(k)) {
-      const value = text.match(new RegExp("\\b" + k + "\\s*[:=]\\s*(0(?:\\.\\d+)?|1(?:\\.0+)?)", "i"))?.[1];
+      const value = text.match(new RegExp("\\b" + k + "\\s*[:=]\\s*(\\d+(?:\\.\\d+)?)", "i"))?.[1];
       if (value) args[key] = Number(value);
     } else if (/^(max_tokens|max_output_tokens|steps|num_outputs|number_of_outputs)$/.test(k)) {
       const value = text.match(new RegExp("\\b" + k.replace(/_/g, "[_ ]?") + "\\s*[:=]\\s*(\\d{1,5})", "i"))?.[1];
       if (value) args[key] = Number(value);
     }
   }
-  const missingRequired = schema.required.filter((key) => args[key] === undefined);
-  const hasPromptField = Object.keys(schema.properties).some((key) =>
+
+  missingRequired.push(...schema.required.filter((key) => args[key] === undefined));
+  const hasPromptField = Object.keys(schema.properties).some((key) => {
+    if (/^(prompt|input|text|content|message|query|instruction|transcript|source_text)$/i.test(key)) return true;
+    return key.toLowerCase() === "input" &&
+      Boolean((schema.properties[key] as Record<string, unknown> | undefined)?.properties);
+  });
+  if (hasPromptField && !Object.keys(args).some((key) =>
     /^(prompt|input|text|content|message|query|instruction|transcript|source_text)$/i.test(key)
-  );
-  if (hasPromptField && !Object.keys(args).some((key) => /^(prompt|input|text|content|message|query|instruction|transcript|source_text)$/i.test(key))) {
+  )) {
     missingRequired.push("the prompt or input text for this model action");
   }
+
   return {
     args,
     missingRequired: [...new Set(missingRequired)],
