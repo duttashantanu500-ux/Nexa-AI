@@ -40,7 +40,8 @@ test("support arguments use live schema and require exact ticket identifiers", a
   assert.ok(support.includes("Object.keys(schema.properties)"));
   assert.ok(support.includes("schema.required.filter"));
   assert.ok(support.includes("the exact ticket, case, conversation or issue ID"));
-  assert.ok(support.includes("the exact customer-facing reply or private note text"));
+  assert.ok(support.includes("the exact reply or private note text"));
+  assert.ok(support.includes("whether this is a public customer reply or a private internal note"));
   assert.ok(support.includes("bulk support operations are not supported"));
   assert.ok(support.includes("delete and merge operations are not enabled"));
 });
@@ -55,6 +56,8 @@ test("support connector chats receive provider rules and temporary bounded refer
   assert.ok(page.includes("const isCustomerSupportText"));
   assert.ok(page.includes("isCustomerSupportText"));
   assert.ok(page.includes("isCustomerSupportConnector(slug) ? getCustomerSupportAction(message)"));
+  assert.ok(page.includes("documents: (isCrmConnector(slug)"));
+  assert.ok(page.includes("isCustomerSupportConnector(slug)"));
 });
 
 test("support writes require approval and read requests use only safe live tools", async () => {
