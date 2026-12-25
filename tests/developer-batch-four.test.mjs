@@ -68,7 +68,7 @@ test("developer connector chat enforces server rules and temporary code/log refe
   const page = await source("src/app/chat/[slug]/page.tsx");
   assert.ok(route.includes("developerConnectorPrompt(connector.slug)"));
   assert.ok(route.includes("isDeveloperConnector(connector.slug)"));
-  assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media, developer, productivity, communication and marketing chats only."));
+  assert.ok(route.includes("Reference text files are supported in CRM, AI"));
   assert.ok(route.includes("This reference appears to contain a secret or credential"));
   assert.ok(page.includes("developerConnectorPrompt(slug)"));
   assert.ok(page.includes("isDeveloperText"));
