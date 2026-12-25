@@ -114,6 +114,7 @@ export function scoreAiTool(
   };
   let score = action === "unknown" ? -100 : actionPatterns[action].test(blob) ? 35 : -30;
   if (action === "read" && /\b(list|get|fetch|search|retrieve)\b/i.test(blob)) score += 15;
+  if (action === "generate_text" && /\b(chat|completion|response|inference|prediction)\b/i.test(blob)) score += 20;
   if (action === "generate_image" && /\b(image|prediction|run)\b/i.test(blob)) score += 20;
   if (action === "generate_audio" && /\b(audio|speech|voice|text.to.speech)\b/i.test(blob)) score += 20;
   if (action === "transcribe" && /\b(transcrib|speech.to.text)\b/i.test(blob)) score += 25;
@@ -134,9 +135,12 @@ export function buildAiToolArgs(
     const k = key.toLowerCase();
     if (/^(prompt|input|text|content|message|query|instruction|transcript|source_text)$/.test(k)) {
       if (quoted || prompt) args[key] = (quoted || prompt).slice(0, 12000);
-    } else if (/^(model|model_id|version|voice_id|output_format|format|size|aspect_ratio|quality|language|task)$/.test(k)) {
+    } else if (/^(model|model_id|version|voice_id|output_format|format|size|image_size|aspect_ratio|quality|language|task)$/.test(k)) {
       const value = text.match(new RegExp("\\b" + k.replace(/_/g, "[_ ]?") + "\\s*[:=]\\s*[\"']?([^,\\n;\"']+)", "i"))?.[1]?.trim();
       if (value) args[key] = value.slice(0, 120);
+    } else if (/^(image_url|video_url|audio_url|file_url|input_url|source_url)$/.test(k)) {
+      const url = text.match(/https?:\/\/[^\s"'<>]+/i)?.[0];
+      if (url) args[key] = url.slice(0, 2000);
     } else if (/^(temperature|top_p)$/.test(k)) {
       const value = text.match(new RegExp("\\b" + k + "\\s*[:=]\\s*(0(?:\\.\\d+)?|1(?:\\.0+)?)", "i"))?.[1];
       if (value) args[key] = Number(value);
