@@ -18,6 +18,7 @@ import { buildAiToolArgs, getAiAction, isAiConnector, scoreAiTool } from "@/lib/
 import { buildSocialToolArgs, getSocialAction, isSocialConnector, scoreSocialTool } from "@/lib/nexa/socialConnectors";
 import { buildDeveloperToolArgs, getDeveloperAction, isDeveloperConnector, scoreDeveloperTool, redactDeveloperOutput } from "@/lib/nexa/developerConnectors";
 import { buildProductivityToolArgs, getProductivityAction, isProductivityConnector, scoreProductivityTool } from "@/lib/nexa/productivityConnectors";
+import { buildCommunicationToolArgs, getCommunicationAction, isCommunicationConnector, scoreCommunicationTool } from "@/lib/nexa/communicationConnectors";
 import { getReadFallback } from "@/lib/nexa/toolkitFallbacks";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 
@@ -126,7 +127,36 @@ export async function POST(req: NextRequest) {
           : KNOWN[match.toolkit] || KNOWN[toolkit] || "";
     let args: Record<string, unknown> = {};
 
-    if (isProductivityConnector(match.toolkit)) {
+    if (isCommunicationConnector(match.toolkit)) {
+      if (getCommunicationAction(message) !== "read") {
+        return NextResponse.json({
+          ok: false,
+          needsConfirmation: true,
+          error: "Communication sends, calls, invites and meeting changes must be prepared in this chat and explicitly approved in Activity.",
+        }, { status: 403 });
+      }
+      const tools = await discoverToolsForToolkit(match.toolkit, message);
+      const ranked = [...tools].sort((a, b) =>
+        scoreCommunicationTool(match.toolkit, message, b) - scoreCommunicationTool(match.toolkit, message, a)
+      );
+      const best = ranked[0];
+      if (!best || scoreCommunicationTool(match.toolkit, message, best) < 55) {
+        return NextResponse.json({
+          ok: false,
+          error: "This communication connection did not expose a matching safe read action.",
+        }, { status: 404 });
+      }
+      const prepared = buildCommunicationToolArgs(message, best);
+      if (!prepared.schemaAvailable || prepared.missingRequired.length) {
+        return NextResponse.json({
+          ok: false,
+          needsClarification: true,
+          error: "This communication read action needs: " + prepared.missingRequired.join(", ") + ".",
+        }, { status: 400 });
+      }
+      toolSlug = best.slug;
+      args = prepared.args;
+    } else if (isProductivityConnector(match.toolkit)) {
       if (getProductivityAction(message) !== "read") {
         return NextResponse.json({
           ok: false,
