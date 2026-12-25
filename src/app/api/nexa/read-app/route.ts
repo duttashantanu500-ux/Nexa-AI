@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
           error: "This communication connection did not expose a matching safe read action.",
         }, { status: 404 });
       }
-      const prepared = buildCommunicationToolArgs(message, best);
+      const prepared = buildCommunicationToolArgs(message, best, match.toolkit);
       if (!prepared.schemaAvailable || prepared.missingRequired.length) {
         return NextResponse.json({
           ok: false,
