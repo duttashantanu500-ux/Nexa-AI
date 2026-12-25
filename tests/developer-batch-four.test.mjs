@@ -23,7 +23,7 @@ test("developer provider rules protect branches, production, secrets and workspa
   const dev = await source("src/lib/nexa/developerConnectors.ts");
   assert.ok(dev.includes("Never force-push, bypass branch protection"));
   assert.ok(dev.includes("Production deploys, rollbacks, domain changes"));
-  assert.ok(dev.includes("environment variables, secrets, tokens, credentials"));
+  assert.ok(dev.includes("Environment variables, secrets, tokens, credentials"));
   assert.ok(dev.includes("Require the exact workspace and repository"));
   assert.ok(dev.includes("Require the exact Jira project and issue key"));
   assert.ok(dev.includes("Require the exact workspace and collection/environment identifiers"));
