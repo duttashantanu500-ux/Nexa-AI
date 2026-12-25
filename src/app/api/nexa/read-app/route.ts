@@ -407,7 +407,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: false,
         status: "failed",
-        error: `${verified.summary}${instagramAccountHelp}${instagramCommentsHelp}${instagramMessagesHelp}`,
+        error: `${safeFailureSummary}${instagramAccountHelp}${instagramCommentsHelp}${instagramMessagesHelp}`,
         toolSlug,
         toolkit: match.toolkit,
       });
