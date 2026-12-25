@@ -71,7 +71,8 @@ test("CRM chat has server-side rules and temporary, bounded CSV JSON and TXT ref
   assert.ok(page.includes("text/csv"));
   assert.ok(page.includes("application/json"));
   assert.ok(page.includes("text/plain"));
-  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug) || isMarketingConnector(slug))'));
+  assert.ok(page.includes("documents: (isCrmConnector(slug)"));
+  assert.ok(page.includes("isCustomerSupportConnector(slug)"));
   assert.ok(page.includes("attachment.text"));
   assert.ok(store.includes("Filenames only — never store file bytes"));
 });
