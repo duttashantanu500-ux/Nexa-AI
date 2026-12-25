@@ -62,7 +62,7 @@ export type DeveloperAction = "read" | "create" | "update" | "delete" | "comment
 export function getDeveloperAction(text: string): DeveloperAction {
   const t = String(text || "").toLowerCase();
   const explicit = /\b(create|open|file|submit|update|edit|change|modify|delete|remove|comment|merge|deploy|promote|rollback|roll back|revert|run|trigger|push|publish|transition|assign|resolve|ignore|close)\b/.test(t);
-  if (!explicit && /\b(draft|write|prepare|outline|summarize|review|explain|suggest|plan|debug|analyze)\b/.test(t)) return "unknown";
+  if (!explicit && /\b(draft|write|prepare|outline|summarize|explain|suggest|plan|debug|analyze)\b/.test(t)) return "unknown";
   if (/\b(rollback|roll back|revert deployment)\b/.test(t)) return "rollback";
   if (/\b(deploy|promote|release to production)\b/.test(t)) return "deploy";
   if (/\b(merge)\b/.test(t)) return "merge";
@@ -143,7 +143,8 @@ export function buildDeveloperToolArgs(
   const url = text.match(/https?:\/\/[^\s"'<>]+/i)?.[0] || "";
   const branch = text.match(/\b(?:source )?branch\s*[:=]\s*([A-Za-z0-9._/-]{1,120})/i)?.[1] || "";
   const targetBranch = text.match(/\b(?:target|base|destination) branch\s*[:=]\s*([A-Za-z0-9._/-]{1,120})/i)?.[1] || "";
-  const environment = text.match(/\b(?:environment|target env)\s*[:=]\s*(production|preview|development|staging|test)\b/i)?.[1] || "";
+  const environment = text.match(/\b(?:environment|target env)\s*[:=]\s*(production|preview|development|staging|test)\b/i)?.[1] ||
+    text.match(/\b(?:to|on|into)\s+(production|preview|development|staging|test)\b/i)?.[1] || "";
   const owner = text.match(/\b(?:owner|workspace|namespace)\s*[:=]\s*([A-Za-z0-9_.-]{1,100})/i)?.[1] || "";
   const repository = text.match(/\b(?:repository|repo)\s*[:=]\s*([A-Za-z0-9_.-]{1,120})/i)?.[1] || "";
   const project = text.match(/\bproject\s*[:=]\s*([A-Za-z0-9_.-]{1,120})/i)?.[1] || "";
@@ -151,6 +152,7 @@ export function buildDeveloperToolArgs(
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
     if (/^(title|name|summary)$/.test(k) && title) args[key] = title.slice(0, 300);
+    else if (/^(query|search|filter|term|keyword|name_contains)$/.test(k)) args[key] = text.slice(0, 200);
     else if (/^(body|description|content|message|comment|summary)$/.test(k) && body) args[key] = body.slice(0, 8000);
     else if (/^(owner|workspace|namespace|organization|org)$/.test(k) && owner) args[key] = owner;
     else if (/^(repository|repo|repository_name|repo_name)$/.test(k) && repository) args[key] = repository;
@@ -161,7 +163,13 @@ export function buildDeveloperToolArgs(
     else if (/^(url|html_url|link|deployment_url|collection_url)$/.test(k) && url) args[key] = url.slice(0, 2000);
     else if (/^(issue_key|issue_id|pull_request_id|pr_id|merge_request_id|mr_id|deployment_id|site_id|project_id|repository_id|repo_id|pipeline_id|build_id|commit_sha|commit_id|branch_id|collection_id|workspace_id|tag|version)$/.test(k)) {
       const label = k.replace(/_/g, " ");
-      const value = explicitId(label);
+      const pullRequestId = text.match(/\b(?:pr|pull request)\s*(?:id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1] || "";
+      const mergeRequestId = text.match(/\b(?:mr|merge request)\s*(?:id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1] || "";
+      const value = k === "pull_request_id" || k === "pr_id"
+        ? explicitId(label) || pullRequestId
+        : k === "merge_request_id" || k === "mr_id"
+          ? explicitId(label) || mergeRequestId
+          : explicitId(label);
       if (value) args[key] = value;
     } else if (/^(limit|page_size|max_results|per_page)$/.test(k)) args[key] = 10;
   }
