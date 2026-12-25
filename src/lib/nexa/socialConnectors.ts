@@ -59,13 +59,13 @@ export type SocialAction = "read" | "post" | "schedule" | "comment" | "reply" | 
 
 export function getSocialAction(text: string): SocialAction {
   const t = String(text || "").toLowerCase();
-  const explicitWrite = /\b(publish|post|share|send|schedule|upload|comment|reply|dm|message|delete|remove|update|edit|modify)\b/.test(t);
-  if (!explicitWrite && /\b(draft|write|compose|brainstorm|ideas?|caption|calendar|outline|prepare)\b/.test(t)) return "unknown";
+  const explicitExternal = /\b(publish|share|send|schedule|upload|comment|reply|dm|delete|remove|update|edit|modify)\b/.test(t);
+  if (!explicitExternal && /\b(draft|write|compose|brainstorm|ideas?|caption|calendar|outline|prepare)\b/.test(t)) return "unknown";
   if (/\b(delete|remove|erase|trash)\b/.test(t)) return "delete";
   if (/\b(update|edit|modify|change)\b/.test(t)) return "update";
   if (/\b(reply|respond)\b/.test(t)) return "reply";
   if (/\b(comment)\b/.test(t)) return "comment";
-  if (/\b(dm|direct message|send message|message)\b/.test(t)) return "message";
+  if (/\b(dm|direct message|send message)\b/.test(t)) return "message";
   if (/\b(schedule|queue)\b/.test(t)) return "schedule";
   if (/\b(publish|post|share|upload)\b/.test(t)) return "post";
   if (/\b(list|show|get|fetch|read|search|find|check|review|inspect|analytics|insights|metrics|followers|engagement)\b/.test(t)) return "read";
@@ -149,7 +149,7 @@ export function buildSocialToolArgs(
     else if (/^(subreddit|community|community_name)$/.test(k) && subreddit) args[key] = subreddit;
     else if (/^(scheduled_at|publish_at|schedule_at|scheduled_time|publish_time)$/.test(k) && schedule) args[key] = schedule;
     else if (/^(url|link|destination_url|target_url|external_url|media_url|image_url|video_url)$/.test(k) && explicitUrl) args[key] = explicitUrl.slice(0, 2000);
-    else if (/^(post_id|tweet_id|thread_id|video_id|pin_id|comment_id|message_id|board_id|page_id|organization_id|channel_id|account_id|media_id)$/.test(k)) {
+    else if (/^(post_id|tweet_id|thread_id|video_id|pin_id|comment_id|message_id|board_id|page_id|organization_id|channel_id|account_id|media_id|recipient_id|user_id)$/.test(k)) {
       const label = k.replace(/_/g, " ");
       const value = explicitId(label);
       if (value) args[key] = value;
@@ -173,6 +173,12 @@ export function buildSocialToolArgs(
   }
   if ((action === "comment" || action === "reply") && !/\b(?:post|tweet|thread|video|pin|comment)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{3,120}/i.test(text)) {
     missingRequired.push("the exact target post/comment ID");
+  }
+  if (action === "message" && !/\b(?:recipient|user|member)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{3,120}/i.test(text)) {
+    missingRequired.push("the exact recipient/user ID");
+  }
+  if ((action === "update" || action === "delete") && !/\b(?:post|tweet|thread|video|pin|comment|message)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{3,120}/i.test(text)) {
+    missingRequired.push("the exact post/comment/message ID to change");
   }
   if (action === "schedule" && !schedule) missingRequired.push("an exact scheduled date/time with timezone");
   missingRequired.push(...schema.required.filter((key) => args[key] === undefined));
