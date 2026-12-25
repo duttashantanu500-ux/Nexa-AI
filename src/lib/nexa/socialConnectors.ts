@@ -198,6 +198,15 @@ export function buildSocialToolArgs(
       if (!hasMediaUrl) missingRequired.push("a public media URL accepted by this provider (local attachments have not been uploaded)");
     }
   }
+  if (["comment", "reply", "message"].includes(action)) {
+    const hasBodyField = Object.keys(schema.properties).some((key) =>
+      /^(text|content|body|message|caption|description|comment_text|post_text)$/i.test(key)
+    );
+    const hasBodyValue = Object.keys(args).some((key) =>
+      /^(text|content|body|message|caption|description|comment_text|post_text)$/i.test(key)
+    );
+    if (hasBodyField && !hasBodyValue) missingRequired.push("the exact text to send");
+  }
   if ((action === "comment" || action === "reply") && !/\b(?:post|tweet|thread|video|pin|comment)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{3,120}/i.test(text)) {
     missingRequired.push("the exact target post/comment ID");
   }
