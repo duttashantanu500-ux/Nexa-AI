@@ -74,16 +74,16 @@ function redactDeveloperOutput(value: unknown): unknown {
       .replace(/\bgh[pousr]_[A-Za-z0-9_-]{16,}\b/g, "[REDACTED TOKEN]")
       .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED TOKEN]")
       .replace(/(authorization\s*[:=]\s*)(?:Bearer\s+)?[A-Za-z0-9._~+/-]{12,}/gi, "$1[REDACTED]")
-      .replace(/((?:api[_ -]?key|secret|token|password|credential)\s*[:=]\s*["']?)([^"'\\s,}]{8,})/gi, "$1[REDACTED]");
+      .replace(/((?:api[_ -]?key|secret|token|password|credential)\s*[:=]\s*["']?)([^"'\s,}]{8,})/gi, "$1[REDACTED]");
   }
   if (Array.isArray(value)) return value.map(redactDeveloperOutput);
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) =>
-      [/token|secret|password|api.?key|credential|private.?key|authorization/i.test(key) ? key : key,
-       /token|secret|password|api.?key|credential|private.?key|authorization/i.test(key)
-         ? "[REDACTED]"
-         : redactDeveloperOutput(item)]
-    ));
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]): [string, unknown] => [
+      key,
+      /token|secret|password|api.?key|credential|private.?key|authorization/i.test(key)
+        ? "[REDACTED]"
+        : redactDeveloperOutput(item),
+    ]));
   }
   return value;
 }
