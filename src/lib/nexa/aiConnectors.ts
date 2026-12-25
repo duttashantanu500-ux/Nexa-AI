@@ -144,7 +144,7 @@ export function buildAiToolArgs(
       : {};
     const propertyType = String(property.type || "");
 
-    if (k === "input" && propertyType === "object" && property.properties && typeof property.properties === "object") {
+    if (k === "input" && property.properties && typeof property.properties === "object") {
       const nestedProperties = property.properties as Record<string, unknown>;
       const nestedRequired = Array.isArray(property.required) ? property.required.map(String) : [];
       const nested: Record<string, unknown> = {};
@@ -156,7 +156,7 @@ export function buildAiToolArgs(
         const nestedType = String(nestedProperty.type || "");
         if (/^(prompt|text|description|instruction)$/.test(nestedName) && (!nestedType || nestedType === "string")) {
           nested[nestedKey] = prompt;
-        } else if (/^(image_url|video_url|audio_url|file_url|image|video|audio)$/.test(nestedName) && url) {
+        } else if (/^(image_url|video_url|audio_url|file_url|image|video|audio)$/.test(nestedName) && url && (!nestedType || nestedType === "string")) {
           nested[nestedKey] = url.slice(0, 2000);
         }
       }
@@ -169,7 +169,7 @@ export function buildAiToolArgs(
     } else if (/^(model|model_id|version|voice_id|output_format|format|size|image_size|aspect_ratio|quality|language|task)$/.test(k)) {
       const value = text.match(new RegExp("\\b" + k.replace(/_/g, "[_ ]?") + "\\s*[:=]\\s*[\"']?([^,\\n;\"']+)", "i"))?.[1]?.trim();
       if (value) args[key] = value.slice(0, 120);
-    } else if (/^(image_url|video_url|audio_url|file_url|input_url|source_url)$/.test(k)) {
+    } else if (/^(image_url|video_url|audio_url|file_url|input_url|source_url)$/.test(k) && (!propertyType || propertyType === "string")) {
       if (url) args[key] = url.slice(0, 2000);
     } else if (/^(temperature|top_p)$/.test(k)) {
       const value = text.match(new RegExp("\\b" + k + "\\s*[:=]\\s*(\\d+(?:\\.\\d+)?)", "i"))?.[1];
