@@ -27,7 +27,6 @@ import {
   getAiAction,
   isAiConnector,
   scoreAiTool,
-  isAiConnector,
 } from "@/lib/nexa/aiConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
