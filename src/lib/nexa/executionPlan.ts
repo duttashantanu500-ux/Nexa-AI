@@ -40,6 +40,12 @@ import {
   isDeveloperConnector,
   scoreDeveloperTool,
 } from "@/lib/nexa/developerConnectors";
+import {
+  buildProductivityToolArgs,
+  getProductivityAction,
+  isProductivityConnector,
+  scoreProductivityTool,
+} from "@/lib/nexa/productivityConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -77,6 +83,8 @@ function isWriteIntent(text: string): boolean {
   if (aiAction !== "unknown" && aiAction !== "read") return true;
   const developerAction = getDeveloperAction(text);
   if (developerAction !== "unknown" && developerAction !== "read") return true;
+  const productivityAction = getProductivityAction(text);
+  if (productivityAction !== "unknown" && productivityAction !== "read") return true;
   return /\b(send|dm|direct message|post|create|write|publish|update|delete|compose|reply|schedule|comment|upload|share|invite|remove|archive|assign|merge|qualify|convert|log|record|moderate|deploy|rollback|run|trigger|push)\b/i.test(text);
 }
 
@@ -379,6 +387,35 @@ export async function buildExecutionPlan(params: {
       const lower = text.toLowerCase();
       const instagramToolMatch = (patterns: RegExp[]) =>
         tools.find((tool) => patterns.some((pattern) => pattern.test(tool.slug)));
+      const productivityAction = isProductivityConnector(app.slug) ? getProductivityAction(text) : "unknown";
+      if (isProductivityConnector(app.slug) && productivityAction === "read") {
+        const rankedProductivity = [...tools].sort((a, b) =>
+          scoreProductivityTool(app.slug, text, b) - scoreProductivityTool(app.slug, text, a)
+        );
+        const productivityTool = rankedProductivity[0];
+        if (!productivityTool || scoreProductivityTool(app.slug, text, productivityTool) < 55) {
+          needsClarification = "This productivity connection did not expose a matching safe read action. I won't select a send, share or update tool for a read request.";
+          continue;
+        }
+        const preparedProductivity = buildProductivityToolArgs(text, productivityTool);
+        if (!preparedProductivity.schemaAvailable || preparedProductivity.missingRequired.length) {
+          needsClarification = "This productivity read action needs: " + preparedProductivity.missingRequired.join(", ") + ".";
+          continue;
+        }
+        steps.push({
+          id: `step_${++i}`,
+          title: productivityTool.name,
+          toolkit: app.slug,
+          toolSlug: productivityTool.slug,
+          args: preparedProductivity.args,
+          requiresConnection: true,
+          requiresApproval: false,
+          readOnly: true,
+          dependsOn: [],
+          status: "pending",
+        });
+        continue;
+      }
       const developerAction = isDeveloperConnector(app.slug) ? getDeveloperAction(text) : "unknown";
       if (isDeveloperConnector(app.slug) && developerAction === "read") {
         if (/\b(env[_ -]?(?:vars?|variables?)|environment[_ -]?variables?|secrets?|tokens?|api[_ -]?keys?|credentials?|private[_ -]?keys?)\b/i.test(text)) {
@@ -685,6 +722,48 @@ export async function buildExecutionPlan(params: {
       continue;
     }
 
+    if (write && isProductivityConnector(app.slug)) {
+      const action = getProductivityAction(text);
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me whether you want to send an email/message, create or update a file/page/record, schedule an event, share a resource or delete a specific item. Drafting stays in chat and does not send or save anything externally.";
+        continue;
+      }
+      if (/\b(bulk|mass|all records|all rows|entire spreadsheet|every contact|send to everyone|send to all)\b/i.test(text)) {
+        needsClarification = "Bulk operations are not enabled in this workflow. Specify one bounded record, message, event, file or cell range.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) =>
+        scoreProductivityTool(app.slug, text, b) - scoreProductivityTool(app.slug, text, a)
+      );
+      const tool = ranked[0];
+      if (!tool || scoreProductivityTool(app.slug, text, tool) < 55) {
+        needsClarification = "This connected productivity account did not expose a matching live action. I won't guess recipients, file IDs, page IDs, event IDs or table fields.";
+        continue;
+      }
+      const prepared = buildProductivityToolArgs(text, tool);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found a possible productivity action, but its live input schema could not be verified. Nothing has been sent or changed.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I prepare this productivity action, I need: " + prepared.missingRequired.join(", ") + ". Nothing has been sent or changed.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
     if (write && isDeveloperConnector(app.slug)) {
       const action = getDeveloperAction(text);
       if (action === "unknown" || action === "read") {
@@ -941,6 +1020,18 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     lines.push("Action: " + (aiJob.toolSlug || aiJob.title));
     if (previewFields.length) lines.push(previewFields.join("\n"));
     lines.push("This provider operation may consume paid credits. Review and approve it in Activity before it runs.");
+  }
+  const productivityWrite = plan.steps.find((step) => isProductivityConnector(step.toolkit) && !step.readOnly && step.args);
+  if (productivityWrite?.args) {
+    const previewFields = Object.entries(productivityWrite.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key|credential/i.test(key))
+      .slice(0, 14)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+    lines.push("Productivity action preview:");
+    lines.push("Provider: " + productivityWrite.toolkit);
+    lines.push("Action: " + (productivityWrite.toolSlug || productivityWrite.title));
+    if (previewFields.length) lines.push(previewFields.join("\n"));
+    lines.push("Review recipients, resources and exact content. Nothing is sent or changed until you approve in Activity.");
   }
   const developerWrite = plan.steps.find((step) => isDeveloperConnector(step.toolkit) && !step.readOnly && step.args);
   if (developerWrite?.args) {
