@@ -68,13 +68,13 @@ test("developer connector chat enforces server rules and temporary code/log refe
   const page = await source("src/app/chat/[slug]/page.tsx");
   assert.ok(route.includes("developerConnectorPrompt(connector.slug)"));
   assert.ok(route.includes("isDeveloperConnector(connector.slug)"));
-  assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media, developer and productivity chats only."));
+  assert.ok(route.includes("Reference text files are supported in CRM, AI provider, social media, developer, productivity and communication chats only."));
   assert.ok(route.includes("This reference appears to contain a secret or credential"));
   assert.ok(page.includes("developerConnectorPrompt(slug)"));
   assert.ok(page.includes("isDeveloperText"));
   assert.ok(page.includes("env|pem|key|crt|p12|pfx|secret|tfvars"));
   assert.ok(page.includes("This reference appears to contain a secret or credential"));
-  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug))'));
+  assert.ok(page.includes('documents: (isCrmConnector(slug) || isAiConnector(slug) || (isSocialConnector(slug) && slug !== "instagram") || isDeveloperConnector(slug) || isProductivityConnector(slug) || isCommunicationConnector(slug))'));
 });
 
 test("developer reads stay read-only and task status follows verified provider results", async () => {
