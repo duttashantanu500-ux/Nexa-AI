@@ -132,8 +132,8 @@ export function buildCustomerSupportToolArgs(
   const lower = t.toLowerCase();
   const ticketId = t.match(/\b(?:ticket|case|conversation|chat|issue)(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
   const email = t.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0];
-  const quoted = t.match(/["“]([\\s\\S]{2,5000}?)["”]/)?.[1] || "";
-  const explicitBody = t.match(/\\b(?:reply|message|note|comment|body|content|text)\\s*[:=]\\s*([\\s\\S]{2,5000})/i)?.[1]?.trim() || "";
+  const quoted = t.match(/["“]([\s\S]{2,5000}?)["”]/)?.[1] || "";
+  const explicitBody = t.match(/\b(?:reply|message|note|comment|body|content|text)\s*[:=]\s*([\s\S]{2,5000})/i)?.[1]?.trim() || "";
   const body = quoted || explicitBody;
   const visibility = /\b(private|internal)\s+(?:note|comment)\b/i.test(t) ? "private" :
     /\b(public|customer-visible)\s+(?:reply|comment)\b/i.test(t) ? "public" : "";
