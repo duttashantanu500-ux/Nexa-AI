@@ -44,7 +44,7 @@ test("social action arguments use live schema keys and exact IDs, URLs and sched
   assert.ok(social.includes("Object.keys(schema.properties)"));
   assert.ok(social.includes("schema.required.filter"));
   assert.ok(social.includes("explicitUrlFor"));
-  assert.ok(social.includes("the exact scheduled date/time with timezone"));
+  assert.ok(social.includes("an exact scheduled date/time with timezone"));
   assert.ok(social.includes("a public media URL accepted by this provider"));
   assert.ok(social.includes("the exact post/comment/message ID to change"));
 });
