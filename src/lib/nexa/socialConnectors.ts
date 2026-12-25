@@ -55,13 +55,14 @@ export function socialConnectorPrompt(slug: string): string {
   ].join(" ");
 }
 
-export type SocialAction = "read" | "post" | "schedule" | "comment" | "reply" | "message" | "update" | "delete" | "unknown";
+export type SocialAction = "read" | "post" | "schedule" | "comment" | "reply" | "message" | "moderate" | "update" | "delete" | "unknown";
 
 export function getSocialAction(text: string): SocialAction {
   const t = String(text || "").toLowerCase();
   const explicitExternal = /\b(publish|share|send|schedule|upload|comment|reply|dm|delete|remove|update|edit|modify)\b/.test(t);
   if (!explicitExternal && /\b(draft|write|compose|brainstorm|ideas?|caption|calendar|outline|prepare)\b/.test(t)) return "unknown";
   if (/\b(delete|remove|erase|trash)\b/.test(t)) return "delete";
+  if (/\b(moderate|hide|unhide|approve|reject|lock|unlock|report)\b/.test(t)) return "moderate";
   if (/\b(update|edit|modify|change)\b/.test(t)) return "update";
   if (/\b(reply|respond)\b/.test(t)) return "reply";
   if (/\b(comment)\b/.test(t)) return "comment";
@@ -106,6 +107,7 @@ export function scoreSocialTool(
     comment: /\b(comment|create comment)\b/i,
     reply: /\b(reply|respond)\b/i,
     message: /\b(message|dm|direct message|send)\b/i,
+    moderate: /\b(moderate|hide|unhide|approve|reject|lock|unlock|report|moderation)\b/i,
     update: /\b(update|edit|modify|change)\b/i,
     delete: /\b(delete|remove|erase|trash)\b/i,
   };
@@ -116,6 +118,7 @@ export function scoreSocialTool(
   if (action === "comment" && /\b(comment)\b/i.test(blob)) score += 15;
   if (action === "reply" && /\b(reply|respond)\b/i.test(blob)) score += 15;
   if (action === "message" && /\b(message|dm|send)\b/i.test(blob)) score += 15;
+  if (action === "moderate" && /\b(moderate|hide|unhide|approve|reject|lock|unlock|report)\b/i.test(blob)) score += 15;
   if (action === "update" && /\b(update|edit|modify)\b/i.test(blob)) score += 15;
   if (action === "delete" && /\b(delete|remove)\b/i.test(blob)) score += 15;
   const intent = text.toLowerCase();
@@ -137,7 +140,9 @@ export function buildSocialToolArgs(
     const escaped = label.split(" ").join("\\s+");
     return text.match(new RegExp("\\b" + escaped + "\\s*(?:id)?\\s*[:#=]\\s*([A-Za-z0-9:_-]{3,120})", "i"))?.[1] || "";
   };
-  const body = text.match(/(?:caption|post text|post body|message|comment|text|content|body|description)\s*[:=]\s*["“]?([\s\S]{3,5000}?)["”]?\s*$/i)?.[1]?.trim() || "";
+  const body = text.match(/(?:caption|post text|post body|message|comment|text|content|body|description)\s*[:=]\s*["“]?([\s\S]{3,5000}?)["”]?\s*$/i)?.[1]?.trim() ||
+    text.match(/\b(?:saying|with text)\s+["“]?([\s\S]{3,5000}?)["”]?\s*$/i)?.[1]?.trim() ||
+    text.match(/\b(?:publish|post|share|schedule|comment|reply|send)\b[^:\n]*:\s*([\s\S]{3,5000})$/i)?.[1]?.trim() || "";
   const title = text.match(/\btitle\s*[:=]\s*["']?([^,\n;]+)["']?/i)?.[1]?.trim() || "";
   const subreddit = text.match(/\br\/([A-Za-z0-9_]{2,40})\b/i)?.[1] || text.match(/\bsubreddit\s*[:=]\s*([A-Za-z0-9_]{2,40})/i)?.[1] || "";
   const schedule = text.match(/\b(?:at|for|scheduled(?:\s+at)?)\s+(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)\b/i)?.[1] || "";
@@ -156,6 +161,9 @@ export function buildSocialToolArgs(
     } else if (/^(limit|page_size|max_results|count)$/.test(k)) args[key] = 10;
     else if (/^(visibility|privacy|privacy_status|audience)$/.test(k)) {
       const value = text.match(/\b(?:visibility|privacy|audience)\s*[:=]\s*([A-Za-z_-]+)/i)?.[1];
+      if (value) args[key] = value.toLowerCase();
+    } else if (/^(action|moderation_action|status|state)$/.test(k)) {
+      const value = text.match(/\b(hide|unhide|approve|reject|lock|unlock|remove|report)\b/i)?.[1];
       if (value) args[key] = value.toLowerCase();
     }
   }
@@ -176,6 +184,9 @@ export function buildSocialToolArgs(
   }
   if (action === "message" && !/\b(?:recipient|user|member)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{3,120}/i.test(text)) {
     missingRequired.push("the exact recipient/user ID");
+  }
+  if (action === "moderate" && !/\b(?:post|tweet|thread|video|pin|comment)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{3,120}/i.test(text)) {
+    missingRequired.push("the exact post or comment ID to moderate");
   }
   if ((action === "update" || action === "delete") && !/\b(?:post|tweet|thread|video|pin|comment|message)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{3,120}/i.test(text)) {
     missingRequired.push("the exact post/comment/message ID to change");
