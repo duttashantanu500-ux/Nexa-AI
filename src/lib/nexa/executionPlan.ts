@@ -58,6 +58,12 @@ import {
   isMarketingConnector,
   scoreMarketingTool,
 } from "@/lib/nexa/marketingConnectors";
+import {
+  buildCustomerSupportToolArgs,
+  getCustomerSupportAction,
+  isCustomerSupportConnector,
+  scoreCustomerSupportTool,
+} from "@/lib/nexa/customerSupportConnectors";
 
 export type PlanStepStatus = "pending" | "running" | "done" | "failed";
 
@@ -424,6 +430,35 @@ export async function buildExecutionPlan(params: {
           toolkit: app.slug,
           toolSlug: marketingTool.slug,
           args: preparedMarketing.args,
+          requiresConnection: true,
+          requiresApproval: false,
+          readOnly: true,
+          dependsOn: [],
+          status: "pending",
+        });
+        continue;
+      }
+      const customerSupportAction = isCustomerSupportConnector(app.slug) ? getCustomerSupportAction(text) : "unknown";
+      if (isCustomerSupportConnector(app.slug) && customerSupportAction === "read") {
+        const rankedSupport = [...tools].sort((a, b) =>
+          scoreCustomerSupportTool(app.slug, text, b) - scoreCustomerSupportTool(app.slug, text, a)
+        );
+        const supportTool = rankedSupport[0];
+        if (!supportTool || scoreCustomerSupportTool(app.slug, text, supportTool) < 55) {
+          needsClarification = "This support connection did not expose a matching safe read action.";
+          continue;
+        }
+        const preparedSupport = buildCustomerSupportToolArgs(text, supportTool);
+        if (!preparedSupport.schemaAvailable || preparedSupport.missingRequired.length) {
+          needsClarification = "This support read action needs: " + preparedSupport.missingRequired.join(", ") + ".";
+          continue;
+        }
+        steps.push({
+          id: `step_${++i}`,
+          title: supportTool.name,
+          toolkit: app.slug,
+          toolSlug: supportTool.slug,
+          args: preparedSupport.args,
           requiresConnection: true,
           requiresApproval: false,
           readOnly: true,
@@ -842,6 +877,44 @@ export async function buildExecutionPlan(params: {
       continue;
     }
 
+    if (write && isCustomerSupportConnector(app.slug)) {
+      const action = getCustomerSupportAction(text);
+      if (action === "unknown" || action === "read") {
+        needsClarification = "Tell me whether you want to reply to a ticket, create a support ticket, assign it, change its status/priority, add a tag, close it or reopen it. Drafting and ticket analysis stay in chat.";
+        continue;
+      }
+      const ranked = [...tools].sort((a, b) =>
+        scoreCustomerSupportTool(app.slug, text, b) - scoreCustomerSupportTool(app.slug, text, a)
+      );
+      const tool = ranked[0];
+      if (!tool || scoreCustomerSupportTool(app.slug, text, tool) < 55) {
+        needsClarification = "This support connection did not expose a matching live action. I won't guess a tool or target ticket.";
+        continue;
+      }
+      const prepared = buildCustomerSupportToolArgs(text, tool);
+      if (!prepared.schemaAvailable) {
+        needsClarification = "I found a possible support action, but its live input schema could not be verified. Nothing was sent or changed.";
+        continue;
+      }
+      if (prepared.missingRequired.length) {
+        needsClarification = "Before I prepare this support action, I need: " + prepared.missingRequired.join(", ") + ". Nothing was sent or changed.";
+        continue;
+      }
+      steps.push({
+        id: `step_${++i}`,
+        title: tool.name,
+        toolkit: app.slug,
+        toolSlug: tool.slug,
+        args: prepared.args,
+        requiresConnection: true,
+        requiresApproval: true,
+        readOnly: false,
+        dependsOn: [],
+        status: "pending",
+      });
+      continue;
+    }
+
     if (write && isCommunicationConnector(app.slug)) {
       const action = getCommunicationAction(text);
       if (action === "unknown" || action === "read") {
@@ -1199,6 +1272,18 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
     lines.push("Action: " + (marketingWrite.toolSlug || marketingWrite.title));
     if (previewFields.length) lines.push(previewFields.join("\n"));
     lines.push("Review audience, consent, campaign content, targeting and exact budget. Nothing is sent or spent until you approve in Activity.");
+  }
+  const supportWrite = plan.steps.find((step) => isCustomerSupportConnector(step.toolkit) && !step.readOnly && step.args);
+  if (supportWrite?.args) {
+    const previewFields = Object.entries(supportWrite.args)
+      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key|credential/i.test(key))
+      .slice(0, 14)
+      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+    lines.push("Customer support action preview:");
+    lines.push("Provider: " + supportWrite.toolkit);
+    lines.push("Action: " + (supportWrite.toolSlug || supportWrite.title));
+    if (previewFields.length) lines.push(previewFields.join("\n"));
+    lines.push("Review the exact ticket/conversation, public reply or private note visibility, and message content. Nothing is sent or changed until you approve in Activity.");
   }
   const communicationWrite = plan.steps.find((step) => isCommunicationConnector(step.toolkit) && !step.readOnly && step.args);
   if (communicationWrite?.args) {
