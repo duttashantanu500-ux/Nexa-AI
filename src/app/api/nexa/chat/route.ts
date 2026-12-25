@@ -18,6 +18,7 @@ import { developerConnectorPrompt, isDeveloperConnector } from "@/lib/nexa/devel
 import { isProductivityConnector, productivityConnectorPrompt } from "@/lib/nexa/productivityConnectors";
 import { communicationConnectorPrompt, isCommunicationConnector } from "@/lib/nexa/communicationConnectors";
 import { isMarketingConnector, marketingConnectorPrompt } from "@/lib/nexa/marketingConnectors";
+import { customerSupportConnectorPrompt, isCustomerSupportConnector } from "@/lib/nexa/customerSupportConnectors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -240,6 +241,9 @@ export async function POST(req: NextRequest) {
     }
     if (connector && isMarketingConnector(connector.slug)) {
       system += "\n\n" + marketingConnectorPrompt(connector.slug);
+    }
+    if (connector && isCustomerSupportConnector(connector.slug)) {
+      system += "\n\n" + customerSupportConnectorPrompt(connector.slug);
     }
 
     if (connector?.slug === "instagram") {
