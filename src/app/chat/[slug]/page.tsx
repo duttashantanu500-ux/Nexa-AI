@@ -235,7 +235,7 @@ export default function ConnectorChatPage() {
         continue;
       }
       const textContent = (isCrmText || isAiText || isSocialText || isDeveloperText) ? (await file.text()).slice(0, 30000) : undefined;
-      if (isDeveloperText && textContent && /-----BEGIN [A-Z ]*PRIVATE KEY-----|\\bAKIA[0-9A-Z]{16}\\b|\\bgh[pousr]_[A-Za-z0-9]{20,}\\b|\\bsk-[A-Za-z0-9]{20,}\\b|(?:api[_-]?key|secret|token|password|authorization)\\s*[:=]\\s*[\\"']?(?:Bearer\\s+)?[A-Za-z0-9_./+=-]{12,}/i.test(textContent)) {
+      if (isDeveloperText && textContent && /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bsk-[A-Za-z0-9]{20,}\b|(?:api[_-]?key|secret|token|password|authorization)\s*[:=]\s*["']?(?:Bearer\s+)?[A-Za-z0-9_./+=-]{12,}/i.test(textContent)) {
         setError("This reference appears to contain a secret or credential. Remove it before attaching the file.");
         continue;
       }
