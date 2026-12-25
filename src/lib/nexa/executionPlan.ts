@@ -770,9 +770,17 @@ export function formatPlanForChat(plan: ExecutionPlan): string {
   const aiJob = plan.steps.find((step) => isAiConnector(step.toolkit) && !step.readOnly && step.args);
   if (aiJob?.args) {
     const previewFields = Object.entries(aiJob.args)
-      .filter(([key, value]) => value !== undefined && value !== null && typeof value !== "object" && !/token|secret|password|api.?key/i.test(key))
-      .slice(0, 12)
-      .map(([key, value]) => key.replace(/_/g, " ") + ": " + String(value).slice(0, 500));
+      .flatMap(([key, value]) => {
+        if (/token|secret|password|api.?key/i.test(key) || value === undefined || value === null) return [];
+        if (typeof value === "object" && !Array.isArray(value)) {
+          return Object.entries(value as Record<string, unknown>)
+            .filter(([childKey, childValue]) => !/token|secret|password|api.?key/i.test(childKey) && childValue !== undefined && childValue !== null && typeof childValue !== "object")
+            .map(([childKey, childValue]) => key + "." + childKey + ": " + String(childValue).slice(0, 500));
+        }
+        if (typeof value === "object") return [];
+        return [key.replace(/_/g, " ") + ": " + String(value).slice(0, 500)];
+      })
+      .slice(0, 12);
     lines.push("AI provider job preview:");
     lines.push("Provider: " + aiJob.toolkit);
     lines.push("Action: " + (aiJob.toolSlug || aiJob.title));
