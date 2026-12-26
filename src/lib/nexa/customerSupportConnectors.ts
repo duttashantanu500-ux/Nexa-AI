@@ -101,6 +101,16 @@ export function scoreCustomerSupportTool(
   const action = getCustomerSupportAction(text);
   const blob = (tool.slug + " " + tool.name + " " + (tool.description || "")).toLowerCase();
   if (/\b(delete|merge|bulk|mass|admin|settings|api[_ -]?key|secret|token|credential)\b/.test(blob)) return -100;
+  if (action === "reply") {
+    const requestedPrivate = /\b(private|internal)\s+(?:note|comment)\b/i.test(text);
+    const requestedPublic = /\b(public|customer-visible)\s+(?:reply|comment)\b/i.test(text);
+    const toolPrivate = /\b(private|internal)\s+(?:note|comment)\b/i.test(blob);
+    const toolPublic = /\b(public|customer-visible)\s+(?:reply|comment)\b/i.test(blob);
+    if (requestedPrivate && !toolPrivate) return -100;
+    if (requestedPublic && !toolPublic) return -100;
+    if (requestedPrivate && toolPublic) return -100;
+    if (requestedPublic && toolPrivate) return -100;
+  }
   const patterns: Record<Exclude<CustomerSupportAction, "unknown">, RegExp> = {
     read: /\b(list|get|fetch|search|find|retrieve|show|history|conversation|ticket|customer|contact)\b/i,
     reply: /\b(reply|respond|send message|send reply|comment|note)\b/i,
