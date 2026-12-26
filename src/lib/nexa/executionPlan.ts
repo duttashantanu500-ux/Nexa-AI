@@ -495,7 +495,7 @@ export async function buildExecutionPlan(params: {
           needsClarification = "This store connection did not expose a matching safe read action.";
           continue;
         }
-        const preparedEcommerce = buildEcommerceToolArgs(text, ecommerceTool);
+        const preparedEcommerce = buildEcommerceToolArgs(text, ecommerceTool, app.slug);
         if (!preparedEcommerce.schemaAvailable || preparedEcommerce.missingRequired.length) {
           needsClarification = "This store read action needs: " + preparedEcommerce.missingRequired.join(", ") + ".";
           continue;
@@ -1005,7 +1005,7 @@ export async function buildExecutionPlan(params: {
         needsClarification = "This store connection did not expose a matching live action. I won't guess a product, SKU, order or fulfillment tool.";
         continue;
       }
-      const prepared = buildEcommerceToolArgs(text, tool);
+      const prepared = buildEcommerceToolArgs(text, tool, app.slug);
       if (!prepared.schemaAvailable) {
         needsClarification = "I found a possible store action, but its live input schema could not be verified. Nothing was changed.";
         continue;

@@ -58,6 +58,7 @@ export function ecommerceConnectorPrompt(slug: string): string {
 export function getEcommerceAction(text: string): EcommerceAction {
   const t = String(text || "").toLowerCase();
   if (/\b(draft|write|compose|prepare)\b/.test(t) && !/\b(publish|send|submit)\b/.test(t)) return "unknown";
+  if (/\bship\b/.test(t) && !/\b(dispatch|fulfill|fulfil|mark(?:ed)?\s+(?:as\s+)?shipped|confirm shipment)\b/.test(t)) return "unknown";
   if (/\b(list|show|get|fetch|read|search|find|check|review|inspect|summari[sz]e)\b/.test(t) &&
       /\b(products?|listings?|catalog|catalogue|inventory|stock|orders?|receipts?|sales|fulfillments?|variants?|skus?)\b/.test(t)) return "read";
   if (/\b(refund|reimburse)\b/.test(t)) return "refund";
@@ -112,12 +113,14 @@ export function scoreEcommerceTool(
 
 export function buildEcommerceToolArgs(
   text: string,
-  tool: { parameters?: unknown }
+  tool: { parameters?: unknown },
+  toolkit = ""
 ): { args: Record<string, unknown>; missingRequired: string[]; schemaAvailable: boolean } {
   const schema = schemaFrom(tool);
   const args: Record<string, unknown> = {};
   const t = String(text || "");
   const lower = t.toLowerCase();
+  const toolkitKey = String(toolkit || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const productId = t.match(/\bproduct(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
   const listingId = t.match(/\blisting(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
   const itemId = t.match(/\bitem(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
@@ -133,6 +136,10 @@ export function buildEcommerceToolArgs(
   const quantity = t.match(/\b(?:quantity|qty|stock)\s*[:=]?\s*(\d{1,7})\b/i)?.[1];
   const locationId = t.match(/\b(?:inventory\s+)?location\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
   const sourceCode = t.match(/\bsource\s+code\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const storeId = t.match(/\bstore\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const accountId = t.match(/\baccount\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const marketplaceId = t.match(/\bmarketplace\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const storeViewId = t.match(/\bstore\s+view\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
   const refundAmount = t.match(/\b(?:refund|amount)\s*[:=]?\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(USD|EUR|GBP|INR|CAD|AUD|JPY)?\b/i);
   const reason = t.match(/\b(?:reason)\s*[:=]\s*([^\n,;]{3,300})/i)?.[1]?.trim();
   const tracking = t.match(/\b(?:tracking|tracking number)\s*[:=]\s*([A-Za-z0-9-]{5,80})/i)?.[1];
@@ -158,6 +165,10 @@ export function buildEcommerceToolArgs(
     else if (k === "location_id" && locationId) args[key] = locationId;
     else if (k === "inventory_location_id" && locationId) args[key] = locationId;
     else if (k === "source_code" && sourceCode) args[key] = sourceCode;
+    else if (k === "store_id" && storeId) args[key] = storeId;
+    else if (k === "account_id" && accountId) args[key] = accountId;
+    else if (k === "marketplace_id" && marketplaceId) args[key] = marketplaceId;
+    else if (k === "store_view_id" && storeViewId) args[key] = storeViewId;
     else if (/^(refund_amount|amount_to_refund)$/.test(k) && refundAmount) args[key] = Number(refundAmount[1]);
     else if (/^(reason|refund_reason|cancellation_reason)$/.test(k) && reason) args[key] = reason.slice(0, 300);
     else if (/^(tracking_number|tracking_code)$/.test(k) && tracking) args[key] = tracking;
@@ -181,12 +192,31 @@ export function buildEcommerceToolArgs(
   }
   if (action === "update_product" && price && !currency) missingRequired.push("the price currency");
   if (action === "inventory" && !locationId && !sourceCode) missingRequired.push("the exact provider-resolved inventory location ID or source code; display names are not accepted");
+  if (action === "inventory" && toolkitKey === "magento" && !sourceCode) {
+    missingRequired.push("the exact Magento inventory source code");
+  }
+  if (["create_product", "update_product", "inventory", "fulfill", "refund", "cancel"].includes(action) && toolkitKey === "amazon") {
+    if (!storeId && !accountId) missingRequired.push("the exact Amazon seller/store account ID");
+    if (!marketplaceId) missingRequired.push("the exact Amazon marketplace ID");
+  }
+  if (["create_product", "update_product", "inventory", "fulfill", "refund", "cancel"].includes(action) && toolkitKey === "magento") {
+    if (!storeViewId) missingRequired.push("the exact Magento store view ID");
+  }
   if (action === "inventory" && quantity == null) missingRequired.push("the exact new stock quantity");
   if (["fulfill", "refund", "cancel"].includes(action) && !orderId) {
     missingRequired.push("the exact order or receipt ID");
   }
   if (action === "fulfill" && !tracking) missingRequired.push("the exact shipment tracking number");
   if (action === "fulfill" && !carrier) missingRequired.push("the shipping carrier");
+  if (action === "fulfill") {
+    const propertyNames = Object.keys(schema.properties).map((key) => key.toLowerCase());
+    if (!propertyNames.some((key) => /^(tracking_number|tracking_code)$/.test(key))) {
+      missingRequired.push("a provider-supported fulfillment tool schema with a tracking-number field");
+    }
+    if (!propertyNames.some((key) => /^(carrier|shipping_carrier)$/.test(key))) {
+      missingRequired.push("a provider-supported fulfillment tool schema with a carrier field");
+    }
+  }
   if (action === "refund") {
     if (!refundAmount || Number(refundAmount[1]) <= 0) missingRequired.push("a positive exact refund amount and currency");
     if (!refundAmount?.[2] && !currency) missingRequired.push("the refund currency");

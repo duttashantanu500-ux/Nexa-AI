@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
       if (!best || scoreEcommerceTool(match.toolkit, message, best) < 55) {
         return NextResponse.json({ ok: false, error: "This store connection did not expose a matching safe read action." }, { status: 404 });
       }
-      const prepared = buildEcommerceToolArgs(message, best);
+      const prepared = buildEcommerceToolArgs(message, best, match.toolkit);
       if (!prepared.schemaAvailable || prepared.missingRequired.length) {
         return NextResponse.json({ ok: false, needsClarification: true, error: "This store read action needs: " + prepared.missingRequired.join(", ") + "." }, { status: 400 });
       }

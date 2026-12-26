@@ -170,3 +170,50 @@ test("e-commerce inventory updates require exact location IDs or source codes", 
   assert.equal(exactLocation.args.location_id, "loc_123");
   assert.equal(exactLocation.missingRequired.length, 0);
 });
+
+
+test("e-commerce shipping requires explicit dispatch intent and a supported fulfillment schema", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/ecommerceConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getEcommerceAction("ship order id: order_123"), "unknown");
+  assert.equal(loaded.getEcommerceAction("dispatch order id: order_123"), "fulfill");
+  const unsupported = loaded.buildEcommerceToolArgs(
+    "dispatch order id: order_123 tracking number: TRACK12345 carrier: UPS",
+    { parameters: { type: "object", properties: { order_id: { type: "string" } }, required: [] } },
+  );
+  assert.ok(unsupported.missingRequired.some((item) => item.includes("provider-supported fulfillment tool schema")));
+});
+
+test("Amazon and Magento writes require exact store and marketplace context", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/ecommerceConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    product_id: { type: "string" }, store_id: { type: "string" }, marketplace_id: { type: "string" },
+    store_view_id: { type: "string" }, source_code: { type: "string" }, location_id: { type: "string" },
+    quantity: { type: "number" },
+  }, required: [] } };
+  const amazon = loaded.buildEcommerceToolArgs(
+    "adjust inventory product id: prod_123 location id: loc_123 quantity: 5",
+    tool,
+    "amazon",
+  );
+  assert.ok(amazon.missingRequired.some((item) => item.includes("Amazon seller/store account ID")));
+  assert.ok(amazon.missingRequired.some((item) => item.includes("Amazon marketplace ID")));
+  const magento = loaded.buildEcommerceToolArgs(
+    "adjust inventory product id: prod_123 location id: loc_123 quantity: 5",
+    tool,
+    "magento",
+  );
+  assert.ok(magento.missingRequired.some((item) => item.includes("Magento store view ID")));
+  assert.ok(magento.missingRequired.some((item) => item.includes("Magento inventory source code")));
+});
