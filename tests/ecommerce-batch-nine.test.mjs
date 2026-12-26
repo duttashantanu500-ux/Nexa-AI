@@ -75,3 +75,16 @@ test("e-commerce writes require approval, previews and safe reads", async () => 
   assert.ok(read.includes("scoreEcommerceTool(match.toolkit, message, b)"));
   assert.ok(exec.includes("isEcommerceConnector(toolkit)"));
 });
+
+test("e-commerce draft-only requests stay out of provider write actions", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/ecommerceConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getEcommerceAction("draft a product listing"), "unknown");
+  assert.equal(loaded.getEcommerceAction("write product copy"), "unknown");
+  assert.notEqual(loaded.getEcommerceAction("publish a product listing"), "unknown");
+});
