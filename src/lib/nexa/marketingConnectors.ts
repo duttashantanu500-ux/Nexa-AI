@@ -232,8 +232,20 @@ export function buildMarketingToolArgs(
   if (action === "create" && adsProvider && !budgetText) {
     missingRequired.push("an exact initial budget amount, currency and daily/lifetime period");
   }
+  if (action === "create" && adsProvider && !exactId("ad account id") && !exactId("account id") && !exactId("customer account id")) {
+    missingRequired.push("the exact provider-resolved advertising account ID where the new campaign/ad will be created");
+  }
   if (action === "budget") {
     if (!budgetText && !bidText) missingRequired.push("an exact numeric budget or bid amount, currency and period");
+    if (adsProvider && !exactId("ad account id") && !exactId("account id") && !exactId("customer account id")) {
+      missingRequired.push("the exact provider-resolved advertising account ID");
+    }
+    if (adsProvider && !exactId("campaign id") && !exactId("ad set id") && !exactId("ad group id")) {
+      missingRequired.push("the exact campaign, ad set or ad group ID whose budget/bid is changing");
+    }
+    if (budgetText && !["day", "daily", "lifetime"].includes(budgetText[3].toLowerCase())) {
+      missingRequired.push("an advertising budget period supported by the provider (daily or lifetime); weekly/monthly periods are not assumed");
+    }
     if (!currency) missingRequired.push("the budget/bid currency");
     if (budgetText && !period) missingRequired.push("the daily/lifetime budget period");
     if (budgetText && Number(budgetText[1]) <= 0) missingRequired.push("a positive budget amount greater than zero");

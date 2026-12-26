@@ -157,3 +157,36 @@ test("marketing budgets and bids reject zero amounts and mismatched currencies",
   );
   assert.ok(mismatch.missingRequired.some((item) => item.includes("same explicitly stated currency")));
 });
+
+
+test("ad budget changes require exact account, target and supported period", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/marketingConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    account_id: { type: "string" }, campaign_id: { type: "string" },
+    budget: { type: "number" }, currency: { type: "string" }, period: { type: "string" },
+  }, required: [] } };
+  const unscoped = loaded.buildMarketingToolArgs(
+    "change budget: 50 USD/week",
+    tool,
+    "googleads",
+  );
+  assert.ok(unscoped.missingRequired.some((item) => item.includes("advertising account ID")));
+  assert.ok(unscoped.missingRequired.some((item) => item.includes("campaign, ad set or ad group ID")));
+  assert.ok(unscoped.missingRequired.some((item) => item.includes("daily or lifetime")));
+  const scoped = loaded.buildMarketingToolArgs(
+    "change budget: 50 USD/day account id: acct_123 campaign id: camp_456",
+    tool,
+    "googleads",
+  );
+  assert.equal(scoped.args.account_id, "acct_123");
+  assert.equal(scoped.args.campaign_id, "camp_456");
+  assert.ok(!scoped.missingRequired.some((item) => item.includes("advertising account ID")));
+  assert.ok(!scoped.missingRequired.some((item) => item.includes("campaign, ad set or ad group ID")));
+  assert.ok(!scoped.missingRequired.some((item) => item.includes("daily or lifetime")));
+});
