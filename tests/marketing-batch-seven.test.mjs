@@ -42,8 +42,9 @@ test("marketing action arguments require exact audiences, consent, budgets and s
   const marketing = await source("src/lib/nexa/marketingConnectors.ts");
   assert.ok(marketing.includes("Object.keys(schema.properties)"));
   assert.ok(marketing.includes("schema.required.filter"));
-  assert.ok(marketing.includes("confirmation that the audience has opted in"));
-  assert.ok(marketing.includes("confirmation that unsubscribe/suppression status was checked"));
+  assert.ok(marketing.includes("provider-verified opt-in status for the exact audience"));
+  assert.ok(marketing.includes("provider-verified suppression/unsubscribe status for the exact audience"));
+  assert.ok(marketing.includes("User-authored prompt text is never evidence of provider-side consent"));
   assert.ok(marketing.includes("an exact initial budget amount, currency and daily/lifetime period"));
   assert.ok(marketing.includes("the exact sitemap URL"));
   assert.ok(marketing.includes("the exact campaign/ad/account/contact/property ID to change"));
