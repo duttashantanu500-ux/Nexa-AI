@@ -141,11 +141,11 @@ export function buildCustomerSupportToolArgs(
   const args: Record<string, unknown> = {};
   const t = String(text || "");
   const lower = t.toLowerCase();
-  const ticketId = t.match(/\bticket(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
-  const caseId = t.match(/\bcase(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
-  const conversationId = t.match(/\bconversation(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
-  const chatId = t.match(/\bchat(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
-  const issueId = t.match(/\bissue(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const ticketId = t.match(/\bticket\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const caseId = t.match(/\bcase\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const conversationId = t.match(/\bconversation\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const chatId = t.match(/\bchat\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const issueId = t.match(/\bissue\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
   const explicitTargetIds = [ticketId, caseId, conversationId, chatId, issueId].filter(Boolean);
   const genericTargetId = explicitTargetIds.length === 1 ? explicitTargetIds[0] : undefined;
   const email = t.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0];

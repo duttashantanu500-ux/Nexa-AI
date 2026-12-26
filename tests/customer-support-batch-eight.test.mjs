@@ -214,3 +214,30 @@ test("support replies fail closed when the tool schema cannot encode visibility"
   assert.equal(privateNote.args.is_public, false);
   assert.ok(!privateNote.missingRequired.some((item) => item.includes("cannot safely express this visibility")));
 });
+
+
+test("support ticket and conversation display names are not accepted as provider IDs", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/customerSupportConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    ticket_id: { type: "string" }, conversation_id: { type: "string" }, body: { type: "string" },
+  }, required: [] } };
+  const displayName = loaded.buildCustomerSupportToolArgs(
+    "send public reply ticket: Refund issue conversation: Customer chat reply: We are checking this",
+    tool,
+  );
+  assert.equal(displayName.args.ticket_id, undefined);
+  assert.equal(displayName.args.conversation_id, undefined);
+  assert.ok(displayName.missingRequired.some((item) => item.includes("exact ticket, case, conversation or issue ID")));
+  const exact = loaded.buildCustomerSupportToolArgs(
+    "send public reply ticket id: ticket_123 conversation id: conv_456 reply: We are checking this",
+    tool,
+  );
+  assert.equal(exact.args.ticket_id, "ticket_123");
+  assert.equal(exact.args.conversation_id, "conv_456");
+});
