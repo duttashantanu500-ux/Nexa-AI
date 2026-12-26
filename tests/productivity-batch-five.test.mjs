@@ -77,3 +77,16 @@ test("productivity reads are safe and task status follows verified provider resu
   assert.ok(read.includes("Productivity sends, messages, events, file/page/record changes and sharing"));
   assert.ok(exec.includes("isProductivityConnector(toolkit)"));
 });
+
+test("productivity draft-reply requests are not treated as sends", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/productivityConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getProductivityAction("draft a reply to this email"), "unknown");
+  assert.equal(loaded.getProductivityAction("write an email reply"), "unknown");
+  assert.notEqual(loaded.getProductivityAction("send a reply to this email"), "unknown");
+});
