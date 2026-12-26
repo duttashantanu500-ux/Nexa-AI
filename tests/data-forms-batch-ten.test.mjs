@@ -75,3 +75,16 @@ test("data and forms writes require approval and safe reads use live tools", asy
   assert.ok(read.includes("scoreDataFormsTool(match.toolkit, message, b)"));
   assert.ok(exec.includes("isDataFormsConnector(toolkit)"));
 });
+
+test("data and forms draft-only requests stay out of provider write actions", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getDataFormsAction("draft a form", "googleforms"), "unknown");
+  assert.equal(loaded.getDataFormsAction("write a task description", "googleforms"), "unknown");
+  assert.notEqual(loaded.getDataFormsAction("publish a form", "googleforms"), "unknown");
+});
