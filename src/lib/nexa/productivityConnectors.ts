@@ -60,6 +60,7 @@ export type ProductivityAction = "read" | "send" | "message" | "schedule" | "sha
 
 export function getProductivityAction(text: string): ProductivityAction {
   const t = String(text || "").toLowerCase();
+  if (/\b(draft|write|compose|prepare)\b/.test(t) && /\b(reply|email|message|post)\b/.test(t) && !/\b(send|forward|publish)\b/.test(t)) return "unknown";
   const explicitExternal = /\b(send|forward|reply|post|schedule|share|invite|create|add|update|edit|modify|append|move|delete|remove|trash|archive|label|transition)\b/.test(t);
   if (!explicitExternal && /\b(draft|write|compose|prepare|outline|summarize|brainstorm|review|explain|suggest|plan)\b/.test(t)) return "unknown";
   if (/\b(post|send|message|reply)\b/.test(t) && /\b(slack|channel|thread|dm|direct message)\b/.test(t)) return "message";
