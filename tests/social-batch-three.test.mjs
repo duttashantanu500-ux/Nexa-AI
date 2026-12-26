@@ -53,7 +53,7 @@ test("social writes are planned through live tools with approval and preview", a
   const planner = await source("src/lib/nexa/executionPlan.ts");
   assert.ok(planner.includes('if (write && isSocialConnector(app.slug) && app.slug !== "instagram")'));
   assert.ok(planner.includes("scoreSocialTool(app.slug, text, b)"));
-  assert.ok(planner.includes("buildSocialToolArgs(text, tool)"));
+  assert.ok(planner.includes("buildSocialToolArgs(text, tool, app.slug)"));
   assert.ok(planner.includes("requiresApproval: true"));
   assert.ok(planner.includes("Social action preview:"));
   assert.ok(planner.includes("Nothing will be published, sent or changed until you approve"));
