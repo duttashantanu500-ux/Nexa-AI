@@ -147,8 +147,8 @@ export function buildMarketingToolArgs(
   const name = labelled("name") || labelled("campaign name") || labelled("title");
   const subject = labelled("subject");
   const body = labelled("body") || labelled("content") || labelled("message") || labelled("copy");
-  const optIn = /\b(?:opt[- ]in|consent)\s*[:=]\s*(?:confirmed|yes|true)\b/i.test(text);
-  const suppressionChecked = /\b(?:suppression|unsubscribes?)\s*[:=]\s*(?:checked|confirmed|yes|true)\b/i.test(text);
+  // User-authored prompt text is never evidence of provider-side consent or suppression status.
+  // Until a live provider read is passed into this builder, marketing sends fail closed.
   const audience = labelled("audience") || labelled("segment");
   const budgetText = text.match(/\b(?:budget|daily budget|lifetime budget)\s*[:=]\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(USD|EUR|GBP|INR|CAD|AUD)\s*(?:\/|per\s+)?(day|daily|week|month|lifetime)\b/i);
   const bidText = text.match(/\bbid\s*[:=]\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(USD|EUR|GBP|INR|CAD|AUD)\b/i);
@@ -205,25 +205,26 @@ export function buildMarketingToolArgs(
       if (!audience && !exactId("audience id") && !exactId("segment id") && !exactId("list id")) {
         missingRequired.push("the exact audience/segment/list ID");
       }
-      if (!optIn) missingRequired.push("confirmation that the audience has opted in");
-      if (!suppressionChecked) missingRequired.push("confirmation that unsubscribe/suppression status was checked");
+      missingRequired.push("provider-verified opt-in status for the exact audience");
+      missingRequired.push("provider-verified suppression/unsubscribe status for the exact audience");
     } else if (emailMarketing) {
       if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(email)) missingRequired.push("the exact recipient email address");
       if (!subject) missingRequired.push("the exact email subject");
       if (!body) missingRequired.push("the exact email body");
-      if (!optIn) missingRequired.push("confirmation that this recipient opted in");
-      if (!suppressionChecked) missingRequired.push("confirmation that unsubscribe/suppression status was checked");
+      missingRequired.push("provider-verified opt-in status for the exact recipient");
+      missingRequired.push("provider-verified suppression/unsubscribe status for the exact recipient");
     } else if (!exactId("campaign id") && !name) {
       missingRequired.push("the exact campaign ID or campaign name");
     }
   }
   if (action === "create" && emailMarketing && /\b(subscriber|contact|profile)\b/i.test(text)) {
     if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(email)) missingRequired.push("the exact subscriber/contact email address");
-    if (!optIn) missingRequired.push("confirmation that this contact opted in");
-    if (!suppressionChecked) missingRequired.push("confirmation that unsubscribe/suppression status was checked");
+    missingRequired.push("provider-verified opt-in status for the exact contact");
+    missingRequired.push("provider-verified suppression/unsubscribe status for the exact contact");
   }
-  if (action === "update" && emailMarketing && /\bsubscribe\b/i.test(text) && !optIn) {
-    missingRequired.push("confirmation that this contact opted in");
+  if (action === "update" && emailMarketing && /\bsubscribe\b/i.test(text)) {
+    missingRequired.push("provider-verified opt-in status for the exact contact");
+    missingRequired.push("provider-verified suppression/unsubscribe status for the exact contact");
   }
   if (action === "create" && adsProvider && !budgetText) {
     missingRequired.push("an exact initial budget amount, currency and daily/lifetime period");
