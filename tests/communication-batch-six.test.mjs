@@ -119,3 +119,42 @@ test("communication sends never treat prompt text as proof of recipient consent"
   );
   assert.ok(call.missingRequired.some((item) => item.includes("provider-verified recipient consent")));
 });
+
+
+test("communication requires provider sender identity and exact server/channel/chat IDs", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/communicationConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const emailTool = { parameters: { type: "object", properties: {
+    to: { type: "string" }, from: { type: "string" }, subject: { type: "string" }, body: { type: "string" },
+  }, required: [] } };
+  const email = loaded.buildCommunicationToolArgs(
+    "send email to customer@example.com from spoof@example.com subject: Hello body: Hi",
+    emailTool,
+    "sendgrid",
+  );
+  assert.equal(email.args.from, undefined);
+  assert.ok(email.missingRequired.some((item) => item.includes("provider-verified sender identity")));
+  const chatTool = { parameters: { type: "object", properties: {
+    guild_id: { type: "string" }, channel_id: { type: "string" }, message: { type: "string" },
+  }, required: [] } };
+  const discordNameOnly = loaded.buildCommunicationToolArgs(
+    "send Discord message channel: general body: hello",
+    chatTool,
+    "discord",
+  );
+  assert.ok(discordNameOnly.missingRequired.some((item) => item.includes("exact Discord server/guild ID")));
+  assert.ok(discordNameOnly.missingRequired.some((item) => item.includes("exact Discord channel ID")));
+  const discordIds = loaded.buildCommunicationToolArgs(
+    "send Discord message server id: guild_123 channel id: chan_456 body: hello",
+    chatTool,
+    "discord",
+  );
+  assert.equal(discordIds.args.guild_id, "guild_123");
+  assert.equal(discordIds.args.channel_id, "chan_456");
+  assert.equal(discordIds.missingRequired.length, 0);
+});

@@ -144,11 +144,14 @@ export function buildCommunicationToolArgs(
   const subject = labelled("subject");
   const body = labelled("body") || labelled("message") || labelled("text") || labelled("content");
   const title = labelled("title") || labelled("meeting title") || labelled("topic");
-  const sender = labelled("from") || labelled("sender");
   const start = labelled("start") || labelled("start time") || labelled("start datetime");
   const end = labelled("end") || labelled("end time") || labelled("end datetime");
   const timezone = labelled("timezone") || labelled("time zone");
-  const channel = labelled("channel") || labelled("channel name");
+  const channelId = exactId("channel id");
+  const serverId = exactId("server id") || exactId("guild id");
+  const teamId = exactId("team id");
+  const groupId = exactId("group id");
+  const chatId = exactId("chat id");
   const templateId = exactId("template id");
   const conversationId = exactId("conversation id") || exactId("chat id") || exactId("thread id");
   const explicitUrl = text.match(/\b(?:file|attachment|media) url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
@@ -157,15 +160,18 @@ export function buildCommunicationToolArgs(
     const k = key.toLowerCase();
     if (/^(to|to_email|recipient|recipient_email|email|email_address|to_address)$/.test(k) && email) args[key] = email;
     else if (/^(to|recipient|to_number|phone|phone_number|to_phone|recipient_phone)$/.test(k) && phone) args[key] = phone;
-    else if (/^(from|from_email|from_address|sender|sender_email)$/.test(k) && sender) args[key] = sender;
-    else if (/^(from_number|sender_number)$/.test(k) && sender) args[key] = sender;
+    else if (/^(channel|channel_id)$/.test(k) && channelId) args[key] = channelId;
+    else if (k === "guild_id" && serverId) args[key] = serverId;
+    else if (k === "server_id" && serverId) args[key] = serverId;
+    else if (k === "team_id" && teamId) args[key] = teamId;
+    else if (k === "group_id" && groupId) args[key] = groupId;
+    else if (k === "chat_id" && chatId) args[key] = chatId;
     else if (/^(subject|subject_line)$/.test(k) && subject) args[key] = subject.slice(0, 300);
     else if (/^(body|message|text|content|description)$/.test(k) && body) args[key] = body.slice(0, 10000);
     else if (/^(title|topic|meeting_title|name)$/.test(k) && title) args[key] = title.slice(0, 300);
     else if (/^(start|start_time|start_datetime|start_date_time)$/.test(k) && start) args[key] = start;
     else if (/^(end|end_time|end_datetime|end_date_time)$/.test(k) && end) args[key] = end;
     else if (/^(timezone|time_zone|time_zone_id)$/.test(k) && timezone) args[key] = timezone;
-    else if (/^(channel|channel_name)$/.test(k) && channel) args[key] = channel;
     else if (/^(file_url|attachment_url|media_url|url)$/.test(k) && explicitUrl) args[key] = explicitUrl.slice(0, 2000);
     else if (/^(template_id|content_template_id)$/.test(k) && templateId) args[key] = templateId;
     else if (/^(message_id|thread_id|thread_ts|chat_id|conversation_id|channel_id|guild_id|server_id|team_id|meeting_id|call_id|recording_id|user_id|participant_id|attendee_id|messaging_service_sid)$/.test(k)) {
@@ -179,14 +185,26 @@ export function buildCommunicationToolArgs(
     if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(email)) missingRequired.push("the exact recipient email address");
     if (!subject) missingRequired.push("the exact email subject");
     if (!body) missingRequired.push("the exact email body");
+    if (["sendgrid", "mailgun", "resend"].includes(normalize(toolkit))) {
+      missingRequired.push("provider-verified sender identity from the connected account; prompt-supplied from addresses are not proof");
+    }
   }
   if (action === "message") {
     if (["whatsapp", "whatsappbusiness", "twilio"].includes(normalize(toolkit)) || /\b(whatsapp|twilio|sms|phone|text message)\b/i.test(text)) {
       if (!/^\+[1-9]\d{7,14}$/.test(phone)) missingRequired.push("the exact recipient phone number in E.164 format");
       missingRequired.push("provider-verified recipient consent status read from the connected provider; prompt text is not proof of opt-in");
       if (/whatsapp/i.test(text) && !templateId && !conversationId) missingRequired.push("an approved WhatsApp template ID or existing conversation ID");
-    } else if (!channel && !exactId("channel id") && !conversationId) {
-      missingRequired.push("the exact channel/chat/thread ID");
+    } else if (normalize(toolkit) === "discord") {
+      if (!serverId) missingRequired.push("the exact Discord server/guild ID");
+      if (!channelId) missingRequired.push("the exact Discord channel ID; channel names are not accepted");
+    } else if (["telegram", "telegrambot"].includes(normalize(toolkit))) {
+      if (!chatId && !groupId && !channelId) missingRequired.push("the exact Telegram bot chat, group or channel ID");
+    } else if (["microsoftteams", "teams"].includes(normalize(toolkit))) {
+      if (!teamId) missingRequired.push("the exact Microsoft Teams team ID");
+      if (!channelId) missingRequired.push("the exact Microsoft Teams channel ID");
+      if (/\bthread\b/i.test(text) && !conversationId) missingRequired.push("the exact Teams thread ID");
+    } else if (!channelId && !conversationId) {
+      missingRequired.push("the exact channel/chat/thread ID; display names are not accepted");
     }
     if (!body) missingRequired.push("the exact message text");
   }
