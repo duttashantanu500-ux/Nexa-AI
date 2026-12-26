@@ -56,6 +56,7 @@ export function ecommerceConnectorPrompt(slug: string): string {
 }
 
 export function getEcommerceAction(text: string): EcommerceAction {
+  if (/\b(draft|write|compose|prepare)\b/.test(t) && !/\b(publish|send|submit)\b/.test(t)) return "unknown";
   const t = String(text || "").toLowerCase();
   if (/\b(list|show|get|fetch|read|search|find|check|review|inspect|summari[sz]e)\b/.test(t) &&
       /\b(products?|listings?|catalog|catalogue|inventory|stock|orders?|receipts?|sales|fulfillments?|variants?|skus?)\b/.test(t)) return "read";
