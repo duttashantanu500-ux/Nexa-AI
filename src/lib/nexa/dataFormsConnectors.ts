@@ -188,6 +188,12 @@ export function buildDataFormsToolArgs(
   if (action === "upload" && !url) missingRequired.push("a provider-supported public file URL (local files have not been uploaded)");
   if (action === "upload" && !path) missingRequired.push("the exact destination folder/path");
   if (action === "upload" && !folderId) missingRequired.push("the exact provider-resolved destination folder ID; a folder path or display name alone is insufficient");
+  if (/\bmove\b/i.test(t)) {
+    if (!fileId && !folderId && !documentId) missingRequired.push("the exact source file, folder or document ID to move");
+    if (!folderId || folderId === fileId || folderId === documentId) {
+      missingRequired.push("the exact provider-resolved destination folder ID, distinct from the source resource ID");
+    }
+  }
   if (action === "schedule") {
     if (!name) missingRequired.push("the exact event or appointment title");
     if (!start || !end) missingRequired.push("the exact start and end date-times");
@@ -205,8 +211,8 @@ export function buildDataFormsToolArgs(
     if (!schemaId && !schemaName) missingRequired.push("the exact database schema ID or name");
     missingRequired.push("provider-confirmed connected project/database/schema scope from a live read; prompt-supplied IDs alone are not proof");
     if (["update", "delete"].includes(action) && sql) {
-      const whereClause = sql.match(/\bwhere\b([\s\S]*)/i)?.[1]?.trim() || "";
-      const hasBoundedKey = /\b(?:id|[a-z0-9_]+_id|uuid|external_key|email|slug)\b\s*(?:=|in\s*\()/i.test(whereClause);
+      const whereClause = sql.match(/\bwhere\b([\s\S]*?)(?:\border\s+by\b|\bgroup\s+by\b|\blimit\b|\breturning\b|;|$)/i)?.[1]?.trim() || "";
+      const hasBoundedKey = /\b(?:id|[a-z0-9_]+_id|uuid|external_key|email|slug)\b\s*(?:=\s*(?:'[^']+'|"[^"]+"|[A-Za-z0-9_-]+)|in\s*\(\s*(?:'[^']+'|"[^"]+"|[A-Za-z0-9_-]+))/i.test(whereClause);
       const hasUnsafePredicate = /\b(?:or|true|false)\b|\b1\s*=\s*1\b|\bis\s+not\s+null\b|--|\/\*/i.test(whereClause);
       if (!hasBoundedKey || hasUnsafePredicate) {
         missingRequired.push("a verifiably bounded key/ID predicate (for example, WHERE id = '123'); broad or tautological WHERE clauses are blocked");

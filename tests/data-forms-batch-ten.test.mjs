@@ -218,3 +218,66 @@ test("SQL scope identifiers never leak into generic resource ID fields", async (
   assert.equal(result.args.schema_id, "public");
   assert.ok(!result.missingRequired.some((item) => item.includes("exact file, folder, form")));
 });
+
+
+test("data resource IDs cannot cross-map and moves require distinct source and destination IDs", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const fileTool = { parameters: { type: "object", properties: {
+    file_id: { type: "string" }, folder_id: { type: "string" }, resource_id: { type: "string" },
+  }, required: [] } };
+  const crossMapped = loaded.buildDataFormsToolArgs(
+    "update folder id: folder_123",
+    fileTool,
+    "dropbox",
+  );
+  assert.equal(crossMapped.args.file_id, undefined);
+  assert.equal(crossMapped.args.folder_id, "folder_123");
+  assert.equal(crossMapped.args.resource_id, "folder_123");
+  const ambiguous = loaded.buildDataFormsToolArgs(
+    "update file id: file_123 folder id: folder_456",
+    { parameters: { type: "object", properties: { resource_id: { type: "string" } }, required: [] } },
+    "dropbox",
+  );
+  assert.equal(ambiguous.args.resource_id, undefined);
+  const missingDestination = loaded.buildDataFormsToolArgs(
+    "move file id: file_123 destination: Archive",
+    fileTool,
+    "dropbox",
+  );
+  assert.ok(missingDestination.missingRequired.some((item) => item.includes("destination folder ID")));
+  const validMove = loaded.buildDataFormsToolArgs(
+    "move file id: file_123 folder id: folder_456 destination: Archive",
+    fileTool,
+    "dropbox",
+  );
+  assert.ok(!validMove.missingRequired.some((item) => item.includes("destination folder ID")));
+});
+
+test("SQL mutation predicates require a concrete key value, not only a column name", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: { query: { type: "string" } }, required: [] } };
+  const incomplete = loaded.buildDataFormsToolArgs(
+    "UPDATE users SET active = false WHERE id = project id: proj_123 database id: db_123 schema id: public",
+    tool,
+    "postgresql",
+  );
+  assert.ok(incomplete.missingRequired.some((item) => item.includes("verifiably bounded key/ID predicate")));
+  const safeShape = loaded.buildDataFormsToolArgs(
+    "UPDATE users SET active = false WHERE id = 'user_123' project id: proj_123 database id: db_123 schema id: public",
+    tool,
+    "postgresql",
+  );
+  assert.ok(!safeShape.missingRequired.some((item) => item.includes("verifiably bounded key/ID predicate")));
+});
