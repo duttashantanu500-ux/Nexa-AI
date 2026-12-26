@@ -177,11 +177,15 @@ export function buildDeveloperToolArgs(
   const owner = text.match(/\b(?:owner|workspace|namespace)\s*[:=]\s*([A-Za-z0-9_.-]{1,100})/i)?.[1] || "";
   const repository = text.match(/\b(?:repository|repo)\s*[:=]\s*([A-Za-z0-9_.-]{1,120})/i)?.[1] || "";
   const project = text.match(/\bproject\s*[:=]\s*([A-Za-z0-9_.-]{1,120})/i)?.[1] || "";
+  const action = getDeveloperAction(text);
+  const searchQuery = text.match(/\b(?:query|search query|search term|filter)\s*[:=]\s*([^\n;]{2,500})/i)?.[1]?.trim() || "";
+  const hasRepositoryScope = Boolean(explicitId("repository id") || (owner && repository));
+  const hasProjectScope = Boolean(explicitId("project id") || explicitId("site id"));
 
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
     if (/^(title|name|summary)$/.test(k) && title) args[key] = title.slice(0, 300);
-    else if (/^(query|search|filter|term|keyword|name_contains)$/.test(k)) args[key] = text.slice(0, 200);
+    else if (/^(query|search|filter|term|keyword|name_contains)$/.test(k) && action === "read" && searchQuery) args[key] = searchQuery.slice(0, 500);
     else if (/^(body|description|content|message|comment|summary)$/.test(k) && body) args[key] = body.slice(0, 8000);
     else if (/^(owner|workspace|namespace|organization|org)$/.test(k) && owner) args[key] = owner;
     else if (/^(repository|repo|repository_name|repo_name)$/.test(k) && repository) args[key] = repository;
@@ -203,7 +207,6 @@ export function buildDeveloperToolArgs(
     } else if (/^(limit|page_size|max_results|per_page)$/.test(k)) args[key] = 10;
   }
 
-  const action = getDeveloperAction(text);
   if (["create", "comment"].includes(action)) {
     const hasTitle = Object.keys(schema.properties).some((key) => /^(title|name|summary)$/i.test(key));
     if (action === "create" && hasTitle && !Object.keys(args).some((key) => /^(title|name|summary)$/i.test(key))) {
@@ -227,11 +230,17 @@ export function buildDeveloperToolArgs(
     }
   }
   if (action === "rollback" && !explicitId("deployment id")) missingRequired.push("the exact deployment ID to roll back");
+  if (action === "rollback" && !hasProjectScope) {
+    missingRequired.push("the exact project or site ID that owns the deployment being rolled back");
+  }
   if (action === "merge" && !explicitId("pull request id") && !explicitId("merge request id") && !explicitId("issue key")) {
     missingRequired.push("the exact pull/merge request ID or issue key");
   }
   if (["update", "delete"].includes(action) && !/\b(?:issue|pull request|merge request|deployment|site|project|collection|tag|repository)\s*(?:id|key)?\s*[:#=]\s*[A-Za-z0-9:_-]{2,120}/i.test(text)) {
     missingRequired.push("the exact resource ID/key to change");
+  }
+  if (["update", "delete", "comment", "merge"].includes(action) && !hasRepositoryScope && !hasProjectScope) {
+    missingRequired.push("the exact workspace/repository or project/site scope for this resource action");
   }
   if (/\b(environment variables?|env vars?|secrets?|tokens?|api keys?|credentials?|private keys?)\b/i.test(text)) {
     missingRequired.push("secret and environment-variable changes are not supported in this workflow; use the provider's secure settings");

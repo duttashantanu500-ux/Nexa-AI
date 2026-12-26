@@ -141,3 +141,61 @@ test("developer creates, comments and deployments require exact resource targets
   );
   assert.ok(deploy.missingRequired.some((item) => item.includes("provider-resolved project or site ID")));
 });
+
+
+test("developer search queries are explicit and never copied from full instructions", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/developerConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    query: { type: "string" }, repository: { type: "string" },
+    owner: { type: "string" }, title: { type: "string" }, body: { type: "string" },
+    deployment_id: { type: "string" }, project_id: { type: "string" },
+  }, required: [] } };
+  const create = loaded.buildDeveloperToolArgs(
+    "create issue owner: acme repo: api title: Bug body: fix it",
+    tool,
+  );
+  assert.equal(create.args.query, undefined);
+  const read = loaded.buildDeveloperToolArgs("search issues query: login timeout", tool);
+  assert.equal(read.args.query, "login timeout");
+  const rollback = loaded.buildDeveloperToolArgs(
+    "rollback deployment id: dpl_123",
+    tool,
+  );
+  assert.ok(rollback.missingRequired.some((item) => item.includes("project or site ID")));
+  const scopedRollback = loaded.buildDeveloperToolArgs(
+    "rollback deployment id: dpl_123 project id: prj_123",
+    tool,
+  );
+  assert.ok(!scopedRollback.missingRequired.some((item) => item.includes("project or site ID")));
+});
+
+test("developer redaction covers nested result objects and common provider credentials", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/developerConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const input = {
+    nested: {
+      token: "ghp_abcdefghijklmnopqrstuvwxyz123456",
+      message: "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456",
+      aws: "AKIA1234567890ABCDEF",
+      text: "api_key=supersecretvalue",
+    },
+    rows: [{ password: "plain-text-secret" }],
+  };
+  const safe = loaded.redactDeveloperOutput(input);
+  assert.equal(safe.nested.token, "[REDACTED]");
+  assert.match(safe.nested.message, /\[REDACTED\]/);
+  assert.match(safe.nested.aws, /\[REDACTED AWS KEY\]/);
+  assert.match(safe.nested.text, /\[REDACTED\]/);
+  assert.equal(safe.rows[0].password, "[REDACTED]");
+});
