@@ -150,6 +150,7 @@ export function buildMarketingToolArgs(
   // User-authored prompt text is never evidence of provider-side consent or suppression status.
   // Until a live provider read is passed into this builder, marketing sends fail closed.
   const audience = labelled("audience") || labelled("segment");
+  const targeting = labelled("targeting") || audience;
   const budgetText = text.match(/\b(?:budget|daily budget|lifetime budget)\s*[:=]\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(USD|EUR|GBP|INR|CAD|AUD)\s*(?:\/|per\s+)?(day|daily|week|month|lifetime)\b/i);
   const bidText = text.match(/\bbid\s*[:=]\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(USD|EUR|GBP|INR|CAD|AUD)\b/i);
   const siteUrl = text.match(/\b(?:site|property|website)\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
@@ -210,6 +211,7 @@ export function buildMarketingToolArgs(
       }
       missingRequired.push("provider-verified opt-in status for the exact audience");
       missingRequired.push("provider-verified suppression/unsubscribe status for the exact audience");
+      missingRequired.push("provider-confirmed recipient count for the exact campaign audience before approval");
     } else if (emailMarketing) {
       if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(email)) missingRequired.push("the exact recipient email address");
       if (!subject) missingRequired.push("the exact email subject");
@@ -229,8 +231,19 @@ export function buildMarketingToolArgs(
     missingRequired.push("provider-verified opt-in status for the exact contact");
     missingRequired.push("provider-verified suppression/unsubscribe status for the exact contact");
   }
-  if (action === "create" && adsProvider && !budgetText) {
-    missingRequired.push("an exact initial budget amount, currency and daily/lifetime period");
+  if (action === "create" && adsProvider) {
+    if (!budgetText) missingRequired.push("an exact initial budget amount, currency and daily/lifetime period");
+    if (!exactId("account id") && !exactId("customer account id") && !exactId("ad account id")) {
+      missingRequired.push("the exact provider-resolved ad account/customer account ID");
+    }
+    if (!exactId("audience id") && !targeting) {
+      missingRequired.push("the exact audience ID or explicit targeting criteria");
+    }
+    const hasTargetingField = Object.keys(schema.properties).some((key) =>
+      /^(targeting|targeting_spec|targeting_options|audience_spec|targeting_criteria|audience_id)$/i.test(key)
+    );
+    if (!hasTargetingField) missingRequired.push("a provider tool schema that supports explicit audience/targeting fields");
+    if (budgetText && Number(budgetText[1]) <= 0) missingRequired.push("a positive initial ad budget greater than zero");
   }
   if (action === "create" && adsProvider && !exactId("ad account id") && !exactId("account id") && !exactId("customer account id")) {
     missingRequired.push("the exact provider-resolved advertising account ID where the new campaign/ad will be created");

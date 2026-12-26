@@ -269,7 +269,7 @@ test("SQL mutation predicates require a concrete key value, not only a column na
   const loaded = await import(moduleUrl);
   const tool = { parameters: { type: "object", properties: { query: { type: "string" } }, required: [] } };
   const incomplete = loaded.buildDataFormsToolArgs(
-    "UPDATE users SET active = false WHERE id = project id: proj_123 database id: db_123 schema id: public",
+    "UPDATE users SET active = false WHERE id; project id: proj_123 database id: db_123 schema id: public",
     tool,
     "postgresql",
   );

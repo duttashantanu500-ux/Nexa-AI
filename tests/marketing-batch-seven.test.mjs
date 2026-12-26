@@ -190,3 +190,58 @@ test("ad budget changes require exact account, target and supported period", asy
   assert.ok(!scoped.missingRequired.some((item) => item.includes("campaign, ad set or ad group ID")));
   assert.ok(!scoped.missingRequired.some((item) => item.includes("daily or lifetime")));
 });
+
+
+test("marketing intent and tool scoring distinguish drafts from live campaign actions", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/marketingConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getMarketingAction("draft an ad"), "unknown");
+  assert.equal(loaded.getMarketingAction("write campaign copy"), "unknown");
+  assert.equal(loaded.getMarketingAction("prepare a newsletter"), "unknown");
+  assert.equal(loaded.getMarketingAction("create an ad campaign"), "create");
+  assert.equal(loaded.getMarketingAction("launch campaign"), "send_campaign");
+  assert.equal(loaded.getMarketingAction("set daily budget"), "budget");
+  assert.equal(loaded.getMarketingAction("pause campaign"), "pause");
+  const readTool = { slug: "list_campaigns", name: "List campaigns", description: "search and list campaigns" };
+  const sendTool = { slug: "send_campaign", name: "Send campaign", description: "launch campaign newsletter" };
+  assert.ok(loaded.scoreMarketingTool("mailchimp", "show campaigns", readTool) > 0);
+  assert.ok(loaded.scoreMarketingTool("mailchimp", "launch campaign", sendTool) > 0);
+  assert.equal(loaded.scoreMarketingTool("mailchimp", "draft a newsletter", sendTool), -100);
+});
+
+test("marketing ad creation requires account, budget and explicit targeting support", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/marketingConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    name: { type: "string" }, budget: { type: "number" }, currency: { type: "string" },
+    period: { type: "string" }, account_id: { type: "string" }, targeting_spec: { type: "string" },
+  }, required: [] } };
+  const unscoped = loaded.buildMarketingToolArgs(
+    "create ad campaign name: Brand Launch budget: 50 USD daily targeting: women in US",
+    tool,
+    "googleads",
+  );
+  assert.ok(unscoped.missingRequired.some((item) => item.includes("ad account/customer account ID")));
+  const scoped = loaded.buildMarketingToolArgs(
+    "create ad campaign name: Brand Launch account id: act_123 budget: 50 USD daily targeting: women in US",
+    tool,
+    "googleads",
+  );
+  assert.ok(!scoped.missingRequired.some((item) => item.includes("ad account/customer account ID")));
+  const unsupportedCurrency = loaded.buildMarketingToolArgs(
+    "set campaign budget: 50 BTC daily campaign id: camp_123",
+    tool,
+    "googleads",
+  );
+  assert.ok(unsupportedCurrency.missingRequired.some((item) => item.includes("exact numeric budget or bid amount")));
+});
