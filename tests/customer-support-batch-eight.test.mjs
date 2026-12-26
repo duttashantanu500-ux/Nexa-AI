@@ -167,3 +167,50 @@ test("support ticket, case, conversation and chat IDs map only to matching field
   assert.equal(ambiguous.args.resource_id, undefined);
   assert.ok(ambiguous.missingRequired.some((item) => item.includes("exact ticket, case, conversation or issue ID")));
 });
+
+
+test("support assignee names are not mistaken for provider IDs", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/customerSupportConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    ticket_id: { type: "string" }, assignee_id: { type: "string" }, priority: { type: "string" },
+  }, required: [] } };
+  const nameOnly = loaded.buildCustomerSupportToolArgs(
+    "assign ticket id: ticket_123 assignee: Alex priority: high",
+    tool,
+  );
+  assert.equal(nameOnly.args.assignee_id, undefined);
+  assert.ok(nameOnly.missingRequired.some((item) => item.includes("provider-resolved agent or assignee ID")));
+  const exact = loaded.buildCustomerSupportToolArgs(
+    "assign ticket id: ticket_123 assignee id: usr_123 priority: high",
+    tool,
+  );
+  assert.equal(exact.args.assignee_id, "usr_123");
+  assert.ok(!exact.missingRequired.some((item) => item.includes("provider-resolved agent or assignee ID")));
+});
+
+test("support replies fail closed when the tool schema cannot encode visibility", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/customerSupportConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const noVisibility = loaded.buildCustomerSupportToolArgs(
+    "send public customer reply ticket id: ticket_123 reply: Thanks for reaching out",
+    { parameters: { type: "object", properties: { ticket_id: { type: "string" }, body: { type: "string" } }, required: [] } },
+  );
+  assert.ok(noVisibility.missingRequired.some((item) => item.includes("cannot safely express this visibility")));
+  const privateNote = loaded.buildCustomerSupportToolArgs(
+    "send private internal note ticket id: ticket_123 note: Check refund status",
+    { parameters: { type: "object", properties: { ticket_id: { type: "string" }, body: { type: "string" }, is_public: { type: "boolean" } }, required: [] } },
+  );
+  assert.equal(privateNote.args.is_public, false);
+  assert.ok(!privateNote.missingRequired.some((item) => item.includes("cannot safely express this visibility")));
+});
