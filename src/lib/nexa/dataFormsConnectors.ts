@@ -166,8 +166,13 @@ export function buildDataFormsToolArgs(
   }
   if (["supabase", "postgresql", "mysql"].includes(toolkit) && ["create", "update", "delete"].includes(action)) {
     if (!sql) missingRequired.push("the exact SQL statement or provider query");
-    if (["update", "delete"].includes(action) && sql && !/\bwhere\b/i.test(sql)) {
-      missingRequired.push("a bounded WHERE clause so only the intended rows are affected");
+    if (["update", "delete"].includes(action) && sql) {
+      const whereClause = sql.match(/\bwhere\b([\s\S]*)/i)?.[1]?.trim() || "";
+      const hasBoundedKey = /\b(?:id|[a-z0-9_]+_id|uuid|external_key|email|slug)\b\s*(?:=|in\s*\()/i.test(whereClause);
+      const hasUnsafePredicate = /\b(?:or|true|false)\b|\b1\s*=\s*1\b|\bis\s+not\s+null\b|--|\/\*/i.test(whereClause);
+      if (!hasBoundedKey || hasUnsafePredicate) {
+        missingRequired.push("a verifiably bounded key/ID predicate (for example, WHERE id = '123'); broad or tautological WHERE clauses are blocked");
+      }
     }
     if (/\b(drop|truncate|alter|grant|revoke|create\s+table|create\s+schema|create\s+policy|drop\s+policy|row\s+level\s+security)\b/i.test(t)) {
       missingRequired.push("schema, permission, policy and destructive SQL changes are blocked in this workflow");
