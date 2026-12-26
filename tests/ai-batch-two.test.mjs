@@ -102,6 +102,10 @@ test("AI intent separates video generation and voice cloning from image/audio ge
   const imageTool = { slug: "image_generation", name: "Generate image", description: "image generation" };
   assert.ok(loaded.scoreAiTool("replicate", "generate a video clip", videoTool) > 0);
   assert.equal(loaded.scoreAiTool("replicate", "generate a video clip", imageTool), -30);
+  const genericVoiceTool = { slug: "create_voice", name: "Create voice", description: "voice generation" };
+  const cloneVoiceTool = { slug: "clone_voice", name: "Clone voice", description: "voice cloning" };
+  assert.equal(loaded.scoreAiTool("elevenlabs", "clone my voice", genericVoiceTool), -30);
+  assert.ok(loaded.scoreAiTool("elevenlabs", "clone my voice", cloneVoiceTool) > 0);
 });
 
 test("AI media URLs are modality-specific and voice cloning fails closed without verified consent", async () => {

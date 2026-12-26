@@ -113,10 +113,10 @@ export function scoreAiTool(
   const actionPatterns: Record<Exclude<AiAction, "unknown">, RegExp> = {
     read: /\b(list|get|fetch|search|find|retrieve|models?|voices?|versions?|status|usage|credits?)\b/i,
     generate_text: /\b(generate|completion|response|chat|message|inference|prediction|run model)\b/i,
-    generate_image: /\b(image|picture|illustration|artwork|generation|prediction|run model)\b/i,
-    generate_video: /\b(video|clip|animation|motion|generation|prediction)\b/i,
+    generate_image: /\b(image|picture|illustration|artwork)\b/i,
+    generate_video: /\b(video|clip|animation|motion)\b/i,
     generate_audio: /\b(audio|speech|text.to.speech|voice|synthesize|generation)\b/i,
-    clone_voice: /\b(clone|cloning|replicate|replication|voice)\b/i,
+    clone_voice: /\b(clone|cloning|replicate|replication)\b/i,
     transcribe: /\b(transcrib|speech.to.text|audio.to.text|recognition)\b/i,
     embed: /\b(embed|vector|rerank|similarity)\b/i,
     train: /\b(fine.tun|train|training|create model|custom model)\b/i,
