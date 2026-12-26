@@ -90,3 +90,25 @@ test("support draft-only requests stay out of provider write actions", async () 
   assert.equal(loaded.getCustomerSupportAction("write a reply"), "unknown");
   assert.notEqual(loaded.getCustomerSupportAction("send a reply to the customer"), "unknown");
 });
+
+
+test("support reply tool scoring fails closed when public/private visibility does not match", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/customerSupportConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const privateRequest = "add private internal note ticket id: 123 body: follow up tomorrow";
+  const publicRequest = "send public customer-visible reply ticket id: 123 body: we are investigating";
+  const privateTool = { slug: "create_internal_note", name: "Create internal note", description: "private internal note" };
+  const publicTool = { slug: "send_public_reply", name: "Send public reply", description: "public customer-visible reply" };
+  const ambiguousTool = { slug: "add_comment", name: "Add comment", description: "add a comment to a ticket" };
+  assert.ok(loaded.scoreCustomerSupportTool("zendesk", privateRequest, privateTool) > 0);
+  assert.equal(loaded.scoreCustomerSupportTool("zendesk", privateRequest, publicTool), -100);
+  assert.equal(loaded.scoreCustomerSupportTool("zendesk", privateRequest, ambiguousTool), -100);
+  assert.ok(loaded.scoreCustomerSupportTool("zendesk", publicRequest, publicTool) > 0);
+  assert.equal(loaded.scoreCustomerSupportTool("zendesk", publicRequest, privateTool), -100);
+  assert.equal(loaded.scoreCustomerSupportTool("zendesk", publicRequest, ambiguousTool), -100);
+});
