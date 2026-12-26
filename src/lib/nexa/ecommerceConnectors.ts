@@ -118,8 +118,13 @@ export function buildEcommerceToolArgs(
   const args: Record<string, unknown> = {};
   const t = String(text || "");
   const lower = t.toLowerCase();
-  const productId = t.match(/\b(?:product|listing|item|variant|sku)(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
-  const orderId = t.match(/\b(?:order|receipt|purchase)(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const productId = t.match(/\bproduct(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const listingId = t.match(/\blisting(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const itemId = t.match(/\bitem(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const variantId = t.match(/\bvariant(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const orderId = t.match(/\border(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const receiptId = t.match(/\breceipt(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const purchaseId = t.match(/\bpurchase(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
   const sku = t.match(/\bsku\s*[:#=]\s*([A-Za-z0-9:_-]{2,100})/i)?.[1];
   const title = t.match(/\b(?:title|product name)\s*[:=]\s*["']?([^"\n,;]{2,200})/i)?.[1]?.trim();
   const description = t.match(/\bdescription\s*[:=]\s*([\s\S]{3,3000})/i)?.[1]?.trim();
@@ -136,8 +141,13 @@ export function buildEcommerceToolArgs(
 
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
-    if (/^(product_id|listing_id|item_id|variant_id|resource_id)$/.test(k) && productId) args[key] = productId;
-    else if (/^(order_id|receipt_id|purchase_id)$/.test(k) && orderId) args[key] = orderId;
+    if (k === "product_id" && productId) args[key] = productId;
+    else if (k === "listing_id" && listingId) args[key] = listingId;
+    else if (k === "item_id" && itemId) args[key] = itemId;
+    else if (k === "variant_id" && variantId) args[key] = variantId;
+    else if (k === "order_id" && orderId) args[key] = orderId;
+    else if (k === "receipt_id" && receiptId) args[key] = receiptId;
+    else if (k === "purchase_id" && purchaseId) args[key] = purchaseId;
     else if (/^(sku|seller_sku)$/.test(k) && sku) args[key] = sku;
     else if (/^(title|name|product_name)$/.test(k) && title) args[key] = title.slice(0, 200);
     else if (/^(description|body|content)$/.test(k) && description) args[key] = description.slice(0, 3000);
@@ -155,7 +165,7 @@ export function buildEcommerceToolArgs(
 
   const missingRequired = schema.required.filter((key) => args[key] === undefined);
   const action = getEcommerceAction(text);
-  if (["update_product", "inventory"].includes(action) && !productId && !sku) {
+  if (["update_product", "inventory"].includes(action) && !productId && !listingId && !itemId && !variantId && !sku) {
     missingRequired.push("the exact product, variant or seller SKU identifier");
   }
   if (action === "create_product") {
