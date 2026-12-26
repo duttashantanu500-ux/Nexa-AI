@@ -281,3 +281,32 @@ test("SQL mutation predicates require a concrete key value, not only a column na
   );
   assert.ok(!safeShape.missingRequired.some((item) => item.includes("verifiably bounded key/ID predicate")));
 });
+
+
+test("data and file resource names or paths are never accepted as provider IDs", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    file_id: { type: "string" }, folder_id: { type: "string" }, resource_id: { type: "string" },
+  }, required: [] } };
+  const displayName = loaded.buildDataFormsToolArgs(
+    "move file id: file_123 to destination folder: Archive",
+    tool,
+    "dropbox",
+  );
+  assert.equal(displayName.args.folder_id, undefined);
+  assert.ok(displayName.missingRequired.some((item) => item.includes("destination folder ID")));
+  const exactIds = loaded.buildDataFormsToolArgs(
+    "move file id: file_123 destination folder id: folder_456",
+    tool,
+    "dropbox",
+  );
+  assert.equal(exactIds.args.file_id, "file_123");
+  assert.equal(exactIds.args.folder_id, "folder_456");
+  assert.ok(!exactIds.missingRequired.some((item) => item.includes("destination folder ID")));
+});

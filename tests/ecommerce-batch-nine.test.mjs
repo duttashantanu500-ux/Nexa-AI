@@ -217,3 +217,33 @@ test("Amazon and Magento writes require exact store and marketplace context", as
   assert.ok(magento.missingRequired.some((item) => item.includes("Magento store view ID")));
   assert.ok(magento.missingRequired.some((item) => item.includes("Magento inventory source code")));
 });
+
+
+test("e-commerce resource identifiers require explicit typed IDs and never cross-map", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/ecommerceConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    product_id: { type: "string" }, variant_id: { type: "string" }, order_id: { type: "string" },
+    listing_id: { type: "string" }, item_id: { type: "string" }, purchase_id: { type: "string" },
+  }, required: [] } };
+  const namesOnly = loaded.buildEcommerceToolArgs(
+    "update product: Winter jacket variant: Blue large",
+    tool,
+    "shopify",
+  );
+  assert.equal(namesOnly.args.product_id, undefined);
+  assert.equal(namesOnly.args.variant_id, undefined);
+  const typed = loaded.buildEcommerceToolArgs(
+    "update product id: prod_123 variant id: var_456",
+    tool,
+    "shopify",
+  );
+  assert.equal(typed.args.product_id, "prod_123");
+  assert.equal(typed.args.variant_id, "var_456");
+  assert.equal(typed.args.order_id, undefined);
+});

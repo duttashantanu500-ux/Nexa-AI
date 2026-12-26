@@ -222,3 +222,26 @@ test("developer exact ID parser recognizes project and deployment scopes", async
   assert.equal(rollback.args.project_id, "prj_123");
   assert.equal(rollback.missingRequired.length, 0);
 });
+
+
+test("developer reads require an exact workspace, repository or project scope", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/developerConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    query: { type: "string" }, owner: { type: "string" }, repository: { type: "string" },
+  }, required: [] } };
+  const unscoped = loaded.buildDeveloperToolArgs("search issues query: login timeout", tool);
+  assert.ok(unscoped.missingRequired.some((item) => item.includes("exact workspace/repository or project/site scope")));
+  const scoped = loaded.buildDeveloperToolArgs(
+    "search issues owner: acme repo: api query: login timeout",
+    tool,
+  );
+  assert.equal(scoped.args.owner, "acme");
+  assert.equal(scoped.args.repository, "api");
+  assert.ok(!scoped.missingRequired.some((item) => item.includes("exact workspace/repository or project/site scope")));
+});

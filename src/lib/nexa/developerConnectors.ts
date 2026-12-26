@@ -239,8 +239,8 @@ export function buildDeveloperToolArgs(
   if (["update", "delete"].includes(action) && !/\b(?:issue|pull request|merge request|deployment|site|project|collection|tag|repository)\s*(?:id|key)?\s*[:#=]\s*[A-Za-z0-9:_-]{2,120}/i.test(text)) {
     missingRequired.push("the exact resource ID/key to change");
   }
-  if (["update", "delete", "comment", "merge"].includes(action) && !hasRepositoryScope && !hasProjectScope) {
-    missingRequired.push("the exact workspace/repository or project/site scope for this resource action");
+  if (action !== "unknown" && !hasRepositoryScope && !hasProjectScope) {
+    missingRequired.push("the exact workspace/repository or project/site scope for this action; queries and display names alone are insufficient");
   }
   if (/\b(environment variables?|env vars?|secrets?|tokens?|api keys?|credentials?|private keys?)\b/i.test(text)) {
     missingRequired.push("secret and environment-variable changes are not supported in this workflow; use the provider's secure settings");
