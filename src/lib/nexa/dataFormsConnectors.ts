@@ -50,8 +50,8 @@ export function dataFormsConnectorPrompt(slug: string): string {
 }
 
 export function getDataFormsAction(text: string, toolkit = ""): DataFormsAction {
-  if (/\b(draft|write|compose|prepare)\b/.test(t) && !/\b(publish|send|submit)\b/.test(t)) return "unknown";
   const t = String(text || "").toLowerCase();
+  if (/\b(draft|write|compose|prepare)\b/.test(t) && !/\b(publish|send|submit)\b/.test(t)) return "unknown";
   if (/\b(drop|truncate|alter table|grant|revoke|create policy|drop policy|row level security|rls|auth settings|change password|rotate key)\b/.test(t)) return "delete";
   if (/\b(list|show|get|fetch|read|search|find|check|review|inspect|summari[sz]e|describe)\b/.test(t) &&
       /\b(tables?|schemas?|columns?|rows?|records?|data|files?|folders?|forms?|responses?|events?|availability|tasks?|projects?|buckets?|collections?|documents?)\b/.test(t)) return "read";
