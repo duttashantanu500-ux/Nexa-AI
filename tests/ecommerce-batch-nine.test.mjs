@@ -22,7 +22,7 @@ test("store rules protect variants, marketplace context, inventory and order ope
   const commerce = await source("src/lib/nexa/ecommerceConnectors.ts");
   assert.ok(commerce.includes("Product IDs and variant IDs are not interchangeable"));
   assert.ok(commerce.includes("seller SKU"));
-  assert.ok(commerce.includes("exact inventory location"));
+  assert.ok(commerce.includes("provider-resolved inventory location ID"));
   assert.ok(commerce.toLowerCase().includes("never assume a full refund or stock quantity"));
   assert.ok(commerce.includes("Never perform bulk product, inventory, refund or order operations"));
   assert.ok(commerce.includes("Never claim an order shipped, refund issued"));
@@ -42,7 +42,7 @@ test("e-commerce arguments are schema-limited and require exact identifiers and 
   assert.ok(commerce.includes("schema.required.filter"));
   assert.ok(commerce.includes("the exact product, variant or seller SKU identifier"));
   assert.ok(commerce.includes("the exact order or receipt ID"));
-  assert.ok(commerce.includes("the exact inventory location or source ID"));
+  assert.ok(commerce.includes("the provider-resolved inventory location ID or source ID"));
   assert.ok(commerce.includes("the exact shipment tracking number"));
   assert.ok(commerce.includes("a positive exact refund amount and currency"));
   assert.ok(commerce.includes("the reason for the refund"));
