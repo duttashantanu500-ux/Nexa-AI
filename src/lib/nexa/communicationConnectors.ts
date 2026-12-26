@@ -60,6 +60,7 @@ export type CommunicationAction = "read" | "send" | "message" | "call" | "schedu
 
 export function getCommunicationAction(text: string): CommunicationAction {
   const t = String(text || "").toLowerCase();
+  if (/\b(draft|write|compose|prepare)\b/.test(t) && /\b(reply|email|message|post)\b/.test(t) && !/\b(send|forward|publish)\b/.test(t)) return "unknown";
   const explicit = /\b(send|forward|reply|post|dial|invite|schedule|create|book|update|edit|modify|delete|remove|cancel|reschedule|join|start)\b/.test(t) || /^\s*(?:please\s+)?call\b/.test(t);
   if (!explicit && /\b(draft|write|compose|prepare|outline|summarize|brainstorm|review|explain|suggest|plan)\b/.test(t)) return "unknown";
   if (/\b(schedule|create|book|reschedule)\b/.test(t) && /\b(meeting|zoom|meet|calendar|appointment|session|call)\b/.test(t)) return "schedule";
