@@ -100,6 +100,8 @@ test("developer draft comments and draft descriptions never become provider writ
   const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
   const loaded = await import(moduleUrl);
   assert.equal(loaded.getDeveloperAction("draft a comment on issue id: 123"), "unknown");
+  assert.equal(loaded.getDeveloperAction("create a draft PR description"), "unknown");
+  assert.equal(loaded.getDeveloperAction("create a draft commit message"), "unknown");
   assert.equal(loaded.getDeveloperAction("write a pull request description"), "unknown");
   assert.equal(loaded.getDeveloperAction("prepare a Jira update"), "unknown");
   assert.equal(loaded.getDeveloperAction("add a comment to issue id: 123"), "comment");

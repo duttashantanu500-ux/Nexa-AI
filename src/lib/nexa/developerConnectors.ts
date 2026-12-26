@@ -83,7 +83,7 @@ export type DeveloperAction = "read" | "create" | "update" | "delete" | "comment
 
 export function getDeveloperAction(text: string): DeveloperAction {
   const t = String(text || "").toLowerCase();
-  const hasExplicitWriteVerb = /\b(create|open|file|submit|add|post|send|publish|push|deploy|merge|run|trigger|delete|remove|rollback|roll back)\b/.test(t);
+  const hasExplicitWriteVerb = /\b(submit|add|post|send|publish|push|deploy|merge|run|trigger|delete|remove|rollback|roll back)\b/.test(t);
   if (/\b(draft|write|prepare|compose|outline)\b/.test(t) && !hasExplicitWriteVerb) return "unknown";
   const explicit = /\b(create|open|file|submit|update|edit|change|modify|delete|remove|comment|promote|revert|run|trigger|push|publish|transition|assign|resolve|ignore|close|set|configure)\b/.test(t) ||
     /\bmerge\s+(?:pr|pull request|mr|merge request)\b/.test(t) ||
