@@ -77,3 +77,16 @@ test("support writes require approval and read requests use only safe live tools
   assert.ok(read.includes("scoreCustomerSupportTool(match.toolkit, message, b)"));
   assert.ok(exec.includes("isCustomerSupportConnector(toolkit)"));
 });
+
+test("support draft-only requests stay out of provider write actions", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/customerSupportConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getCustomerSupportAction("draft a reply to the customer"), "unknown");
+  assert.equal(loaded.getCustomerSupportAction("write a reply"), "unknown");
+  assert.notEqual(loaded.getCustomerSupportAction("send a reply to the customer"), "unknown");
+});
