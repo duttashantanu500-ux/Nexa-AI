@@ -112,3 +112,29 @@ test("support reply tool scoring fails closed when public/private visibility doe
   assert.equal(loaded.scoreCustomerSupportTool("zendesk", publicRequest, privateTool), -100);
   assert.equal(loaded.scoreCustomerSupportTool("zendesk", publicRequest, ambiguousTool), -100);
 });
+
+
+test("support assignment requires an exact provider agent ID, not a free-text name", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/customerSupportConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    ticket_id: { type: "string" }, assignee_id: { type: "string" },
+  }, required: ["ticket_id", "assignee_id"] } };
+  const nameOnly = loaded.buildCustomerSupportToolArgs(
+    "assign ticket id: ticket_123 to John Smith",
+    tool,
+  );
+  assert.equal(nameOnly.args.assignee_id, undefined);
+  assert.ok(nameOnly.missingRequired.some((item) => item.includes("provider-resolved agent or assignee ID")));
+  const exactId = loaded.buildCustomerSupportToolArgs(
+    "assign ticket id: ticket_123 assignee id: agent_456",
+    tool,
+  );
+  assert.equal(exactId.args.assignee_id, "agent_456");
+  assert.equal(exactId.missingRequired.length, 0);
+});
