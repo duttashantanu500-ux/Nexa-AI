@@ -88,3 +88,33 @@ test("data and forms draft-only requests stay out of provider write actions", as
   assert.equal(loaded.getDataFormsAction("write a task description", "googleforms"), "unknown");
   assert.notEqual(loaded.getDataFormsAction("publish a form", "googleforms"), "unknown");
 });
+
+
+test("database writes reject tautological and unbounded WHERE clauses", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } };
+  const tautology = loaded.buildDataFormsToolArgs(
+    "UPDATE users SET active = false WHERE 1=1",
+    tool,
+    "supabase",
+  );
+  assert.ok(tautology.missingRequired.some((item) => item.includes("verifiably bounded key/ID predicate")));
+  const broad = loaded.buildDataFormsToolArgs(
+    "DELETE FROM users WHERE id IS NOT NULL",
+    tool,
+    "postgresql",
+  );
+  assert.ok(broad.missingRequired.some((item) => item.includes("verifiably bounded key/ID predicate")));
+  const bounded = loaded.buildDataFormsToolArgs(
+    "UPDATE users SET active = false WHERE id = 'user_123'",
+    tool,
+    "supabase",
+  );
+  assert.ok(!bounded.missingRequired.some((item) => item.includes("verifiably bounded key/ID predicate")));
+});
