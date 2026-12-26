@@ -131,11 +131,13 @@ export function scoreSocialTool(
 
 export function buildSocialToolArgs(
   text: string,
-  tool: { parameters?: unknown }
+  tool: { parameters?: unknown },
+  toolkit = ""
 ): { args: Record<string, unknown>; missingRequired: string[]; schemaAvailable: boolean } {
   const schema = schemaFrom(tool);
   const args: Record<string, unknown> = {};
   const missingRequired: string[] = [];
+  const toolkitKey = String(toolkit || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const explicitUrlFor = (labels: string[]) => {
     for (const label of labels) {
       const pattern = label.split(" ").join("[_\\s-]+");
@@ -174,7 +176,7 @@ export function buildSocialToolArgs(
       const value = explicitUrlFor(["url"]);
       if (value) args[key] = value.slice(0, 2000);
     }
-    else if (/^(post_id|tweet_id|thread_id|video_id|pin_id|comment_id|message_id|board_id|page_id|organization_id|channel_id|account_id|media_id|recipient_id|user_id)$/.test(k)) {
+    else if (/^(post_id|tweet_id|thread_id|video_id|pin_id|comment_id|message_id|board_id|page_id|organization_id|channel_id|account_id|instagram_user_id|ig_user_id|facebook_page_id|media_id|recipient_id|user_id)$/.test(k)) {
       const label = k.replace(/_/g, " ");
       const value = explicitId(label);
       if (value) args[key] = value;
@@ -191,8 +193,23 @@ export function buildSocialToolArgs(
   const action = getSocialAction(text);
   if (action === "post" || action === "schedule") {
     const hasBodyField = Object.keys(schema.properties).some((key) => /^(text|content|body|message|caption|description|comment_text|post_text)$/i.test(key));
-    if (hasBodyField && !Object.keys(args).some((key) => /^(text|content|body|message|caption|description|comment_text|post_text)$/i.test(key))) {
+    if (!hasBodyField) missingRequired.push("a provider tool schema with an explicit post text/caption/content field");
+    else if (!Object.keys(args).some((key) => /^(text|content|body|message|caption|description|comment_text|post_text)$/i.test(key))) {
       missingRequired.push("the exact post text or caption");
+    }
+    const destinationChecks: Record<string, { labels: string[]; message: string }> = {
+      instagram: { labels: ["account id", "page id", "instagram user id", "ig user id"], message: "the exact Instagram account/page ID for this destination" },
+      facebook: { labels: ["page id", "facebook page id"], message: "the exact Facebook Page ID for this destination" },
+      linkedin: { labels: ["organization id", "user id"], message: "the exact LinkedIn organization or member ID for this destination" },
+      youtube: { labels: ["channel id"], message: "the exact YouTube channel ID for this destination" },
+      pinterest: { labels: ["board id"], message: "the exact Pinterest board ID for this destination" },
+      tiktok: { labels: ["account id", "user id"], message: "the exact TikTok account/user ID for this destination" },
+      twitter: { labels: ["account id", "user id"], message: "the exact X/Twitter account/user ID for this destination" },
+      x: { labels: ["account id", "user id"], message: "the exact X/Twitter account/user ID for this destination" },
+    };
+    const destination = destinationChecks[toolkitKey];
+    if (destination && !destination.labels.some((label) => explicitId(label))) {
+      missingRequired.push(destination.message);
     }
     if (/\b(photo|image|picture|video|clip|reel|short)\b/i.test(text) || /\[Temporary attachments/i.test(text)) {
       const hasMediaUrl = Object.keys(args).some((key) => /^(media_url|image_url|video_url|url)$/i.test(key));
@@ -206,7 +223,8 @@ export function buildSocialToolArgs(
     const hasBodyValue = Object.keys(args).some((key) =>
       /^(text|content|body|message|caption|description|comment_text|post_text)$/i.test(key)
     );
-    if (hasBodyField && !hasBodyValue) missingRequired.push("the exact text to send");
+    if (!hasBodyField) missingRequired.push("a provider tool schema with an explicit message/comment/reply text field");
+    else if (!hasBodyValue) missingRequired.push("the exact text to send");
   }
   if ((action === "comment" || action === "reply") && !/\b(?:post|tweet|thread|video|pin|comment)\s*(?:id)?\s*[:#=]\s*[A-Za-z0-9:_-]{3,120}/i.test(text)) {
     missingRequired.push("the exact target post/comment ID");

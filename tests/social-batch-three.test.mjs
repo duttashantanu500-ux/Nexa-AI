@@ -94,3 +94,39 @@ test("social draft updates stay in chat unless an external action is explicit", 
   assert.equal(loaded.getSocialAction("update my Instagram profile bio"), "update");
   assert.equal(loaded.getSocialAction("publish this Instagram post"), "post");
 });
+
+
+test("social posts require a content-capable schema and platform-specific destination IDs", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/socialConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const noContent = loaded.buildSocialToolArgs(
+    "publish Instagram post caption: Launch day",
+    { parameters: { type: "object", properties: { account_id: { type: "string" } }, required: [] } },
+    "instagram",
+  );
+  assert.ok(noContent.missingRequired.some((item) => item.includes("explicit post text/caption/content field")));
+  const missingDestination = loaded.buildSocialToolArgs(
+    "publish Instagram post caption: Launch day",
+    { parameters: { type: "object", properties: { caption: { type: "string" }, account_id: { type: "string" } }, required: [] } },
+    "instagram",
+  );
+  assert.ok(missingDestination.missingRequired.some((item) => item.includes("exact Instagram account/page ID")));
+  const exactDestination = loaded.buildSocialToolArgs(
+    "publish Instagram post account id: ig_123 caption: Launch day",
+    { parameters: { type: "object", properties: { caption: { type: "string" }, account_id: { type: "string" } }, required: [] } },
+    "instagram",
+  );
+  assert.equal(exactDestination.args.account_id, "ig_123");
+  assert.ok(!exactDestination.missingRequired.some((item) => item.includes("exact Instagram account/page ID")));
+  const linkedin = loaded.buildSocialToolArgs(
+    "publish LinkedIn post caption: Launch day",
+    { parameters: { type: "object", properties: { caption: { type: "string" }, organization_id: { type: "string" } }, required: [] } },
+    "linkedin",
+  );
+  assert.ok(linkedin.missingRequired.some((item) => item.includes("exact LinkedIn organization")));
+});

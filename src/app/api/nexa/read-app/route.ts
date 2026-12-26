@@ -367,7 +367,7 @@ export async function POST(req: NextRequest) {
           error: "This social connection did not expose a matching safe read action.",
         }, { status: 404 });
       }
-      const prepared = buildSocialToolArgs(message, best);
+      const prepared = buildSocialToolArgs(message, best, match.toolkit);
       if (!prepared.schemaAvailable || prepared.missingRequired.length) {
         return NextResponse.json({
           ok: false,

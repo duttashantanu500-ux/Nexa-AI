@@ -644,7 +644,7 @@ export async function buildExecutionPlan(params: {
           needsClarification = "This social connection did not expose a matching safe read action. I won't select a publishing or moderation tool for a read request.";
           continue;
         }
-        const preparedSocial = buildSocialToolArgs(text, socialTool);
+        const preparedSocial = buildSocialToolArgs(text, socialTool, app.slug);
         if (!preparedSocial.schemaAvailable || preparedSocial.missingRequired.length) {
           needsClarification = "This social read action needs: " + preparedSocial.missingRequired.join(", ") + ".";
           continue;
@@ -1212,7 +1212,7 @@ export async function buildExecutionPlan(params: {
         needsClarification = "This connected social account did not expose a matching live action for that operation. I won't guess a provider tool or switch to another connector.";
         continue;
       }
-      const prepared = buildSocialToolArgs(text, tool);
+      const prepared = buildSocialToolArgs(text, tool, app.slug);
       if (!prepared.schemaAvailable) {
         needsClarification = "I found a possible social action, but its live input schema could not be verified. Nothing has been staged.";
         continue;
