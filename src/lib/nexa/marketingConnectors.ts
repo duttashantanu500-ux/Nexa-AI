@@ -201,9 +201,12 @@ export function buildMarketingToolArgs(
   if (action === "send_campaign") {
     const isEmailCampaign = /\b(campaign|newsletter|broadcast)\b/i.test(text);
     if (emailMarketing && isEmailCampaign) {
-      if (!exactId("campaign id") && !name) missingRequired.push("the exact campaign ID or campaign name");
-      if (!audience && !exactId("audience id") && !exactId("segment id") && !exactId("list id")) {
-        missingRequired.push("the exact audience/segment/list ID");
+      if (!exactId("campaign id")) missingRequired.push("the exact provider campaign ID; a campaign name alone is not a safe target");
+      if (!exactId("audience id") && !exactId("segment id") && !exactId("list id")) {
+        missingRequired.push("the exact provider audience/segment/list ID; a display name alone is not a safe target");
+      }
+      if (!exactId("account id") && !exactId("customer account id") && !exactId("ad account id")) {
+        missingRequired.push("the exact connected provider account ID");
       }
       missingRequired.push("provider-verified opt-in status for the exact audience");
       missingRequired.push("provider-verified suppression/unsubscribe status for the exact audience");
@@ -213,8 +216,8 @@ export function buildMarketingToolArgs(
       if (!body) missingRequired.push("the exact email body");
       missingRequired.push("provider-verified opt-in status for the exact recipient");
       missingRequired.push("provider-verified suppression/unsubscribe status for the exact recipient");
-    } else if (!exactId("campaign id") && !name) {
-      missingRequired.push("the exact campaign ID or campaign name");
+    } else if (!exactId("campaign id")) {
+      missingRequired.push("the exact provider campaign ID; a campaign name alone is not a safe target");
     }
   }
   if (action === "create" && emailMarketing && /\b(subscriber|contact|profile)\b/i.test(text)) {
