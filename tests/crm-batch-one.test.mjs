@@ -86,3 +86,39 @@ test("CRM account resolution uses the exact canonical connector, not substring m
   assert.ok(!resolver.includes("a.toolkit.includes(toolkit)"));
   assert.ok(!executor.includes("a.toolkit.includes(toolkit)"));
 });
+
+
+test("CRM draft requests never become provider writes", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/crmConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getCrmAction("draft a new contact named Alice"), "unknown");
+  assert.equal(loaded.getCrmAction("prepare a deal update"), "unknown");
+  assert.equal(loaded.getCrmAction("create a new contact named Alice"), "create");
+});
+
+test("CRM identifiers are mapped only to their matching entity fields", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/crmConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { slug: "update_contact", parameters: { type: "object", properties: {
+    id: { type: "string" }, record_id: { type: "string" }, contact_id: { type: "string" },
+    lead_id: { type: "string" }, deal_id: { type: "string" }, company_id: { type: "string" },
+    account_id: { type: "string" }, person_id: { type: "string" },
+  }, required: [] } };
+  const result = loaded.buildCrmToolArgs("hubspot", "update contact id: cont_123", tool);
+  assert.equal(result.args.contact_id, "cont_123");
+  assert.equal(result.args.lead_id, undefined);
+  assert.equal(result.args.deal_id, undefined);
+  assert.equal(result.args.company_id, undefined);
+  assert.equal(result.args.account_id, undefined);
+  assert.equal(result.args.person_id, undefined);
+});

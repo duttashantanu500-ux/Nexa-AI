@@ -117,6 +117,7 @@ export type CrmAction = "read" | "create" | "update" | "delete" | "import" | "un
 
 export function getCrmAction(text: string): CrmAction {
   const t = String(text || "").toLowerCase();
+  if (/\b(draft|write|prepare|compose|outline)\b/.test(t)) return "unknown";
   if (/\b(import|bulk upload|bulk create|mass create|from (?:an? )?(?:csv|spreadsheet|file|attached file))\b/.test(t)) return "import";
   if (/\b(delete|remove|erase|trash|archive)\b/.test(t)) return "delete";
   if (/\b(update|edit|change|modify|rename|assign|move|mark|qualify|convert|merge)\b/.test(t)) return "update";
@@ -208,7 +209,20 @@ export function buildCrmToolArgs(slug: string, text: string, tool: { slug: strin
   const entity = getCrmEntity(slug, text, tool.slug);
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   const phone = capture(text, [/\b(?:phone|mobile|telephone)\s*(?:number)?\s*[:=]\s*([+()\d][+()\d .-]{5,24})/i]);
-  const recordId = capture(text, [/\b(?:record\s+)?(?:id)\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i, /\b(?:record|contact|lead|deal|company|account)\s+(?:id|number)\s+([A-Za-z0-9_-]{4,80})/i]);
+  const recordId = capture(text, [/\brecord\s+id\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i]);
+  const contactId = capture(text, [/\bcontact\s+id\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i]);
+  const leadId = capture(text, [/\blead\s+id\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i]);
+  const dealId = capture(text, [/\bdeal\s+id\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i]);
+  const companyId = capture(text, [/\bcompany\s+id\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i]);
+  const accountId = capture(text, [/\baccount\s+id\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i]);
+  const personId = capture(text, [/\bperson\s+id\s*[:#=]\s*([A-Za-z0-9_-]{4,80})/i]);
+  const explicitIds = [recordId, contactId, leadId, dealId, companyId, accountId, personId].filter(Boolean);
+  const genericId = explicitIds.length === 1 ? explicitIds[0] : "";
+  const entityId = entity === "contacts" || entity === "people" || entity === "persons" ? contactId || personId :
+    entity === "leads" ? leadId :
+    entity === "deals" || entity === "opportunities" ? dealId :
+    entity === "companies" || entity === "organizations" ? companyId :
+    entity === "accounts" ? accountId : recordId || genericId;
   const fullNameRaw = capture(text, [/\b(?:create|add|new)\s+(?:a\s+)?(?:contact|lead|person|customer|prospect)\s+(?:(?:named|called)\s+)?["']?([^,\n;]+)["']?/i, /\b(?:contact|lead|person|customer|prospect)\s+(?:named|called)\s+["']?([^,\n;]+)["']?/i, /\bname\s*[:=]\s*["']?([^,\n;]+)["']?/i]);
   const fullName = fullNameRaw.replace(email, "").trim();
   const company = capture(text, [/\bcompany\s*(?:name)?\s*[:=]\s*["']?([^,\n;]+)["']?/i, /\b(?:create|add|new)\s+(?:a\s+)?(?:company|account|organisation|organization)\s+(?:(?:named|called)\s+)?["']?([^,\n;]+)["']?/i, /\bfor\s+company\s+["']?([^,\n;]+)["']?/i]);
@@ -228,7 +242,14 @@ export function buildCrmToolArgs(slug: string, text: string, tool: { slug: strin
     let value: unknown;
     if (/^(email|email_address|primary_email|work_email)$/.test(k)) value = email || undefined;
     else if (/^(phone|phone_number|mobile|mobile_phone|telephone)$/.test(k)) value = phone || undefined;
-    else if (/^(id|record_id|object_id|lead_id|contact_id|deal_id|company_id|account_id|person_id)$/.test(k)) value = recordId || undefined;
+    else if (/^(id|object_id)$/.test(k)) value = genericId || undefined;
+    else if (k === "record_id") value = recordId || undefined;
+    else if (k === "lead_id") value = leadId || undefined;
+    else if (k === "contact_id") value = contactId || undefined;
+    else if (k === "deal_id") value = dealId || undefined;
+    else if (k === "company_id") value = companyId || undefined;
+    else if (k === "account_id") value = accountId || undefined;
+    else if (k === "person_id") value = personId || undefined;
     else if (/^(first_name|firstname|first)$/.test(k)) value = fullName.split(/\s+/)[0] || undefined;
     else if (/^(last_name|lastname|last)$/.test(k)) value = fullName.split(/\s+/).slice(1).join(" ") || undefined;
     else if (/^(name|full_name|fullname|display_name)$/.test(k)) value = ["companies", "accounts", "organizations"].includes(entity || "") ? company || title || undefined : ["deals", "opportunities", "tasks", "activities", "appointments"].includes(entity || "") ? title || fullName || undefined : fullName || company || title || undefined;
@@ -247,7 +268,7 @@ export function buildCrmToolArgs(slug: string, text: string, tool: { slug: strin
 
   const action = getCrmAction(text);
   const missingRequired = schema.required.filter((key) => args[key] === undefined);
-  if ((action === "update" || action === "delete") && !recordId && !email) missingRequired.push("an exact record ID or email address");
+  if ((action === "update" || action === "delete") && !entityId && !email) missingRequired.push("an exact ID for the selected CRM entity or an exact email address");
   if (action === "create" && ["contacts", "people", "persons", "leads"].includes(entity || "") && !email) missingRequired.push("an email address to reduce duplicate records");
   if (action === "create" && ["companies", "accounts", "organizations"].includes(entity || "") && !company && !website) missingRequired.push("a company name or website");
   if (action === "create" && ["deals", "opportunities", "tasks", "activities", "appointments"].includes(entity || "") && !title) missingRequired.push("a clear title or name");

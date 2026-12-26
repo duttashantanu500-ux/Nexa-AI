@@ -79,3 +79,18 @@ test("social reads are safe and provider task status follows verified execution"
   assert.ok(read.includes("Social posts, comments, replies, messages and moderation"));
   assert.ok(exec.includes('isSocialConnector(toolkit) && toolkit !== "instagram"'));
 });
+
+
+test("social draft updates stay in chat unless an external action is explicit", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/socialConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getSocialAction("draft an update to my Instagram profile"), "unknown");
+  assert.equal(loaded.getSocialAction("write a new post for Instagram"), "unknown");
+  assert.equal(loaded.getSocialAction("update my Instagram profile bio"), "update");
+  assert.equal(loaded.getSocialAction("publish this Instagram post"), "post");
+});

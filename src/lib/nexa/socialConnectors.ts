@@ -59,8 +59,9 @@ export type SocialAction = "read" | "post" | "schedule" | "comment" | "reply" | 
 
 export function getSocialAction(text: string): SocialAction {
   const t = String(text || "").toLowerCase();
-  const explicitExternal = /\b(publish|share|send|schedule|upload|dm|delete|remove|update|edit|modify|moderate|hide|unhide|approve|reject|lock|unlock|report)\b/.test(t);
-  if (!explicitExternal && /\b(draft|write|compose|brainstorm|ideas?|caption|calendar|outline|prepare)\b/.test(t)) return "unknown";
+  const draftIntent = /\b(draft|write|compose|brainstorm|ideas?|caption|calendar|outline|prepare)\b/.test(t);
+  const explicitExternal = /\b(publish|share|send|schedule|upload|dm|delete|remove|moderate|hide|unhide|approve|reject|lock|unlock|report)\b/.test(t);
+  if (draftIntent && !explicitExternal) return "unknown";
   if (/\b(delete|remove|erase|trash)\b/.test(t)) return "delete";
   if (/\b(moderate|hide|unhide|approve|reject|lock|unlock|report)\b/.test(t)) return "moderate";
   if (/\b(update|edit|modify|change)\b/.test(t)) return "update";
