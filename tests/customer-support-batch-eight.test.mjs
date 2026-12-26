@@ -203,7 +203,7 @@ test("support replies fail closed when the tool schema cannot encode visibility"
   const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
   const loaded = await import(moduleUrl);
   const noVisibility = loaded.buildCustomerSupportToolArgs(
-    "send public customer reply ticket id: ticket_123 reply: Thanks for reaching out",
+    "send public reply ticket id: ticket_123 reply: Thanks for reaching out",
     { parameters: { type: "object", properties: { ticket_id: { type: "string" }, body: { type: "string" } }, required: [] } },
   );
   assert.ok(noVisibility.missingRequired.some((item) => item.includes("cannot safely express this visibility")));
