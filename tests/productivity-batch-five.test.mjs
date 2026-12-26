@@ -90,3 +90,29 @@ test("productivity draft-reply requests are not treated as sends", async () => {
   assert.equal(loaded.getProductivityAction("write an email reply"), "unknown");
   assert.notEqual(loaded.getProductivityAction("send a reply to this email"), "unknown");
 });
+
+
+test("productivity chat messages require exact channel IDs rather than display names", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/productivityConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    channel_id: { type: "string" }, text: { type: "string" },
+  }, required: [] } };
+  const displayName = loaded.buildProductivityToolArgs(
+    "send Slack message channel: General body: hello team",
+    tool,
+  );
+  assert.ok(displayName.missingRequired.some((item) => item.includes("exact Slack channel or recipient ID")));
+  assert.equal(displayName.args.channel_id, undefined);
+  const exactId = loaded.buildProductivityToolArgs(
+    "send Slack message channel id: C123ABC body: hello team",
+    tool,
+  );
+  assert.equal(exactId.args.channel_id, "C123ABC");
+  assert.equal(exactId.missingRequired.length, 0);
+});

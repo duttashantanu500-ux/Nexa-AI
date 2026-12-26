@@ -150,7 +150,6 @@ export function buildCommunicationToolArgs(
   const timezone = labelled("timezone") || labelled("time zone");
   const channel = labelled("channel") || labelled("channel name");
   const templateId = exactId("template id");
-  const consent = /\b(?:recipient consent|opt[- ]in|consent)\s*[:=]\s*(?:confirmed|yes|true)\b/i.test(text);
   const conversationId = exactId("conversation id") || exactId("chat id") || exactId("thread id");
   const explicitUrl = text.match(/\b(?:file|attachment|media) url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
 
@@ -184,7 +183,7 @@ export function buildCommunicationToolArgs(
   if (action === "message") {
     if (["whatsapp", "whatsappbusiness", "twilio"].includes(normalize(toolkit)) || /\b(whatsapp|twilio|sms|phone|text message)\b/i.test(text)) {
       if (!/^\+[1-9]\d{7,14}$/.test(phone)) missingRequired.push("the exact recipient phone number in E.164 format");
-      if (!consent) missingRequired.push("confirmation that this recipient opted in to receive messages");
+      missingRequired.push("provider-verified recipient consent status read from the connected provider; prompt text is not proof of opt-in");
       if (/whatsapp/i.test(text) && !templateId && !conversationId) missingRequired.push("an approved WhatsApp template ID or existing conversation ID");
     } else if (!channel && !exactId("channel id") && !conversationId) {
       missingRequired.push("the exact channel/chat/thread ID");
@@ -193,7 +192,7 @@ export function buildCommunicationToolArgs(
   }
   if (action === "call") {
     if (!/^\+[1-9]\d{7,14}$/.test(phone)) missingRequired.push("the exact phone number in E.164 format");
-    if (!consent) missingRequired.push("confirmation that the recipient consented to this call");
+    missingRequired.push("provider-verified recipient consent status read from the connected provider; prompt text is not proof of consent");
   }
   if (action === "schedule") {
     if (!title) missingRequired.push("the exact meeting title");

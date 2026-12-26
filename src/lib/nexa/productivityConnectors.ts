@@ -153,7 +153,7 @@ export function buildProductivityToolArgs(
   const fields = text.match(/\b(?:fields|properties)\s*[:=]\s*([\s\S]+)$/i)?.[1]?.trim() || "";
   const attendees = labelled("attendees") || labelled("participants");
   const explicitUrl = text.match(/\b(?:file|attachment|document|image) url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
-  const channel = labelled("channel") || labelled("channel name");
+  const channelId = exactId("channel id");
   const table = labelled("table") || labelled("table name");
   const sheet = labelled("sheet") || labelled("sheet name");
   const base = labelled("base") || labelled("base name");
@@ -178,7 +178,7 @@ export function buildProductivityToolArgs(
     } else if (/^(fields|properties)$/.test(k) && fields) {
       try { args[key] = JSON.parse(fields); } catch { missingRequired.push("valid JSON for the fields/properties object"); }
     } else if (/^(attendees|participants)$/.test(k) && attendees) args[key] = attendees.split(/[;,]/).map((item) => item.trim()).filter(Boolean);
-    else if (/^(channel|channel_name)$/.test(k) && channel) args[key] = channel;
+    else if (/^(channel|channel_id)$/.test(k) && channelId) args[key] = channelId;
     else if (k === "channel_id") {
       const id = exactId("channel id");
       if (id) args[key] = id;
@@ -203,7 +203,7 @@ export function buildProductivityToolArgs(
     if (!body) missingRequired.push("the exact email body");
   }
   if (action === "message") {
-    if (!channel && !exactId("channel id") && !exactId("user id") && !exactId("recipient id")) missingRequired.push("the exact Slack channel or recipient ID");
+    if (!channelId && !exactId("user id") && !exactId("recipient id")) missingRequired.push("the exact Slack channel or recipient ID; channel display names are not accepted");
     if (!body) missingRequired.push("the exact message text");
   }
   if (action === "schedule") {

@@ -92,3 +92,30 @@ test("communication draft-reply requests are not treated as sends", async () => 
   assert.equal(loaded.getCommunicationAction("write an email reply"), "unknown");
   assert.notEqual(loaded.getCommunicationAction("send a reply to this email"), "unknown");
 });
+
+
+test("communication sends never treat prompt text as proof of recipient consent", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/communicationConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    to: { type: "string" }, body: { type: "string" }, phone_number: { type: "string" },
+    template_id: { type: "string" },
+  }, required: [] } };
+  const message = loaded.buildCommunicationToolArgs(
+    "send WhatsApp message to +14155550123 body: hello recipient consent: confirmed template id: tpl_123",
+    tool,
+    "whatsapp",
+  );
+  assert.ok(message.missingRequired.some((item) => item.includes("provider-verified recipient consent")));
+  const call = loaded.buildCommunicationToolArgs(
+    "call +14155550123 recipient consent: yes",
+    tool,
+    "twilio",
+  );
+  assert.ok(call.missingRequired.some((item) => item.includes("provider-verified recipient consent")));
+});
