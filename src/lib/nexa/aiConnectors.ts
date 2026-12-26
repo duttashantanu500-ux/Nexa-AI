@@ -8,7 +8,9 @@ export type AiAction =
   | "read"
   | "generate_text"
   | "generate_image"
+  | "generate_video"
   | "generate_audio"
+  | "clone_voice"
   | "transcribe"
   | "embed"
   | "train"
@@ -75,8 +77,10 @@ export function getAiAction(text: string): AiAction {
   if (/\b(fine[\s-]?tun(?:e|ing)|train|training|create a model|custom model)\b/.test(t)) return "train";
   if (/\b(transcrib(?:e|e audio|ing)|speech[- ]to[- ]text|audio to text|speech recognition)\b/.test(t)) return "transcribe";
   if (/\b(embed(?:ding|dings)?|vectori[sz]e|semantic vector)\b/.test(t)) return "embed";
-  if (/\b(text[- ]to[- ]speech|generate (?:a )?(?:voice|speech|audio)|voice clone|clone (?:my|this) voice|synthesize speech)\b/.test(t)) return "generate_audio";
-  if (/\b(generate|create|make|render)\b/.test(t) && /\b(image|picture|illustration|artwork|video|clip)\b/.test(t)) return "generate_image";
+  if (/\b(?:clone|cloning|replicate|replication)\s+(?:my\s+|this\s+|the\s+)?voice\b|\bvoice\s+(?:clone|cloning|replication)\b/.test(t)) return "clone_voice";
+  if (/\b(generate|create|make|render|produce)\b/.test(t) && /\b(video|clip|animation)\b/.test(t)) return "generate_video";
+  if (/\b(text[- ]to[- ]speech|generate (?:a )?(?:voice|speech|audio)|synthesize speech|create (?:a )?voice)\b/.test(t)) return "generate_audio";
+  if (/\b(generate|create|make|render)\b/.test(t) && /\b(image|picture|illustration|artwork)\b/.test(t)) return "generate_image";
   if (/\b(run|execute|submit|generate|complete|infer|call)\b/.test(t) && /\b(model|text|inference|prompt|completion|response|prediction)\b/.test(t)) return "generate_text";
   return "unknown";
 }
@@ -109,8 +113,10 @@ export function scoreAiTool(
   const actionPatterns: Record<Exclude<AiAction, "unknown">, RegExp> = {
     read: /\b(list|get|fetch|search|find|retrieve|models?|voices?|versions?|status|usage|credits?)\b/i,
     generate_text: /\b(generate|completion|response|chat|message|inference|prediction|run model)\b/i,
-    generate_image: /\b(image|picture|video|generation|prediction|run model)\b/i,
+    generate_image: /\b(image|picture|illustration|artwork|generation|prediction|run model)\b/i,
+    generate_video: /\b(video|clip|animation|motion|generation|prediction)\b/i,
     generate_audio: /\b(audio|speech|text.to.speech|voice|synthesize|generation)\b/i,
+    clone_voice: /\b(clone|cloning|replicate|replication|voice)\b/i,
     transcribe: /\b(transcrib|speech.to.text|audio.to.text|recognition)\b/i,
     embed: /\b(embed|vector|rerank|similarity)\b/i,
     train: /\b(fine.tun|train|training|create model|custom model)\b/i,
@@ -119,6 +125,8 @@ export function scoreAiTool(
   if (action === "read" && /\b(list|get|fetch|search|retrieve)\b/i.test(blob)) score += 15;
   if (action === "generate_text" && /\b(chat|completion|response|inference|prediction)\b/i.test(blob)) score += 20;
   if (action === "generate_image" && /\b(image|prediction|run)\b/i.test(blob)) score += 20;
+  if (action === "generate_video" && /\b(video|clip|animation|motion)\b/i.test(blob)) score += 25;
+  if (action === "clone_voice" && /\b(clone|cloning|replicate|replication)\b/i.test(blob)) score += 25;
   if (action === "generate_audio" && /\b(audio|speech|voice|text.to.speech)\b/i.test(blob)) score += 20;
   if (action === "transcribe" && /\b(transcrib|speech.to.text)\b/i.test(blob)) score += 25;
   if (action === "embed" && /\b(embed|vector|rerank)\b/i.test(blob)) score += 25;
@@ -135,7 +143,10 @@ export function buildAiToolArgs(
   const missingRequired: string[] = [];
   const quoted = text.match(/["“]([\s\S]{3,12000}?)["”]/)?.[1] || "";
   const prompt = (quoted || String(text || "").trim()).slice(0, 12000);
-  const url = text.match(/https?:\/\/[^\s"'<>]+/i)?.[0] || "";
+  const imageUrl = text.match(/\bimage url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
+  const videoUrl = text.match(/\bvideo url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
+  const audioUrl = text.match(/\b(?:audio|source audio) url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
+  const fileUrl = text.match(/\bfile url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
 
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
@@ -156,8 +167,14 @@ export function buildAiToolArgs(
         const nestedType = String(nestedProperty.type || "");
         if (/^(prompt|text|description|instruction)$/.test(nestedName) && (!nestedType || nestedType === "string")) {
           nested[nestedKey] = prompt;
-        } else if (/^(image_url|video_url|audio_url|file_url|image|video|audio)$/.test(nestedName) && url && (!nestedType || nestedType === "string")) {
-          nested[nestedKey] = url.slice(0, 2000);
+        } else if (/^(image_url|image)$/.test(nestedName) && imageUrl && (!nestedType || nestedType === "string")) {
+          nested[nestedKey] = imageUrl.slice(0, 2000);
+        } else if (/^(video_url|video)$/.test(nestedName) && videoUrl && (!nestedType || nestedType === "string")) {
+          nested[nestedKey] = videoUrl.slice(0, 2000);
+        } else if (/^(audio_url|audio)$/.test(nestedName) && audioUrl && (!nestedType || nestedType === "string")) {
+          nested[nestedKey] = audioUrl.slice(0, 2000);
+        } else if (/^file_url$/.test(nestedName) && fileUrl && (!nestedType || nestedType === "string")) {
+          nested[nestedKey] = fileUrl.slice(0, 2000);
         }
       }
       for (const required of nestedRequired) {
@@ -169,8 +186,14 @@ export function buildAiToolArgs(
     } else if (/^(model|model_id|version|voice_id|output_format|format|size|image_size|aspect_ratio|quality|language|task)$/.test(k)) {
       const value = text.match(new RegExp("\\b" + k.replace(/_/g, "[_ ]?") + "\\s*[:=]\\s*[\"']?([^,\\n;\"']+)", "i"))?.[1]?.trim();
       if (value) args[key] = value.slice(0, 120);
-    } else if (/^(image_url|video_url|audio_url|file_url|input_url|source_url)$/.test(k) && (!propertyType || propertyType === "string")) {
-      if (url) args[key] = url.slice(0, 2000);
+    } else if (/^(image_url|image)$/.test(k) && (!propertyType || propertyType === "string")) {
+      if (imageUrl) args[key] = imageUrl.slice(0, 2000);
+    } else if (/^(video_url|video)$/.test(k) && (!propertyType || propertyType === "string")) {
+      if (videoUrl) args[key] = videoUrl.slice(0, 2000);
+    } else if (/^(audio_url|audio)$/.test(k) && (!propertyType || propertyType === "string")) {
+      if (audioUrl) args[key] = audioUrl.slice(0, 2000);
+    } else if (/^(file_url|input_url|source_url)$/.test(k) && (!propertyType || propertyType === "string")) {
+      if (fileUrl) args[key] = fileUrl.slice(0, 2000);
     } else if (/^(temperature|top_p)$/.test(k)) {
       const value = text.match(new RegExp("\\b" + k + "\\s*[:=]\\s*(\\d+(?:\\.\\d+)?)", "i"))?.[1];
       if (value) args[key] = Number(value);
@@ -180,6 +203,11 @@ export function buildAiToolArgs(
     }
   }
 
+  const action = getAiAction(text);
+  if (action === "clone_voice") {
+    if (!audioUrl) missingRequired.push("an explicitly labelled source audio URL for the voice sample");
+    missingRequired.push("provider-verified speaker authorization and consent; a prompt claim is not proof of permission");
+  }
   missingRequired.push(...schema.required.filter((key) => args[key] === undefined));
   const hasPromptField = Object.keys(schema.properties).some((key) => {
     if (/^(prompt|input|text|content|message|query|instruction|transcript|source_text)$/i.test(key)) return true;

@@ -84,3 +84,47 @@ test("AI reads and execution status stay within the selected provider", async ()
   assert.ok(read.includes("AI generation, training and other provider jobs"));
   assert.ok(exec.includes("isCrmConnector(toolkit) || isAiConnector(toolkit)"));
 });
+
+
+test("AI intent separates video generation and voice cloning from image/audio generation", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/aiConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getAiAction("generate a video clip of a city"), "generate_video");
+  assert.equal(loaded.getAiAction("create an illustration of a city"), "generate_image");
+  assert.equal(loaded.getAiAction("clone my voice"), "clone_voice");
+  assert.equal(loaded.getAiAction("create a synthetic voice"), "generate_audio");
+  const videoTool = { slug: "video_generation", name: "Generate video", description: "video clip generation" };
+  const imageTool = { slug: "image_generation", name: "Generate image", description: "image generation" };
+  assert.ok(loaded.scoreAiTool("replicate", "generate a video clip", videoTool) > 0);
+  assert.equal(loaded.scoreAiTool("replicate", "generate a video clip", imageTool), -30);
+});
+
+test("AI media URLs are modality-specific and voice cloning fails closed without verified consent", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/aiConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    prompt: { type: "string" }, image_url: { type: "string" },
+    video_url: { type: "string" }, audio_url: { type: "string" },
+  }, required: ["prompt"] } };
+  const video = loaded.buildAiToolArgs(
+    "generate a video from image url: https://example.com/source.png",
+    tool,
+  );
+  assert.equal(video.args.image_url, "https://example.com/source.png");
+  assert.equal(video.args.video_url, undefined);
+  const clone = loaded.buildAiToolArgs(
+    "clone my voice source audio url: https://example.com/voice.wav I have permission",
+    tool,
+  );
+  assert.ok(clone.missingRequired.some((item) => item.includes("provider-verified speaker authorization")));
+});
