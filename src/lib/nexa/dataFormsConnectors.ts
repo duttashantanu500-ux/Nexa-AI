@@ -117,8 +117,21 @@ export function buildDataFormsToolArgs(
   const quoted = t.match(/["“]([\s\S]{3,10000}?)["”]/)?.[1] || "";
   const sql = t.match(/(?:query|sql|statement)\s*[:=]\s*([\s\S]{8,10000})/i)?.[1]?.trim() ||
     (/\b(?:select|insert\s+into|update\s+[A-Za-z0-9_."]+\s+set|delete\s+from)\b/i.test(t) ? t.trim() : "");
-  const fileId = t.match(/\b(?:file|folder|document)(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
-  const resourceId = t.match(/\b(?:record|row|document|form|task|event|booking|collection|table|project|bucket)(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_./-]{2,160})/i)?.[1];
+  const fileId = t.match(/\bfile(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const folderId = t.match(/\bfolder(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const documentId = t.match(/\bdocument(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const recordId = t.match(/\brecord(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const rowId = t.match(/\brow(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const formId = t.match(/\bform(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const taskId = t.match(/\btask(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const eventId = t.match(/\bevent(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const bookingId = t.match(/\bbooking(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const collectionId = t.match(/\bcollection(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const tableId = t.match(/\btable(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const projectId = t.match(/\bproject(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const bucketId = t.match(/\bbucket(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const explicitResourceIds = [fileId, folderId, documentId, recordId, rowId, formId, taskId, eventId, bookingId, collectionId, tableId, projectId, bucketId].filter(Boolean);
+  const resourceId = explicitResourceIds.length === 1 ? explicitResourceIds[0] : undefined;
   const name = t.match(/\b(?:name|title|form title|task title|folder name)\s*[:=]\s*["']?([^"\n,;]{2,200})/i)?.[1]?.trim();
   const description = t.match(/\b(?:description|notes?|content|body|questions?)\s*[:=]\s*([\s\S]{3,5000})/i)?.[1]?.trim();
   const email = t.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0];
@@ -134,8 +147,20 @@ export function buildDataFormsToolArgs(
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
     if (/^(query|sql|statement|command)$/.test(k) && queryText) args[key] = queryText.slice(0, 10000);
-    else if (/^(file_id|folder_id|document_id|resource_id)$/.test(k) && (fileId || resourceId)) args[key] = fileId || resourceId;
-    else if (/^(record_id|row_id|form_id|task_id|event_id|booking_id|collection_id|table_id|project_id|bucket_id|id)$/.test(k) && resourceId) args[key] = resourceId;
+    else if (k === "file_id" && fileId) args[key] = fileId;
+    else if (k === "folder_id" && folderId) args[key] = folderId;
+    else if (k === "document_id" && documentId) args[key] = documentId;
+    else if (k === "record_id" && recordId) args[key] = recordId;
+    else if (k === "row_id" && rowId) args[key] = rowId;
+    else if (k === "form_id" && formId) args[key] = formId;
+    else if (k === "task_id" && taskId) args[key] = taskId;
+    else if (k === "event_id" && eventId) args[key] = eventId;
+    else if (k === "booking_id" && bookingId) args[key] = bookingId;
+    else if (k === "collection_id" && collectionId) args[key] = collectionId;
+    else if (k === "table_id" && tableId) args[key] = tableId;
+    else if (k === "project_id" && projectId) args[key] = projectId;
+    else if (k === "bucket_id" && bucketId) args[key] = bucketId;
+    else if (/^(resource_id|id)$/.test(k) && resourceId) args[key] = resourceId;
     else if (/^(name|title|form_title|task_title|folder_name)$/.test(k) && name) args[key] = name.slice(0, 200);
     else if (/^(description|notes|content|body|text|questions)$/.test(k) && description) args[key] = description.slice(0, 5000);
     else if (/^(email|recipient_email|invitee_email|user_email)$/.test(k) && email) args[key] = email;
@@ -154,6 +179,7 @@ export function buildDataFormsToolArgs(
   if (action === "share" && !email) missingRequired.push("the exact recipient email address");
   if (action === "upload" && !url) missingRequired.push("a provider-supported public file URL (local files have not been uploaded)");
   if (action === "upload" && !path) missingRequired.push("the exact destination folder/path");
+  if (action === "upload" && !folderId) missingRequired.push("the exact provider-resolved destination folder ID; a folder path or display name alone is insufficient");
   if (action === "schedule") {
     if (!name) missingRequired.push("the exact event or appointment title");
     if (!start || !end) missingRequired.push("the exact start and end date-times");

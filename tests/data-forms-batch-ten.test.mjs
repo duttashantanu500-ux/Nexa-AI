@@ -118,3 +118,32 @@ test("database writes reject tautological and unbounded WHERE clauses", async ()
   );
   assert.ok(!bounded.missingRequired.some((item) => item.includes("verifiably bounded key/ID predicate")));
 });
+
+
+test("data and forms resource IDs map only to matching schema fields", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    file_id: { type: "string" }, folder_id: { type: "string" },
+    document_id: { type: "string" }, form_id: { type: "string" },
+    task_id: { type: "string" }, resource_id: { type: "string" },
+  }, required: [] } };
+  const file = loaded.buildDataFormsToolArgs("update file id: file_123", tool, "dropbox");
+  assert.equal(file.args.file_id, "file_123");
+  assert.equal(file.args.folder_id, undefined);
+  assert.equal(file.args.document_id, undefined);
+  assert.equal(file.args.form_id, undefined);
+  const form = loaded.buildDataFormsToolArgs("update form id: form_123", tool, "typeform");
+  assert.equal(form.args.form_id, "form_123");
+  assert.equal(form.args.file_id, undefined);
+  assert.equal(form.args.document_id, undefined);
+  const ambiguous = loaded.buildDataFormsToolArgs("update file id: file_123 folder id: folder_456", tool, "dropbox");
+  assert.equal(ambiguous.args.resource_id, undefined);
+  const upload = loaded.buildDataFormsToolArgs("upload file https://example.com/a.pdf destination: Reports", tool, "dropbox");
+  assert.ok(upload.missingRequired.some((item) => item.includes("provider-resolved destination folder ID")));
+});
