@@ -158,3 +158,43 @@ test("communication requires provider sender identity and exact server/channel/c
   assert.equal(discordIds.args.channel_id, "chan_456");
   assert.equal(discordIds.missingRequired.length, 0);
 });
+
+
+test("Telegram, Teams and meeting-provider routes require exact provider identifiers", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/communicationConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const chatTool = { parameters: { type: "object", properties: {
+    chat_id: { type: "string" }, group_id: { type: "string" },
+    team_id: { type: "string" }, channel_id: { type: "string" }, message: { type: "string" },
+  }, required: [] } };
+  const telegramName = loaded.buildCommunicationToolArgs(
+    "send Telegram message channel: announcements body: hello",
+    chatTool,
+    "telegram",
+  );
+  assert.ok(telegramName.missingRequired.some((item) => item.includes("exact Telegram bot chat")));
+  const telegramId = loaded.buildCommunicationToolArgs(
+    "send Telegram message chat id: chat_123 body: hello",
+    chatTool,
+    "telegram",
+  );
+  assert.equal(telegramId.args.chat_id, "chat_123");
+  const teams = loaded.buildCommunicationToolArgs(
+    "send Teams message team id: team_123 channel id: channel_456 body: hello",
+    chatTool,
+    "microsoftteams",
+  );
+  assert.equal(teams.args.team_id, "team_123");
+  assert.equal(teams.args.channel_id, "channel_456");
+  const meet = loaded.buildCommunicationToolArgs(
+    "schedule Google Meet title: Demo start: 2026-12-28T10:00:00Z end: 2026-12-28T10:30:00Z with: guest@example.com",
+    chatTool,
+    "googlemeet",
+  );
+  assert.ok(meet.missingRequired.some((item) => item.includes("exact Google Calendar ID")));
+});

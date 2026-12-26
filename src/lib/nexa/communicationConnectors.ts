@@ -152,6 +152,8 @@ export function buildCommunicationToolArgs(
   const teamId = exactId("team id");
   const groupId = exactId("group id");
   const chatId = exactId("chat id");
+  const calendarId = exactId("calendar id");
+  const hostId = exactId("host id");
   const templateId = exactId("template id");
   const conversationId = exactId("conversation id") || exactId("chat id") || exactId("thread id");
   const explicitUrl = text.match(/\b(?:file|attachment|media) url\s*[:=]\s*(https?:\/\/[^\s"'<>]+)/i)?.[1] || "";
@@ -166,6 +168,8 @@ export function buildCommunicationToolArgs(
     else if (k === "team_id" && teamId) args[key] = teamId;
     else if (k === "group_id" && groupId) args[key] = groupId;
     else if (k === "chat_id" && chatId) args[key] = chatId;
+    else if (k === "calendar_id" && calendarId) args[key] = calendarId;
+    else if (k === "host_id" && hostId) args[key] = hostId;
     else if (/^(subject|subject_line)$/.test(k) && subject) args[key] = subject.slice(0, 300);
     else if (/^(body|message|text|content|description)$/.test(k) && body) args[key] = body.slice(0, 10000);
     else if (/^(title|topic|meeting_title|name)$/.test(k) && title) args[key] = title.slice(0, 300);
@@ -174,7 +178,7 @@ export function buildCommunicationToolArgs(
     else if (/^(timezone|time_zone|time_zone_id)$/.test(k) && timezone) args[key] = timezone;
     else if (/^(file_url|attachment_url|media_url|url)$/.test(k) && explicitUrl) args[key] = explicitUrl.slice(0, 2000);
     else if (/^(template_id|content_template_id)$/.test(k) && templateId) args[key] = templateId;
-    else if (/^(message_id|thread_id|thread_ts|chat_id|conversation_id|channel_id|guild_id|server_id|team_id|meeting_id|call_id|recording_id|user_id|participant_id|attendee_id|messaging_service_sid)$/.test(k)) {
+    else if (/^(message_id|thread_id|thread_ts|chat_id|conversation_id|channel_id|guild_id|server_id|team_id|meeting_id|calendar_id|host_id|call_id|recording_id|user_id|participant_id|attendee_id|messaging_service_sid)$/.test(k)) {
       const value = exactId(k.replace(/_/g, " "));
       if (value) args[key] = value;
     } else if (/^(limit|max_results|page_size|per_page)$/.test(k)) args[key] = 10;
@@ -217,6 +221,15 @@ export function buildCommunicationToolArgs(
     if (!start || !end) missingRequired.push("exact start and end date-times");
     if (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(start) || !/(?:Z|[+-]\d{2}:\d{2})$/i.test(end)) {
       if (!timezone) missingRequired.push("the meeting timezone");
+    }
+    if (normalize(toolkit) === "googlemeet" && !calendarId) {
+      missingRequired.push("the exact Google Calendar ID for the meeting-provider route");
+    }
+    if (normalize(toolkit) === "zoom" && !hostId && !exactId("user id")) {
+      missingRequired.push("the exact Zoom host/user ID for the meeting-provider route");
+    }
+    if (/\b(with|attendees?|participants?|invite)\b/i.test(text) && !email && !exactId("participant id") && !exactId("user id")) {
+      missingRequired.push("the exact requested meeting participant email address or provider user ID");
     }
   }
   if (action === "invite" && !email && !exactId("user id") && !exactId("participant id")) {
