@@ -88,3 +88,34 @@ test("e-commerce draft-only requests stay out of provider write actions", async 
   assert.equal(loaded.getEcommerceAction("write product copy"), "unknown");
   assert.notEqual(loaded.getEcommerceAction("publish a product listing"), "unknown");
 });
+
+
+test("e-commerce identifiers are mapped only to matching provider schema fields", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/ecommerceConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    product_id: { type: "string" }, listing_id: { type: "string" },
+    item_id: { type: "string" }, variant_id: { type: "string" },
+    sku: { type: "string" }, order_id: { type: "string" },
+    receipt_id: { type: "string" }, purchase_id: { type: "string" },
+  }, required: [] } };
+  const skuOnly = loaded.buildEcommerceToolArgs("update product sku: SKU-42", tool);
+  assert.equal(skuOnly.args.sku, "SKU-42");
+  assert.equal(skuOnly.args.product_id, undefined);
+  assert.equal(skuOnly.args.listing_id, undefined);
+  assert.equal(skuOnly.args.variant_id, undefined);
+  const variantOnly = loaded.buildEcommerceToolArgs("update product variant id: var_42", tool);
+  assert.equal(variantOnly.args.variant_id, "var_42");
+  assert.equal(variantOnly.args.product_id, undefined);
+  const listingOnly = loaded.buildEcommerceToolArgs("update product listing id: list_42", tool);
+  assert.equal(listingOnly.args.listing_id, "list_42");
+  assert.equal(listingOnly.args.product_id, undefined);
+  const receiptOnly = loaded.buildEcommerceToolArgs("refund order receipt id: receipt_42 refund amount: 5 USD reason: duplicate charge", tool);
+  assert.equal(receiptOnly.args.receipt_id, "receipt_42");
+  assert.equal(receiptOnly.args.order_id, undefined);
+});
