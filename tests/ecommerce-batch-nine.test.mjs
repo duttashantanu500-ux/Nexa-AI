@@ -119,3 +119,27 @@ test("e-commerce identifiers are mapped only to matching provider schema fields"
   assert.equal(receiptOnly.args.receipt_id, "receipt_42");
   assert.equal(receiptOnly.args.order_id, undefined);
 });
+
+
+test("e-commerce refunds fail closed without provider-verified refundable balance", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/ecommerceConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    order_id: { type: "string" }, amount: { type: "number" }, reason: { type: "string" },
+  }, required: [] } };
+  const refund = loaded.buildEcommerceToolArgs(
+    "refund order id: order_123 refund amount: 25 USD reason: duplicate order",
+    tool,
+  );
+  assert.ok(refund.missingRequired.some((item) => item.includes("provider-read refundable balance")));
+  const zeroRefund = loaded.buildEcommerceToolArgs(
+    "refund order id: order_123 refund amount: 0 USD reason: duplicate order",
+    tool,
+  );
+  assert.ok(zeroRefund.missingRequired.some((item) => item.includes("positive exact refund amount")));
+});
