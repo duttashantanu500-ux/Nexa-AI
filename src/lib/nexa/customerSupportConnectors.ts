@@ -62,6 +62,7 @@ export function customerSupportConnectorPrompt(slug: string): string {
 }
 
 export function getCustomerSupportAction(text: string): CustomerSupportAction {
+  if (/\b(draft|write|compose|prepare)\b/.test(t) && !/\b(publish|send|submit)\b/.test(t)) return "unknown";
   const t = String(text || "").toLowerCase();
   if (/\b(list|show|get|fetch|read|search|find|check|review|inspect|summari[sz]e)\b/.test(t) &&
       /\b(tickets?|conversations?|chats?|customers?|contacts?|inbox|queues?|agents?|departments?|messages?|history|status|details?)\b/.test(t)) return "read";
