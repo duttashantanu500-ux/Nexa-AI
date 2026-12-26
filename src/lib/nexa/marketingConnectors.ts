@@ -236,6 +236,14 @@ export function buildMarketingToolArgs(
     if (!budgetText && !bidText) missingRequired.push("an exact numeric budget or bid amount, currency and period");
     if (!currency) missingRequired.push("the budget/bid currency");
     if (budgetText && !period) missingRequired.push("the daily/lifetime budget period");
+    if (budgetText && Number(budgetText[1]) <= 0) missingRequired.push("a positive budget amount greater than zero");
+    if (bidText && Number(bidText[1]) <= 0) missingRequired.push("a positive bid amount greater than zero");
+    if (budgetText && bidText && budgetText[2].toUpperCase() !== bidText[2].toUpperCase()) {
+      missingRequired.push("the budget and bid must use the same explicitly stated currency");
+    }
+  }
+  if (action === "create" && adsProvider && budgetText && Number(budgetText[1]) <= 0) {
+    missingRequired.push("a positive initial ad budget greater than zero");
   }
   if (action === "submit" && !sitemapUrl) missingRequired.push("the exact sitemap URL");
   if (["update", "pause", "delete", "budget"].includes(action) &&

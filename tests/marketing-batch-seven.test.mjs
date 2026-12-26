@@ -124,3 +124,36 @@ test("marketing intent classifies draft requests as non-executable", async () =>
   assert.equal(marketing.getMarketingAction("write email copy for a newsletter"), "unknown");
   assert.equal(marketing.getMarketingAction("send newsletter campaign"), "send_campaign");
 });
+
+
+test("marketing budgets and bids reject zero amounts and mismatched currencies", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/marketingConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    budget: { type: "number" }, bid: { type: "number" }, currency: { type: "string" },
+    period: { type: "string" }, campaign_id: { type: "string" },
+  }, required: [] } };
+  const zeroBudget = loaded.buildMarketingToolArgs(
+    "set campaign budget: 0 USD daily campaign id: camp_123",
+    tool,
+    "googleads",
+  );
+  assert.ok(zeroBudget.missingRequired.some((item) => item.includes("positive budget amount")));
+  const zeroBid = loaded.buildMarketingToolArgs(
+    "set campaign bid: 0 USD campaign id: camp_123",
+    tool,
+    "googleads",
+  );
+  assert.ok(zeroBid.missingRequired.some((item) => item.includes("positive bid amount")));
+  const mismatch = loaded.buildMarketingToolArgs(
+    "set campaign budget: 20 USD daily bid: 2 EUR campaign id: camp_123",
+    tool,
+    "googleads",
+  );
+  assert.ok(mismatch.missingRequired.some((item) => item.includes("same explicitly stated currency")));
+});
