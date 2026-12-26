@@ -204,6 +204,7 @@ test("marketing intent and tool scoring distinguish drafts from live campaign ac
   assert.equal(loaded.getMarketingAction("write campaign copy"), "unknown");
   assert.equal(loaded.getMarketingAction("prepare a newsletter"), "unknown");
   assert.equal(loaded.getMarketingAction("create an ad campaign"), "create");
+  assert.equal(loaded.getMarketingAction("create ad campaign with budget: 50 USD daily"), "create");
   assert.equal(loaded.getMarketingAction("launch campaign"), "send_campaign");
   assert.equal(loaded.getMarketingAction("set daily budget"), "budget");
   assert.equal(loaded.getMarketingAction("pause campaign"), "pause");
