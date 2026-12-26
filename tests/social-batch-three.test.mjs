@@ -31,7 +31,7 @@ test("social provider rules enforce platform-specific identities, IDs, media and
 
 test("social chat distinguishes drafts from external posts and supports moderation", async () => {
   const social = await source("src/lib/nexa/socialConnectors.ts");
-  assert.ok(social.includes("if (!explicitExternal &&"));
+  assert.ok(social.includes("if (draftIntent && !explicitExternal)"));
   assert.ok(social.includes('return "post"'));
   assert.ok(social.includes('return "moderate"'));
   assert.ok(social.includes('return "message"'));
