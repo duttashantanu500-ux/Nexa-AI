@@ -44,7 +44,7 @@ test("communication action arguments require exact recipients, consent, template
   assert.ok(communication.includes("Object.keys(schema.properties)"));
   assert.ok(communication.includes("schema.required.filter"));
   assert.ok(communication.includes("the exact recipient phone number in E.164 format"));
-  assert.ok(communication.includes("confirmation that this recipient opted in"));
+  assert.ok(communication.includes("provider-verified recipient consent status read from the connected provider"));
   assert.ok(communication.includes("an approved WhatsApp template ID or existing conversation ID"));
   assert.ok(communication.includes("exact start and end date-times"));
   assert.ok(communication.includes("the exact phone number in E.164 format"));
