@@ -170,7 +170,7 @@ export function buildEcommerceToolArgs(
   }
   if (action === "create_product") {
     if (!title) missingRequired.push("the exact product title");
-    if (!price) missingRequired.push("an exact numeric price");
+    if (!price || Number(price[1]) <= 0) missingRequired.push("a positive numeric product price");
     if (!currency) missingRequired.push("the price currency");
   }
   if (action === "update_product" && !title && !description && !price && !sku) {
@@ -185,9 +185,10 @@ export function buildEcommerceToolArgs(
   if (action === "fulfill" && !tracking) missingRequired.push("the exact shipment tracking number");
   if (action === "fulfill" && !carrier) missingRequired.push("the shipping carrier");
   if (action === "refund") {
-    if (!refundAmount) missingRequired.push("the exact refund amount and currency");
+    if (!refundAmount || Number(refundAmount[1]) <= 0) missingRequired.push("a positive exact refund amount and currency");
     if (!refundAmount?.[2] && !currency) missingRequired.push("the refund currency");
     if (!reason) missingRequired.push("the reason for the refund");
+    missingRequired.push("provider-read refundable balance, original payment and currency confirmation for this exact order");
   }
   if (action === "cancel" && !reason) missingRequired.push("the reason for cancelling the order");
   if (/\b(?:bulk|mass|all products|all listings|all orders|every order|all inventory|all stock)\b/i.test(lower)) {
