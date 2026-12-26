@@ -79,3 +79,16 @@ test("communication reads stay read-only and task status follows verified provid
   assert.ok(read.includes("Communication sends, calls, invites and meeting changes"));
   assert.ok(exec.includes("isCommunicationConnector(toolkit)"));
 });
+
+test("communication draft-reply requests are not treated as sends", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/communicationConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getCommunicationAction("draft a reply to this email"), "unknown");
+  assert.equal(loaded.getCommunicationAction("write an email reply"), "unknown");
+  assert.notEqual(loaded.getCommunicationAction("send a reply to this email"), "unknown");
+});
