@@ -154,6 +154,8 @@ export function buildCustomerSupportToolArgs(
   const body = quoted || explicitBody;
   const visibility = /\b(private|internal)\s+(?:note|comment)\b/i.test(t) ? "private" :
     /\b(public|customer-visible)\s+(?:reply|comment)\b/i.test(t) ? "public" : "";
+  const requestedVisibility = /\b(public|customer-visible|private|internal)\b/i.test(t) &&
+    /\b(reply|note|comment)\b/i.test(t);
   const priority = t.match(/\b(low|normal|medium|high|urgent)\s+priority\b/i)?.[1]?.toLowerCase();
   const status = t.match(/\b(?:status|set to|mark as)\s*[:=]?\s*(open|pending|hold|solved|closed|resolved|new)\b/i)?.[1]?.toLowerCase();
   const assigneeId = t.match(/\b(?:assignee|agent|owner)\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
@@ -192,7 +194,7 @@ export function buildCustomerSupportToolArgs(
   }
   if (action === "reply" && !body) missingRequired.push("the exact reply or private note text");
   if (action === "reply" && !visibility) missingRequired.push("whether this is a public customer reply or a private internal note");
-  if (action === "reply" && visibility) {
+  if ((action === "reply" || requestedVisibility) && requestedVisibility) {
     const visibilityFields = Object.keys(schema.properties).map((key) => key.toLowerCase());
     if (!visibilityFields.some((key) => /^(public|is_public|private|is_private)$/.test(key))) {
       missingRequired.push("a reply tool schema that explicitly supports public/private visibility; the selected tool cannot safely express this visibility");

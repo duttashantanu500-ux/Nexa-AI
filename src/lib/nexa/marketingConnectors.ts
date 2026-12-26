@@ -246,9 +246,6 @@ export function buildMarketingToolArgs(
     if (!hasTargetingField) missingRequired.push("a provider tool schema that supports explicit audience/targeting fields");
     if (budgetText && Number(budgetText[1]) <= 0) missingRequired.push("a positive initial ad budget greater than zero");
   }
-  if (action === "create" && adsProvider && !exactId("ad account id") && !exactId("account id") && !exactId("customer account id")) {
-    missingRequired.push("the exact provider-resolved advertising account ID where the new campaign/ad will be created");
-  }
   if (action === "budget") {
     if (!budgetText && !bidText) missingRequired.push("an exact numeric budget or bid amount, currency and period");
     if (adsProvider && !exactId("ad account id") && !exactId("account id") && !exactId("customer account id")) {
