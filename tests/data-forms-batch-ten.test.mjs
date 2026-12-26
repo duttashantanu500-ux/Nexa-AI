@@ -22,7 +22,7 @@ test("database safeguards keep production schema, auth and destructive SQL prote
   const data = await source("src/lib/nexa/dataFormsConnectors.ts");
   assert.ok(data.includes("Supabase production schema and auth/security changes are not enabled here"));
   assert.ok(data.includes("Never run DROP, TRUNCATE, ALTER, GRANT, REVOKE"));
-  assert.ok(data.includes("a bounded WHERE clause so only the intended rows are affected"));
+  assert.ok(data.includes("verifiably bounded key/ID predicate"));
   assert.ok(data.includes("destructive database-wide operations are blocked"));
   assert.ok(data.includes("schema, permission, policy and destructive SQL changes are blocked"));
 });

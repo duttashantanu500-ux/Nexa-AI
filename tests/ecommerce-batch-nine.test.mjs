@@ -44,7 +44,7 @@ test("e-commerce arguments are schema-limited and require exact identifiers and 
   assert.ok(commerce.includes("the exact order or receipt ID"));
   assert.ok(commerce.includes("the exact inventory location or source ID"));
   assert.ok(commerce.includes("the exact shipment tracking number"));
-  assert.ok(commerce.includes("the exact refund amount and currency"));
+  assert.ok(commerce.includes("a positive exact refund amount and currency"));
   assert.ok(commerce.includes("the reason for the refund"));
   assert.ok(commerce.includes("bulk store operations are not supported"));
 });
