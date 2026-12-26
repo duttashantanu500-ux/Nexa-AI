@@ -192,8 +192,10 @@ export function buildProductivityToolArgs(
     else if (/^(folder|folder_name|parent_folder)$/.test(k) && folder) args[key] = folder;
     else if (/^(workspace|workspace_name)$/.test(k) && workspace) args[key] = workspace;
     else if (/^(file_url|attachment_url|document_url|url)$/.test(k) && explicitUrl) args[key] = explicitUrl.slice(0, 2000);
-    else if (/^(message_id|thread_id|thread_ts|event_id|calendar_id|file_id|folder_id|drive_id|document_id|spreadsheet_id|sheet_id|page_id|database_id|block_id|base_id|table_id|record_id|row_id|workspace_id|user_id|recipient_id)$/.test(k)) {
-      const value = exactId(k.replace(/_/g, " "));
+    else if (/^(message_id|thread_id|thread_ts|event_id|calendar_id|file_id|folder_id|drive_id|document_id|spreadsheet_id|sheet_id|page_id|parent_page_id|database_id|parent_database_id|block_id|base_id|table_id|record_id|row_id|workspace_id|user_id|recipient_id)$/.test(k)) {
+      const label = k === "parent_page_id" ? "page id" :
+        k === "parent_database_id" ? "database id" : k.replace(/_/g, " ");
+      const value = exactId(label);
       if (value) args[key] = value;
     } else if (/^(limit|max_results|page_size|per_page)$/.test(k)) args[key] = 10;
   }

@@ -172,3 +172,31 @@ test("productivity search tools never receive the full instruction as an implici
   const explicit = loaded.buildProductivityToolArgs("search drive query: quarterly report", tool, "googledrive");
   assert.equal(explicit.args.query, "quarterly report");
 });
+
+
+test("Notion parent page and database IDs populate their exact schema fields", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/productivityConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    workspace_id: { type: "string" }, parent_page_id: { type: "string" }, parent_database_id: { type: "string" },
+    title: { type: "string" },
+  }, required: [] } };
+  const page = loaded.buildProductivityToolArgs(
+    "create Notion page workspace id: ws_123 page id: page_456 title: Project",
+    tool,
+    "notion",
+  );
+  assert.equal(page.args.workspace_id, "ws_123");
+  assert.equal(page.args.parent_page_id, "page_456");
+  const database = loaded.buildProductivityToolArgs(
+    "create Notion page workspace id: ws_123 database id: db_456 title: Project",
+    tool,
+    "notion",
+  );
+  assert.equal(database.args.parent_database_id, "db_456");
+});

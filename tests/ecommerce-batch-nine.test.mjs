@@ -67,7 +67,7 @@ test("e-commerce writes require approval, previews and safe reads", async () => 
   const exec = await source("src/app/api/nexa/execute-step/route.ts");
   assert.ok(planner.includes("if (write && isEcommerceConnector(app.slug))"));
   assert.ok(planner.includes("scoreEcommerceTool(app.slug, text, b)"));
-  assert.ok(planner.includes("buildEcommerceToolArgs(text, tool)"));
+  assert.ok(planner.includes("buildEcommerceToolArgs(text, tool, app.slug)"));
   assert.ok(planner.includes("requiresApproval: true"));
   assert.ok(planner.includes("E-commerce action preview:"));
   assert.ok(read.includes("isEcommerceConnector(match.toolkit)"));
