@@ -80,3 +80,47 @@ test("marketing reads are safe and task status follows verified provider results
   assert.ok(read.includes("Marketing sends, campaigns, budget changes and sitemap submissions"));
   assert.ok(exec.includes("isMarketingConnector(toolkit)"));
 });
+
+
+test("marketing campaign sends require provider IDs, never display names as targets", async () => {
+  const ts = await import("typescript");
+  const marketingSource = await source("src/lib/nexa/marketingConnectors.ts");
+  const compiled = ts.transpileModule(marketingSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const marketing = await import(moduleUrl);
+  const schema = { parameters: { type: "object", properties: {}, required: [] } };
+  const nameOnly = marketing.buildMarketingToolArgs(
+    "send campaign newsletter campaign name: Spring Sale audience: Customers opt-in: confirmed suppression: checked",
+    schema,
+    "mailchimp",
+  );
+  assert.ok(nameOnly.missingRequired.some((item) => item.includes("provider campaign ID")));
+  assert.ok(nameOnly.missingRequired.some((item) => item.includes("provider audience/segment/list ID")));
+  assert.ok(nameOnly.missingRequired.some((item) => item.includes("connected provider account ID")));
+
+  const exactIds = marketing.buildMarketingToolArgs(
+    "send campaign newsletter campaign id: camp_123 audience id: aud_456 account id: acct_789",
+    schema,
+    "mailchimp",
+  );
+  assert.ok(exactIds.missingRequired.some((item) => item.includes("provider-verified opt-in")));
+  assert.ok(exactIds.missingRequired.some((item) => item.includes("provider-verified suppression")));
+  assert.ok(!exactIds.missingRequired.some((item) => item.includes("provider campaign ID")));
+  assert.ok(!exactIds.missingRequired.some((item) => item.includes("provider audience/segment/list ID")));
+  assert.ok(!exactIds.missingRequired.some((item) => item.includes("connected provider account ID")));
+});
+
+test("marketing intent classifies draft requests as non-executable", async () => {
+  const ts = await import("typescript");
+  const marketingSource = await source("src/lib/nexa/marketingConnectors.ts");
+  const compiled = ts.transpileModule(marketingSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const marketing = await import(moduleUrl);
+  assert.equal(marketing.getMarketingAction("draft a campaign for spring sale"), "unknown");
+  assert.equal(marketing.getMarketingAction("write email copy for a newsletter"), "unknown");
+  assert.equal(marketing.getMarketingAction("send newsletter campaign"), "send_campaign");
+});
