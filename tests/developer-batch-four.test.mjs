@@ -89,3 +89,19 @@ test("developer reads stay read-only and task status follows verified provider r
   assert.ok(exec.includes("const safeResult"));
   assert.ok(exec.includes("result: safeResult"));
 });
+
+
+test("developer draft comments and draft descriptions never become provider writes", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/developerConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.equal(loaded.getDeveloperAction("draft a comment on issue id: 123"), "unknown");
+  assert.equal(loaded.getDeveloperAction("write a pull request description"), "unknown");
+  assert.equal(loaded.getDeveloperAction("prepare a Jira update"), "unknown");
+  assert.equal(loaded.getDeveloperAction("add a comment to issue id: 123"), "comment");
+  assert.equal(loaded.getDeveloperAction("create a pull request"), "create");
+});
