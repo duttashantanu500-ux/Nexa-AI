@@ -138,3 +138,32 @@ test("support assignment requires an exact provider agent ID, not a free-text na
   assert.equal(exactId.args.assignee_id, "agent_456");
   assert.equal(exactId.missingRequired.length, 0);
 });
+
+
+test("support ticket, case, conversation and chat IDs map only to matching fields", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/customerSupportConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    ticket_id: { type: "string" }, case_id: { type: "string" },
+    conversation_id: { type: "string" }, chat_id: { type: "string" },
+    issue_id: { type: "string" }, resource_id: { type: "string" },
+  }, required: [] } };
+  const ticket = loaded.buildCustomerSupportToolArgs("close ticket id: ticket_123", tool);
+  assert.equal(ticket.args.ticket_id, "ticket_123");
+  assert.equal(ticket.args.case_id, undefined);
+  assert.equal(ticket.args.conversation_id, undefined);
+  const conversation = loaded.buildCustomerSupportToolArgs("close conversation id: conv_123", tool);
+  assert.equal(conversation.args.conversation_id, "conv_123");
+  assert.equal(conversation.args.ticket_id, undefined);
+  const ambiguous = loaded.buildCustomerSupportToolArgs(
+    "close ticket id: ticket_123 conversation id: conv_456",
+    tool,
+  );
+  assert.equal(ambiguous.args.resource_id, undefined);
+  assert.ok(ambiguous.missingRequired.some((item) => item.includes("exact ticket, case, conversation or issue ID")));
+});

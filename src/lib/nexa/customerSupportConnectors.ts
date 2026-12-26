@@ -141,7 +141,13 @@ export function buildCustomerSupportToolArgs(
   const args: Record<string, unknown> = {};
   const t = String(text || "");
   const lower = t.toLowerCase();
-  const ticketId = t.match(/\b(?:ticket|case|conversation|chat|issue)(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const ticketId = t.match(/\bticket(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const caseId = t.match(/\bcase(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const conversationId = t.match(/\bconversation(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const chatId = t.match(/\bchat(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const issueId = t.match(/\bissue(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const explicitTargetIds = [ticketId, caseId, conversationId, chatId, issueId].filter(Boolean);
+  const genericTargetId = explicitTargetIds.length === 1 ? explicitTargetIds[0] : undefined;
   const email = t.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0];
   const quoted = t.match(/["“]([\s\S]{2,5000}?)["”]/)?.[1] || "";
   const explicitBody = t.match(/\b(?:reply|message|note|comment|body|content|text)\s*[:=]\s*([\s\S]{2,5000})/i)?.[1]?.trim() || "";
@@ -158,7 +164,12 @@ export function buildCustomerSupportToolArgs(
 
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
-    if (/^(ticket_id|case_id|conversation_id|chat_id|issue_id|issue_key|resource_id)$/.test(k) && ticketId) args[key] = ticketId;
+    if (k === "ticket_id" && ticketId) args[key] = ticketId;
+    else if (k === "case_id" && caseId) args[key] = caseId;
+    else if (k === "conversation_id" && conversationId) args[key] = conversationId;
+    else if (k === "chat_id" && chatId) args[key] = chatId;
+    else if (k === "issue_id" && issueId) args[key] = issueId;
+    else if (/^(resource_id|id)$/.test(k) && genericTargetId) args[key] = genericTargetId;
     else if (/^(email|email_address|requester_email|customer_email)$/.test(k) && email) args[key] = email;
     else if (/^(body|message|reply|content|comment|note|text)$/.test(k) && body) args[key] = body.slice(0, 5000);
     else if (/^(description|details)$/.test(k) && (description || body)) args[key] = (description || body).slice(0, 3000);
@@ -176,7 +187,7 @@ export function buildCustomerSupportToolArgs(
 
   const missingRequired = schema.required.filter((key) => args[key] === undefined);
   const action = getCustomerSupportAction(text);
-  if (["reply", "update", "assign", "close", "reopen", "tag"].includes(action) && !ticketId) {
+  if (["reply", "update", "assign", "close", "reopen", "tag"].includes(action) && !genericTargetId) {
     missingRequired.push("the exact ticket, case, conversation or issue ID (for example, ticket ID: 123)");
   }
   if (action === "reply" && !body) missingRequired.push("the exact reply or private note text");
