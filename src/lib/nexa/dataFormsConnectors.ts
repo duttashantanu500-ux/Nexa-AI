@@ -212,7 +212,7 @@ export function buildDataFormsToolArgs(
     missingRequired.push("provider-confirmed connected project/database/schema scope from a live read; prompt-supplied IDs alone are not proof");
     if (["update", "delete"].includes(action) && sql) {
       const whereClause = sql.match(/\bwhere\b([\s\S]*?)(?:\border\s+by\b|\bgroup\s+by\b|\blimit\b|\breturning\b|;|$)/i)?.[1]?.trim() || "";
-      const hasBoundedKey = /\b(?:id|[a-z0-9_]+_id|uuid|external_key|email|slug)\b\s*(?:=\s*(?:'[^']+'|"[^"]+"|[A-Za-z0-9_-]+)|in\s*\(\s*(?:'[^']+'|"[^"]+"|[A-Za-z0-9_-]+))/i.test(whereClause);
+      const hasBoundedKey = /\b(?:id|[a-z0-9_]+_id|uuid|external_key|email|slug)\b\s*(?:=\s*(?:'[^']+'|"[^"]+"|\d+)|in\s*\(\s*(?:'[^']+'|"[^"]+"|\d+))/i.test(whereClause);
       const hasUnsafePredicate = /\b(?:or|true|false)\b|\b1\s*=\s*1\b|\bis\s+not\s+null\b|--|\/\*/i.test(whereClause);
       if (!hasBoundedKey || hasUnsafePredicate) {
         missingRequired.push("a verifiably bounded key/ID predicate (for example, WHERE id = '123'); broad or tautological WHERE clauses are blocked");
