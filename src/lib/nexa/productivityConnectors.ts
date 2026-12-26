@@ -125,11 +125,13 @@ export function scoreProductivityTool(
 
 export function buildProductivityToolArgs(
   text: string,
-  tool: { parameters?: unknown }
+  tool: { parameters?: unknown },
+  toolkit = ""
 ): { args: Record<string, unknown>; missingRequired: string[]; schemaAvailable: boolean } {
   const schema = schemaFrom(tool);
   const args: Record<string, unknown> = {};
   const missingRequired: string[] = [];
+  const toolkitKey = String(toolkit || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const labelled = (label: string) => {
     const pattern = label.split(" ").join("[_\\s-]+");
     const quoted = text.match(new RegExp("\\b" + pattern + "\\s*[:=]\\s*([\"'])([\\s\\S]*?)\\1", "i"))?.[2]?.trim();
@@ -159,10 +161,11 @@ export function buildProductivityToolArgs(
   const base = labelled("base") || labelled("base name");
   const folder = labelled("folder") || labelled("folder name");
   const workspace = labelled("workspace") || labelled("workspace name");
+  const explicitQuery = text.match(/\b(?:query|search query|search phrase|search term)\s*[:=]\s*([^\n;]{2,500})/i)?.[1]?.trim() || "";
 
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
-    if (/^(query|search_query|filter|search)$/.test(k)) args[key] = text.slice(0, 500);
+    if (/^(query|search_query|filter|search)$/.test(k) && getProductivityAction(text) === "read" && explicitQuery) args[key] = explicitQuery.slice(0, 500);
     else if (/^(to|to_email|recipient|recipient_email|email|email_address|to_address)$/.test(k) && recipient) args[key] = recipient;
     else if (/^cc$/.test(k) && cc) args[key] = cc;
     else if (/^bcc$/.test(k) && bcc) args[key] = bcc;
@@ -212,6 +215,23 @@ export function buildProductivityToolArgs(
     const hasStartZone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(start);
     const hasEndZone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(end);
     if (!timezone && (!hasStartZone || !hasEndZone)) missingRequired.push("the event timezone");
+    if (!exactId("calendar id")) missingRequired.push("the exact provider-resolved calendar ID for this event");
+  }
+  if (["googledrive", "onedrive"].includes(toolkitKey) && /\b(upload|move)\b/i.test(text)) {
+    if (!exactId("folder id")) missingRequired.push("the exact provider-resolved destination folder ID; a folder name/path alone is insufficient");
+    if (/\bmove\b/i.test(text) && !exactId("file id") && !exactId("document id")) {
+      missingRequired.push("the exact file/document ID to move");
+    }
+  }
+  if (toolkitKey === "airtable" && ["create", "update", "delete"].includes(action)) {
+    if (!exactId("base id")) missingRequired.push("the exact Airtable base ID");
+    if (!exactId("table id")) missingRequired.push("the exact Airtable table ID");
+  }
+  if (toolkitKey === "notion" && ["create", "update", "delete", "share"].includes(action)) {
+    if (!exactId("workspace id")) missingRequired.push("the exact Notion workspace ID");
+    if (!exactId("page id") && !exactId("database id")) {
+      missingRequired.push("the exact Notion parent page/database ID or target page/database ID");
+    }
   }
   if (action === "share") {
     if (!exactId("file id") && !exactId("page id") && !exactId("document id") && !exactId("record id")) {

@@ -303,7 +303,7 @@ export async function POST(req: NextRequest) {
           error: "This productivity connection did not expose a matching safe read action.",
         }, { status: 404 });
       }
-      const prepared = buildProductivityToolArgs(message, best);
+      const prepared = buildProductivityToolArgs(message, best, match.toolkit);
       if (!prepared.schemaAvailable || prepared.missingRequired.length) {
         return NextResponse.json({
           ok: false,

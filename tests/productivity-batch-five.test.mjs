@@ -116,3 +116,59 @@ test("productivity chat messages require exact channel IDs rather than display n
   assert.equal(exactId.args.channel_id, "C123ABC");
   assert.equal(exactId.missingRequired.length, 0);
 });
+
+
+test("productivity writes require exact calendar, Drive, Airtable and Notion scopes", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/productivityConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const calendarTool = { parameters: { type: "object", properties: {
+    title: { type: "string" }, start: { type: "string" }, end: { type: "string" }, calendar_id: { type: "string" },
+  }, required: [] } };
+  const calendar = loaded.buildProductivityToolArgs(
+    "schedule event title: Demo start: 2026-12-28T10:00:00Z end: 2026-12-28T11:00:00Z",
+    calendarTool,
+    "googlecalendar",
+  );
+  assert.ok(calendar.missingRequired.some((item) => item.includes("provider-resolved calendar ID")));
+  const driveTool = { parameters: { type: "object", properties: {
+    file_url: { type: "string" }, folder_id: { type: "string" },
+  }, required: [] } };
+  const drive = loaded.buildProductivityToolArgs(
+    "upload file url: https://example.com/report.pdf folder: Reports",
+    driveTool,
+    "googledrive",
+  );
+  assert.ok(drive.missingRequired.some((item) => item.includes("destination folder ID")));
+  const airtableTool = { parameters: { type: "object", properties: {
+    base_id: { type: "string" }, table_id: { type: "string" }, fields: { type: "object" },
+  }, required: [] } };
+  const airtable = loaded.buildProductivityToolArgs("create Airtable record name: Alice", airtableTool, "airtable");
+  assert.ok(airtable.missingRequired.some((item) => item.includes("Airtable base ID")));
+  assert.ok(airtable.missingRequired.some((item) => item.includes("Airtable table ID")));
+  const notionTool = { parameters: { type: "object", properties: {
+    workspace_id: { type: "string" }, parent_page_id: { type: "string" }, title: { type: "string" },
+  }, required: [] } };
+  const notion = loaded.buildProductivityToolArgs("create Notion page title: Project", notionTool, "notion");
+  assert.ok(notion.missingRequired.some((item) => item.includes("Notion workspace ID")));
+  assert.ok(notion.missingRequired.some((item) => item.includes("Notion parent page/database ID")));
+});
+
+test("productivity search tools never receive the full instruction as an implicit query", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/productivityConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: { query: { type: "string" } }, required: [] } };
+  const implicit = loaded.buildProductivityToolArgs("search my drive for the latest project files", tool, "googledrive");
+  assert.equal(implicit.args.query, undefined);
+  const explicit = loaded.buildProductivityToolArgs("search drive query: quarterly report", tool, "googledrive");
+  assert.equal(explicit.args.query, "quarterly report");
+});

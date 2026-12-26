@@ -582,7 +582,7 @@ export async function buildExecutionPlan(params: {
           needsClarification = "This productivity connection did not expose a matching safe read action. I won't select a send, share or update tool for a read request.";
           continue;
         }
-        const preparedProductivity = buildProductivityToolArgs(text, productivityTool);
+        const preparedProductivity = buildProductivityToolArgs(text, productivityTool, app.slug);
         if (!preparedProductivity.schemaAvailable || preparedProductivity.missingRequired.length) {
           needsClarification = "This productivity read action needs: " + preparedProductivity.missingRequired.join(", ") + ".";
           continue;
@@ -1132,7 +1132,7 @@ export async function buildExecutionPlan(params: {
         needsClarification = "This connected productivity account did not expose a matching live action. I won't guess recipients, file IDs, page IDs, event IDs or table fields.";
         continue;
       }
-      const prepared = buildProductivityToolArgs(text, tool);
+      const prepared = buildProductivityToolArgs(text, tool, app.slug);
       if (!prepared.schemaAvailable) {
         needsClarification = "I found a possible productivity action, but its live input schema could not be verified. Nothing has been sent or changed.";
         continue;
