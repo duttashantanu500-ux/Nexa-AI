@@ -53,7 +53,7 @@ test("productivity writes are planned with explicit approval and a preview", asy
   const planner = await source("src/lib/nexa/executionPlan.ts");
   assert.ok(planner.includes("if (write && isProductivityConnector(app.slug))"));
   assert.ok(planner.includes("scoreProductivityTool(app.slug, text, b)"));
-  assert.ok(planner.includes("buildProductivityToolArgs(text, tool)"));
+  assert.ok(planner.includes("buildProductivityToolArgs(text, tool, app.slug)"));
   assert.ok(planner.includes("requiresApproval: true"));
   assert.ok(planner.includes("Productivity action preview:"));
 });
