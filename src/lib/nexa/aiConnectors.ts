@@ -79,7 +79,7 @@ export function getAiAction(text: string): AiAction {
   if (/\b(embed(?:ding|dings)?|vectori[sz]e|semantic vector)\b/.test(t)) return "embed";
   if (/\b(?:clone|cloning|replicate|replication)\s+(?:my\s+|this\s+|the\s+)?voice\b|\bvoice\s+(?:clone|cloning|replication)\b/.test(t)) return "clone_voice";
   if (/\b(generate|create|make|render|produce)\b/.test(t) && /\b(video|clip|animation)\b/.test(t)) return "generate_video";
-  if (/\b(text[- ]to[- ]speech|generate (?:a )?(?:voice|speech|audio)|synthesize speech|create (?:a )?voice)\b/.test(t)) return "generate_audio";
+  if (/\b(text[- ]to[- ]speech|generate (?:a )?(?:synthetic )?(?:voice|speech|audio)|synthesize speech|create (?:a )?(?:synthetic )?voice|make (?:a )?(?:synthetic )?voice)\b/.test(t)) return "generate_audio";
   if (/\b(generate|create|make|render)\b/.test(t) && /\b(image|picture|illustration|artwork)\b/.test(t)) return "generate_image";
   if (/\b(run|execute|submit|generate|complete|infer|call)\b/.test(t) && /\b(model|text|inference|prompt|completion|response|prediction)\b/.test(t)) return "generate_text";
   return "unknown";
