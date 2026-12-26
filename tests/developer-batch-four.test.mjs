@@ -199,3 +199,24 @@ test("developer redaction covers nested result objects and common provider crede
   assert.match(safe.nested.text, /\[REDACTED\]/);
   assert.equal(safe.rows[0].password, "[REDACTED]");
 });
+
+
+test("developer exact ID parser recognizes project and deployment scopes", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/developerConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    deployment_id: { type: "string" }, project_id: { type: "string" }, environment: { type: "string" },
+  }, required: [] } };
+  const rollback = loaded.buildDeveloperToolArgs(
+    "rollback deployment id: dpl_123 project id: prj_123",
+    tool,
+  );
+  assert.equal(rollback.args.deployment_id, "dpl_123");
+  assert.equal(rollback.args.project_id, "prj_123");
+  assert.equal(rollback.missingRequired.length, 0);
+});

@@ -162,7 +162,7 @@ export function buildDeveloperToolArgs(
   const missingRequired: string[] = [];
   const explicitId = (label: string) => {
     const pattern = label.split(" ").join("[_\\s-]+");
-    return text.match(new RegExp("\b" + pattern + "\\s*(?:id|key)?\\s*[:#=]\\s*([A-Za-z0-9:_-]{2,120})", "i"))?.[1] || "";
+    return text.match(new RegExp("\\b" + pattern + "\\s*(?:id|key)?\\s*[:#=]\\s*([A-Za-z0-9:_-]{2,120})", "i"))?.[1] || "";
   };
   const title = text.match(/\btitle\s*[:=]\s*["']?([^,\n;]+)["']?/i)?.[1]?.trim() || "";
   const body = text.match(/(?:body|description|content|message|comment|summary)\s*[:=]\s*["“]?([\s\S]{3,8000}?)["”]?\s*$/i)?.[1]?.trim() ||
