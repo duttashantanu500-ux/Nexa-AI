@@ -8,6 +8,7 @@ import {
   isFullyConnected,
 } from "@/lib/composio/accounts";
 import { executeComposioTool } from "@/lib/composio/client";
+import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 
 export type ArgContext = {
   userId: string;
@@ -187,12 +188,11 @@ export async function resolveToolArgs(
   const toolkit = (ctx.toolkit || "").toLowerCase();
 
   const accounts = await listUserAccounts(ctx.userId);
+  const requestedToolkit = getLaunchIntegration(toolkit)?.slug || toolkit;
   const match = accounts.find(
     (a) =>
       isFullyConnected(a.status, a.isDisabled) &&
-      (a.toolkit === toolkit ||
-        a.toolkit.includes(toolkit) ||
-        toolkit.includes(a.toolkit))
+      (getLaunchIntegration(String(a.toolkit || ""))?.slug || String(a.toolkit || "").toLowerCase()) === requestedToolkit
   );
 
   // Prefer resolving channel when only a name was prefilled (e.g. plan args)
@@ -290,6 +290,54 @@ export async function resolveToolArgs(
 
   if (/GMAIL_FETCH/i.test(slug) && args.max_results == null) {
     args.max_results = 10;
+  }
+
+  // Instagram reads always use the connected Business/Creator account identity.
+  if (toolkit === "instagram") {
+    const instagramObjectId = message.match(/([0-9]{8,30})/)?.[1] || "";
+    if (/INSTAGRAM_LIST_ALL_MESSAGES/i.test(slug) && !str(args.conversation_id)) {
+      const conversationId =
+        message.match(/conversation(?:\\s+id)?\\s*[:#]?\\s*([A-Za-z0-9:_-]{5,})/i)?.[1] ||
+        instagramObjectId;
+      if (conversationId) {
+        args.conversation_id = conversationId;
+        notes.push("Used the Instagram conversation ID from your message");
+      }
+    }
+    if (
+      /INSTAGRAM_GET_IG_MEDIA_COMMENTS|INSTAGRAM_POST_IG_MEDIA_COMMENTS/i.test(slug) &&
+      !str(args.ig_media_id) &&
+      instagramObjectId
+    ) {
+      args.ig_media_id = instagramObjectId;
+      notes.push("Used the Instagram media ID from your message");
+    }
+    if (
+      /INSTAGRAM_GET_IG_MEDIA_INSIGHTS/i.test(slug) &&
+      !str(args.ig_media_id) &&
+      instagramObjectId
+    ) {
+      args.ig_media_id = instagramObjectId;
+      args.metric = str(args.metric) || "reach,likes,comments,saved";
+      notes.push("Used the Instagram media ID from your message");
+    }
+    if (/INSTAGRAM_GET_IG_USER_MEDIA|INSTAGRAM_GET_USER_MEDIA/i.test(slug)) {
+      args.ig_user_id = str(args.ig_user_id) || "me";
+      args.fields = str(args.fields) ||
+        "id,media_type,media_url,permalink,caption,timestamp,like_count,comments_count";
+      if (args.limit == null) args.limit = 10;
+    }
+    if (/INSTAGRAM_GET_USER_INFO/i.test(slug)) {
+      args.ig_user_id = str(args.ig_user_id) || "me";
+    }
+    if (/INSTAGRAM_GET_USER_INSIGHTS/i.test(slug)) {
+      args.ig_user_id = str(args.ig_user_id) || "me";
+      args.metric = str(args.metric) || "reach,profile_views";
+      args.period = str(args.period) || "day";
+    }
+    if (/INSTAGRAM_GET_IG_USER_CONTENT_PUBLISHING_LIMIT/i.test(slug)) {
+      args.ig_user_id = str(args.ig_user_id) || "me";
+    }
   }
 
   return { args, notes };

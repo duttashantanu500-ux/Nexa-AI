@@ -7,6 +7,8 @@ import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
 import { createTaskFromPlan } from "@/lib/nexa/taskStore";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
+import { verifyInstagramMediaToken } from "@/lib/composio/stagedInstagramMedia";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,22 +31,90 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let connectedSlugs: string[] = Array.isArray(body.connectedSlugs)
-      ? body.connectedSlugs.map(String)
-      : [];
-
-    if (userId && !connectedSlugs.length) {
-      try {
-        const accounts = await listUserAccounts(userId);
-        connectedSlugs = accounts
-          .filter((a) => isFullyConnected(a.status, a.isDisabled))
-          .map((a) => a.toolkit);
-      } catch {
-        /* */
-      }
+    const connectorSlugInput =
+      typeof body.connectorSlug === "string" ? body.connectorSlug.trim() : "";
+    const connector = connectorSlugInput
+      ? getLaunchIntegration(connectorSlugInput)
+      : undefined;
+    if (connectorSlugInput && !connector) {
+      return NextResponse.json(
+        { ok: false, error: "This app chat is not available." },
+        { status: 400 }
+      );
     }
 
-    const plan = await buildExecutionPlan({ text, connectedSlugs });
+    // Connected apps are resolved from the authenticated account only. Client
+    // supplied connectedSlugs are display hints and must never grant access.
+    let activeAccounts;
+    try {
+      const accounts = await listUserAccounts(userId);
+      activeAccounts = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "App connections are temporarily unavailable." },
+        { status: 503 }
+      );
+    }
+
+    let connectedSlugs: string[];
+    if (connector) {
+      const connectorConnected = activeAccounts.some(
+        (a) => getLaunchIntegration(String(a.toolkit || ""))?.slug === connector.slug
+      );
+      if (!connectorConnected) {
+        return NextResponse.json(
+          { ok: false, error: `Connect ${connector.name} before planning work in this chat.` },
+          { status: 403 }
+        );
+      }
+      connectedSlugs = [connector.slug];
+    } else {
+      connectedSlugs = activeAccounts.map(
+        (a) => getLaunchIntegration(String(a.toolkit || ""))?.slug || String(a.toolkit || "")
+      );
+    }
+
+    const mediaAttachmentToken =
+      typeof body.mediaAttachmentToken === "string" ? body.mediaAttachmentToken : "";
+    const mediaAttachment = mediaAttachmentToken
+      ? verifyInstagramMediaToken(mediaAttachmentToken, auth.userId)
+      : undefined;
+    if (mediaAttachmentToken && !mediaAttachment) {
+      return NextResponse.json(
+        { ok: false, error: "That Instagram photo upload has expired. Attach the photo again." },
+        { status: 403 }
+      );
+    }
+
+    const plan = await buildExecutionPlan({
+      text,
+      connectedSlugs,
+      preferredToolkit: connector?.slug,
+      mediaAttachment: mediaAttachment || undefined,
+      draftedCaption:
+        typeof body.draftedCaption === "string"
+          ? body.draftedCaption.trim().slice(0, 2200)
+          : undefined,
+      draftedAltText:
+        typeof body.draftedAltText === "string"
+          ? body.draftedAltText.trim().slice(0, 1000)
+          : undefined,
+    });
+
+    if (
+      connector &&
+      plan.steps.some(
+        (step) => getLaunchIntegration(String(step.toolkit || ""))?.slug !== connector.slug
+      )
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `This chat is only for ${connector.name}. Switch to the other app's chat for cross-app work.`,
+        },
+        { status: 409 }
+      );
+    }
 
     let taskId: string | null = null;
     if (userId && plan.steps.length) {
