@@ -134,7 +134,7 @@ export function buildDataFormsToolArgs(
   const schemaName = t.match(/\bschema\s*[:=]\s*([A-Za-z0-9_.-]{1,120})/i)?.[1];
   const eventTypeId = t.match(/\bevent\s+type\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
   const bucketId = t.match(/\bbucket(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
-  const explicitResourceIds = [fileId, folderId, documentId, recordId, rowId, formId, taskId, eventId, bookingId, collectionId, tableId, projectId, databaseId, schemaId, eventTypeId, bucketId].filter(Boolean);
+  const explicitResourceIds = [fileId, folderId, documentId, recordId, rowId, formId, taskId, eventId, bookingId, collectionId, tableId, bucketId].filter(Boolean);
   const resourceId = explicitResourceIds.length === 1 ? explicitResourceIds[0] : undefined;
   const name = t.match(/\b(?:name|title|form title|task title|folder name)\s*[:=]\s*["']?([^"\n,;]{2,200})/i)?.[1]?.trim();
   const description = t.match(/\b(?:description|notes?|content|body|questions?)\s*[:=]\s*([\s\S]{3,5000})/i)?.[1]?.trim();
@@ -181,7 +181,7 @@ export function buildDataFormsToolArgs(
   }
 
   const missingRequired = schema.required.filter((key) => args[key] === undefined);
-  if (["update", "delete", "share"].includes(action) && !fileId && !resourceId) {
+  if (["update", "delete", "share"].includes(action) && !fileId && !resourceId && !sql) {
     missingRequired.push("the exact file, folder, form, task, event, record or resource ID");
   }
   if (action === "share" && !email) missingRequired.push("the exact recipient email address");

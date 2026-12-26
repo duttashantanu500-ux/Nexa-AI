@@ -193,3 +193,28 @@ test("Calendly bookings require a provider-resolved event type and verified slot
   assert.equal(booking.args.event_type_id, "evt_123");
   assert.ok(booking.missingRequired.some((item) => item.includes("provider-confirmed availability")));
 });
+
+
+test("SQL scope identifiers never leak into generic resource ID fields", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    id: { type: "string" }, query: { type: "string" }, project_id: { type: "string" },
+    database_id: { type: "string" }, schema_id: { type: "string" },
+  }, required: [] } };
+  const result = loaded.buildDataFormsToolArgs(
+    "UPDATE users SET active = false WHERE id = 'user_123' project id: proj_123 database id: db_123 schema id: public",
+    tool,
+    "supabase",
+  );
+  assert.equal(result.args.id, undefined);
+  assert.equal(result.args.project_id, "proj_123");
+  assert.equal(result.args.database_id, "db_123");
+  assert.equal(result.args.schema_id, "public");
+  assert.ok(!result.missingRequired.some((item) => item.includes("exact file, folder, form")));
+});
