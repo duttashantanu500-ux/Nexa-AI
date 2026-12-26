@@ -129,8 +129,12 @@ export function buildDataFormsToolArgs(
   const collectionId = t.match(/\bcollection(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
   const tableId = t.match(/\btable(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
   const projectId = t.match(/\bproject(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const databaseId = t.match(/\bdatabase\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const schemaId = t.match(/\bschema\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
+  const schemaName = t.match(/\bschema\s*[:=]\s*([A-Za-z0-9_.-]{1,120})/i)?.[1];
+  const eventTypeId = t.match(/\bevent\s+type\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
   const bucketId = t.match(/\bbucket(?:\s+id)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,160})/i)?.[1];
-  const explicitResourceIds = [fileId, folderId, documentId, recordId, rowId, formId, taskId, eventId, bookingId, collectionId, tableId, projectId, bucketId].filter(Boolean);
+  const explicitResourceIds = [fileId, folderId, documentId, recordId, rowId, formId, taskId, eventId, bookingId, collectionId, tableId, projectId, databaseId, schemaId, eventTypeId, bucketId].filter(Boolean);
   const resourceId = explicitResourceIds.length === 1 ? explicitResourceIds[0] : undefined;
   const name = t.match(/\b(?:name|title|form title|task title|folder name)\s*[:=]\s*["']?([^"\n,;]{2,200})/i)?.[1]?.trim();
   const description = t.match(/\b(?:description|notes?|content|body|questions?)\s*[:=]\s*([\s\S]{3,5000})/i)?.[1]?.trim();
@@ -159,7 +163,11 @@ export function buildDataFormsToolArgs(
     else if (k === "collection_id" && collectionId) args[key] = collectionId;
     else if (k === "table_id" && tableId) args[key] = tableId;
     else if (k === "project_id" && projectId) args[key] = projectId;
+    else if (k === "database_id" && databaseId) args[key] = databaseId;
+    else if (k === "schema_id" && schemaId) args[key] = schemaId;
+    else if (k === "event_type_id" && eventTypeId) args[key] = eventTypeId;
     else if (k === "bucket_id" && bucketId) args[key] = bucketId;
+    else if (k === "schema" && schemaName) args[key] = schemaName;
     else if (/^(resource_id|id)$/.test(k) && resourceId) args[key] = resourceId;
     else if (/^(name|title|form_title|task_title|folder_name)$/.test(k) && name) args[key] = name.slice(0, 200);
     else if (/^(description|notes|content|body|text|questions)$/.test(k) && description) args[key] = description.slice(0, 5000);
@@ -192,6 +200,10 @@ export function buildDataFormsToolArgs(
   }
   if (["supabase", "postgresql", "mysql"].includes(toolkit) && ["create", "update", "delete"].includes(action)) {
     if (!sql) missingRequired.push("the exact SQL statement or provider query");
+    if (!projectId) missingRequired.push("the exact connected database project ID");
+    if (!databaseId) missingRequired.push("the exact connected database ID");
+    if (!schemaId && !schemaName) missingRequired.push("the exact database schema ID or name");
+    missingRequired.push("provider-confirmed connected project/database/schema scope from a live read; prompt-supplied IDs alone are not proof");
     if (["update", "delete"].includes(action) && sql) {
       const whereClause = sql.match(/\bwhere\b([\s\S]*)/i)?.[1]?.trim() || "";
       const hasBoundedKey = /\b(?:id|[a-z0-9_]+_id|uuid|external_key|email|slug)\b\s*(?:=|in\s*\()/i.test(whereClause);
@@ -199,10 +211,15 @@ export function buildDataFormsToolArgs(
       if (!hasBoundedKey || hasUnsafePredicate) {
         missingRequired.push("a verifiably bounded key/ID predicate (for example, WHERE id = '123'); broad or tautological WHERE clauses are blocked");
       }
+      missingRequired.push("a provider-side read-only SQL preview with an estimated affected-row count; this workflow cannot verify that preview yet");
     }
     if (/\b(drop|truncate|alter|grant|revoke|create\s+table|create\s+schema|create\s+policy|drop\s+policy|row\s+level\s+security)\b/i.test(t)) {
       missingRequired.push("schema, permission, policy and destructive SQL changes are blocked in this workflow");
     }
+  }
+  if (toolkit === "calendly" && action === "schedule") {
+    if (!eventTypeId) missingRequired.push("the exact provider-resolved Calendly event type ID");
+    missingRequired.push("provider-confirmed availability for the exact event type and requested slot; this workflow cannot verify availability yet");
   }
   if (toolkit === "supabase" && /\b(migration|schema|rls|policy|role|auth|credential|password)\b/i.test(t)) {
     missingRequired.push("Supabase production schema, auth and security-setting changes are not enabled here");

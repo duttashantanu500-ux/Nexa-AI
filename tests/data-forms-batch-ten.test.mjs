@@ -147,3 +147,49 @@ test("data and forms resource IDs map only to matching schema fields", async () 
   const upload = loaded.buildDataFormsToolArgs("upload file https://example.com/a.pdf destination: Reports", tool, "dropbox");
   assert.ok(upload.missingRequired.some((item) => item.includes("provider-resolved destination folder ID")));
 });
+
+
+test("SQL writes require live project/database/schema scope and a row-count preview", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    query: { type: "string" }, project_id: { type: "string" },
+    database_id: { type: "string" }, schema_id: { type: "string" },
+  }, required: [] } };
+  const sql = loaded.buildDataFormsToolArgs(
+    "UPDATE users SET active = false WHERE id = 'user_123' project id: proj_123 database id: db_123 schema id: public",
+    tool,
+    "supabase",
+  );
+  assert.ok(sql.missingRequired.some((item) => item.includes("provider-confirmed connected project/database/schema")));
+  assert.ok(sql.missingRequired.some((item) => item.includes("read-only SQL preview")));
+  const unscoped = loaded.buildDataFormsToolArgs("DELETE FROM users WHERE id = 'user_123'", tool, "postgresql");
+  assert.ok(unscoped.missingRequired.some((item) => item.includes("exact connected database project ID")));
+  assert.ok(unscoped.missingRequired.some((item) => item.includes("exact connected database ID")));
+});
+
+test("Calendly bookings require a provider-resolved event type and verified slot availability", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/dataFormsConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    event_type_id: { type: "string" }, start_time: { type: "string" },
+    end_time: { type: "string" }, email: { type: "string" },
+  }, required: [] } };
+  const booking = loaded.buildDataFormsToolArgs(
+    "book Calendly appointment event type id: evt_123 start: 2026-12-28T10:00:00Z end: 2026-12-28T10:30:00Z invitee: guest@example.com",
+    tool,
+    "calendly",
+  );
+  assert.equal(booking.args.event_type_id, "evt_123");
+  assert.ok(booking.missingRequired.some((item) => item.includes("provider-confirmed availability")));
+});
