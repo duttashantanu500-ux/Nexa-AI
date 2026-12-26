@@ -214,7 +214,18 @@ export function buildDeveloperToolArgs(
       missingRequired.push("the exact description or comment text");
     }
   }
-  if (action === "deploy" && !environment) missingRequired.push("the exact target environment (preview/staging/production)");
+  if (action === "create" && !explicitId("repository id") && !(owner && repository)) {
+    missingRequired.push("the exact target repository (repository ID or both owner and repository)");
+  }
+  if (action === "comment" && !explicitId("issue id") && !explicitId("pull request id") && !explicitId("merge request id") && !explicitId("issue key")) {
+    missingRequired.push("the exact issue, pull request or merge request ID/key to receive this comment");
+  }
+  if (action === "deploy") {
+    if (!environment) missingRequired.push("the exact target environment (preview/staging/production)");
+    if (!explicitId("project id") && !explicitId("site id")) {
+      missingRequired.push("the exact provider-resolved project or site ID to deploy; a project display name alone is insufficient");
+    }
+  }
   if (action === "rollback" && !explicitId("deployment id")) missingRequired.push("the exact deployment ID to roll back");
   if (action === "merge" && !explicitId("pull request id") && !explicitId("merge request id") && !explicitId("issue key")) {
     missingRequired.push("the exact pull/merge request ID or issue key");

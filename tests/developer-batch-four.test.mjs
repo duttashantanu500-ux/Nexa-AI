@@ -105,3 +105,39 @@ test("developer draft comments and draft descriptions never become provider writ
   assert.equal(loaded.getDeveloperAction("add a comment to issue id: 123"), "comment");
   assert.equal(loaded.getDeveloperAction("create a pull request"), "create");
 });
+
+
+test("developer creates, comments and deployments require exact resource targets", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/developerConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    owner: { type: "string" }, repository: { type: "string" }, repository_id: { type: "string" },
+    project_id: { type: "string" }, site_id: { type: "string" }, environment: { type: "string" },
+    issue_id: { type: "string" }, body: { type: "string" },
+  }, required: [] } };
+  const createUnscoped = loaded.buildDeveloperToolArgs(
+    "create a pull request title: Fix bug body: details",
+    tool,
+  );
+  assert.ok(createUnscoped.missingRequired.some((item) => item.includes("exact target repository")));
+  const createScoped = loaded.buildDeveloperToolArgs(
+    "create a pull request owner: acme repo: api title: Fix bug body: details",
+    tool,
+  );
+  assert.ok(!createScoped.missingRequired.some((item) => item.includes("exact target repository")));
+  const comment = loaded.buildDeveloperToolArgs(
+    "add a comment body: please review",
+    tool,
+  );
+  assert.ok(comment.missingRequired.some((item) => item.includes("exact issue, pull request or merge request")));
+  const deploy = loaded.buildDeveloperToolArgs(
+    "deploy to production project: storefront",
+    tool,
+  );
+  assert.ok(deploy.missingRequired.some((item) => item.includes("provider-resolved project or site ID")));
+});
