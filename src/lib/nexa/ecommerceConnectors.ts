@@ -131,7 +131,8 @@ export function buildEcommerceToolArgs(
   const price = t.match(/\bprice\s*[:=]?\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(USD|EUR|GBP|INR|CAD|AUD|JPY)?\b/i);
   const currency = price?.[2]?.toUpperCase() || t.match(/\b(?:currency)\s*[:=]\s*(USD|EUR|GBP|INR|CAD|AUD|JPY)\b/i)?.[1]?.toUpperCase();
   const quantity = t.match(/\b(?:quantity|qty|stock)\s*[:=]?\s*(\d{1,7})\b/i)?.[1];
-  const location = t.match(/\b(?:location|source)\s*(?:id|code)?\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const locationId = t.match(/\b(?:inventory\s+)?location\s+id\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
+  const sourceCode = t.match(/\bsource\s+code\s*[:#=]\s*([A-Za-z0-9:_-]{2,120})/i)?.[1];
   const refundAmount = t.match(/\b(?:refund|amount)\s*[:=]?\s*([0-9]+(?:\.[0-9]{1,2})?)\s*(USD|EUR|GBP|INR|CAD|AUD|JPY)?\b/i);
   const reason = t.match(/\b(?:reason)\s*[:=]\s*([^\n,;]{3,300})/i)?.[1]?.trim();
   const tracking = t.match(/\b(?:tracking|tracking number)\s*[:=]\s*([A-Za-z0-9-]{5,80})/i)?.[1];
@@ -154,7 +155,9 @@ export function buildEcommerceToolArgs(
     else if (/^(price|amount|regular_price|sale_price)$/.test(k) && price) args[key] = Number(price[1]);
     else if (/^(currency|currency_code)$/.test(k) && currency) args[key] = currency;
     else if (/^(quantity|qty|stock_quantity|inventory_quantity|available_quantity)$/.test(k) && quantity) args[key] = Number(quantity);
-    else if (/^(location_id|source_code|inventory_location_id)$/.test(k) && location) args[key] = location;
+    else if (k === "location_id" && locationId) args[key] = locationId;
+    else if (k === "inventory_location_id" && locationId) args[key] = locationId;
+    else if (k === "source_code" && sourceCode) args[key] = sourceCode;
     else if (/^(refund_amount|amount_to_refund)$/.test(k) && refundAmount) args[key] = Number(refundAmount[1]);
     else if (/^(reason|refund_reason|cancellation_reason)$/.test(k) && reason) args[key] = reason.slice(0, 300);
     else if (/^(tracking_number|tracking_code)$/.test(k) && tracking) args[key] = tracking;
@@ -177,7 +180,7 @@ export function buildEcommerceToolArgs(
     missingRequired.push("the exact product field and new value to update");
   }
   if (action === "update_product" && price && !currency) missingRequired.push("the price currency");
-  if (action === "inventory" && !location) missingRequired.push("the exact inventory location or source ID");
+  if (action === "inventory" && !locationId && !sourceCode) missingRequired.push("the exact provider-resolved inventory location ID or source code; display names are not accepted");
   if (action === "inventory" && quantity == null) missingRequired.push("the exact new stock quantity");
   if (["fulfill", "refund", "cancel"].includes(action) && !orderId) {
     missingRequired.push("the exact order or receipt ID");

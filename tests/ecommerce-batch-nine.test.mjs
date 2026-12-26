@@ -143,3 +143,30 @@ test("e-commerce refunds fail closed without provider-verified refundable balanc
   );
   assert.ok(zeroRefund.missingRequired.some((item) => item.includes("positive exact refund amount")));
 });
+
+
+test("e-commerce inventory updates require exact location IDs or source codes", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/ecommerceConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  const tool = { parameters: { type: "object", properties: {
+    product_id: { type: "string" }, location_id: { type: "string" },
+    source_code: { type: "string" }, quantity: { type: "number" },
+  }, required: [] } };
+  const displayName = loaded.buildEcommerceToolArgs(
+    "adjust inventory product id: prod_123 location: Main Warehouse quantity: 5",
+    tool,
+  );
+  assert.equal(displayName.args.location_id, undefined);
+  assert.ok(displayName.missingRequired.some((item) => item.includes("provider-resolved inventory location ID")));
+  const exactLocation = loaded.buildEcommerceToolArgs(
+    "adjust inventory product id: prod_123 location id: loc_123 quantity: 5",
+    tool,
+  );
+  assert.equal(exactLocation.args.location_id, "loc_123");
+  assert.equal(exactLocation.missingRequired.length, 0);
+});
