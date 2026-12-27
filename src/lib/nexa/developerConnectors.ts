@@ -63,6 +63,10 @@ export function redactDeveloperOutput(value: unknown): unknown {
       .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
       .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED AWS KEY]")
       .replace(/\bgh[pousr]_[A-Za-z0-9_-]{16,}\b/g, "[REDACTED TOKEN]")
+      .replace(/\bxox[baprs]-[A-Za-z0-9-]{16,}\b/g, "[REDACTED TOKEN]")
+      .replace(/\bglpat-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED TOKEN]")
+      .replace(/\bnpm_[A-Za-z0-9]{20,}\b/g, "[REDACTED TOKEN]")
+      .replace(/\bGOCSPX-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED TOKEN]")
       .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED TOKEN]")
       .replace(/(authorization\s*[:=]\s*)(?:Bearer\s+)?[A-Za-z0-9._~+/-]{12,}/gi, "$1[REDACTED]")
       .replace(/((?:api[_ -]?key|secret|token|password|credential)\s*[:=]\s*["']?)([^"'\s,}]{8,})/gi, "$1[REDACTED]");
