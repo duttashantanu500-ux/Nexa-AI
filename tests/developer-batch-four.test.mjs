@@ -191,6 +191,10 @@ test("developer redaction covers nested result objects and common provider crede
       message: "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456",
       aws: "AKIA1234567890ABCDEF",
       text: "api_key=supersecretvalue",
+      slack: ["xoxb-", "1234567890123456-abcdefghijklmnop"].join(""),
+      gitlab: ["glpat-", "abcdefghijklmnopqrstuvwxyz123456"].join(""),
+      npm: ["npm_", "abcdefghijklmnopqrstuvwxyz1234567890"].join(""),
+      google: ["GOCSPX-", "abcdefghijklmnop123456"].join(""),
     },
     rows: [{ password: "plain-text-secret" }],
   };
@@ -199,6 +203,10 @@ test("developer redaction covers nested result objects and common provider crede
   assert.match(safe.nested.message, /\[REDACTED\]/);
   assert.match(safe.nested.aws, /\[REDACTED AWS KEY\]/);
   assert.match(safe.nested.text, /\[REDACTED\]/);
+  assert.match(safe.nested.slack, /\\[REDACTED TOKEN\\]/);
+  assert.match(safe.nested.gitlab, /\\[REDACTED TOKEN\\]/);
+  assert.match(safe.nested.npm, /\\[REDACTED TOKEN\\]/);
+  assert.match(safe.nested.google, /\\[REDACTED TOKEN\\]/);
   assert.equal(safe.rows[0].password, "[REDACTED]");
 });
 
