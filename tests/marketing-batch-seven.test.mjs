@@ -122,6 +122,9 @@ test("marketing intent classifies draft requests as non-executable", async () =>
   const marketing = await import(moduleUrl);
   assert.equal(marketing.getMarketingAction("draft a campaign for spring sale"), "unknown");
   assert.equal(marketing.getMarketingAction("write email copy for a newsletter"), "unknown");
+  assert.equal(marketing.getMarketingAction("create campaign copy for a spring sale"), "unknown");
+  assert.equal(marketing.getMarketingAction("create ad copy for a product launch"), "unknown");
+  assert.equal(marketing.getMarketingAction("create an ad campaign with budget: 50 USD daily"), "create");
   assert.equal(marketing.getMarketingAction("send newsletter campaign"), "send_campaign");
 });
 
