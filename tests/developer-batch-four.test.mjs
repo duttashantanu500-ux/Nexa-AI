@@ -203,10 +203,10 @@ test("developer redaction covers nested result objects and common provider crede
   assert.match(safe.nested.message, /\[REDACTED\]/);
   assert.match(safe.nested.aws, /\[REDACTED AWS KEY\]/);
   assert.match(safe.nested.text, /\[REDACTED\]/);
-  assert.match(safe.nested.slack, /\\[REDACTED TOKEN\\]/);
-  assert.match(safe.nested.gitlab, /\\[REDACTED TOKEN\\]/);
-  assert.match(safe.nested.npm, /\\[REDACTED TOKEN\\]/);
-  assert.match(safe.nested.google, /\\[REDACTED TOKEN\\]/);
+  assert.match(safe.nested.slack, /\[REDACTED TOKEN\]/);
+  assert.match(safe.nested.gitlab, /\[REDACTED TOKEN\]/);
+  assert.match(safe.nested.npm, /\[REDACTED TOKEN\]/);
+  assert.match(safe.nested.google, /\[REDACTED TOKEN\]/);
   assert.equal(safe.rows[0].password, "[REDACTED]");
 });
 
