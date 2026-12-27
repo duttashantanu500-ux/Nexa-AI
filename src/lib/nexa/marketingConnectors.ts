@@ -62,7 +62,7 @@ export type MarketingAction = "read" | "send_campaign" | "create" | "update" | "
 export function getMarketingAction(text: string): MarketingAction {
   const t = String(text || "").toLowerCase();
   const draftCopyIntent = /\b(draft|write|compose|prepare|create|generate|suggest)\b.*\b(copy|content|creative|caption|subject line|headline)\b/i.test(t);
-  const externalMarketingAction = /\b(send|launch|publish|schedule|broadcast|activate)\b/i.test(t);
+  const externalMarketingAction = /\b(send|launch|publish|schedule|broadcast|activate)\s+(?:the\s+)?(?:campaign|newsletter|email|ad(?:vertisement)?s?|ad group|ad set|post|message|promotion)\b/i.test(t);
   if (draftCopyIntent && !externalMarketingAction) return "unknown";
   const explicit = /\b(send|launch|publish|schedule|create|add|update|edit|modify|pause|resume|enable|disable|increase|decrease|change budget|change bid|submit|delete|remove|import)\b/.test(t);
   if (!explicit && /\b(draft|write|compose|prepare|outline|summarize|brainstorm|review|explain|suggest|plan)\b/.test(t)) return "unknown";
