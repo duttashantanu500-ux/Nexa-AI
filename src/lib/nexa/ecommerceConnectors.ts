@@ -195,7 +195,7 @@ export function buildEcommerceToolArgs(
   if (action === "inventory" && toolkitKey === "magento" && !sourceCode) {
     missingRequired.push("the exact Magento inventory source code");
   }
-  if (["create_product", "update_product", "inventory", "fulfill", "refund", "cancel"].includes(action) && toolkitKey === "amazon") {
+  if (["create_product", "update_product", "inventory", "fulfill", "refund", "cancel"].includes(action) && ["amazon", "amazonsellercentral"].includes(toolkitKey)) {
     if (!storeId && !accountId) missingRequired.push("the exact Amazon seller/store account ID");
     if (!marketplaceId) missingRequired.push("the exact Amazon marketplace ID");
   }
