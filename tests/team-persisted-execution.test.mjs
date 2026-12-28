@@ -45,3 +45,11 @@ test("browser clients cannot forge completed or failed team task statuses", asyn
   assert.match(patch, /SERVER_VERIFIED_STATUS_REQUIRED/);
   assert.doesNotMatch(patch, /body\.resultSummary/);
 });
+
+test("interrupted team executions are synchronized for owner review without replay", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const recovery = store.slice(store.indexOf("export async function recoverInterruptedTaskSteps"), store.indexOf("export async function approveTaskStep"));
+  assert.match(recovery, /manual verification required/i);
+  assert.match(recovery, /affectedTaskIds\.add/);
+  assert.match(recovery, /syncLinkedTeamTask\(\{ taskId, userId: params\.userId \}\)/);
+});
