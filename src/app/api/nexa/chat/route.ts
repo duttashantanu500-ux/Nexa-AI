@@ -256,7 +256,7 @@ export async function POST(req: NextRequest) {
 
     if (connector?.slug === "instagram") {
       system +=
-        "\\n\\nInstagram-specific rules: This is an Instagram Business/Creator workspace. " +
+        "\n\nInstagram-specific rules: This is an Instagram Business/Creator workspace. " +
         "Help with account profile, recent media, content ideas, captions, hashtags, comments, and insights only when connected permissions allow it. " +
         "Draft captions with a clear hook, concise body, relevant hashtags, and optional accessibility alt text. " +
         "Keep captions within 2,200 characters and hashtags at 30 or fewer. Never invent account metrics, product claims, or post results. " +
