@@ -330,9 +330,7 @@ export function WorkforceChat({
                 content: `Hired **${profile.name}**. They’re on your AI Team with this brief:\n${profile.description}\n\nOpen them anytime to assign work.`,
               },
             ]);
-            if (onEmployeeCreated) {
-              try { await onEmployeeCreated(); } catch { /* */ }
-            }
+            try { await onEmployeeCreated?.(); } catch { /* */ }
             navigationPendingRef.current = true;
             window.setTimeout(() => router.push(`/agents/${data.id}`), 500);
 
@@ -394,9 +392,7 @@ export function WorkforceChat({
         if (data.ok && data.id) {
           try { sessionStorage.setItem(`nexa_hire_hint:${data.id}`, text); } catch { /* */ }
           try { clearBillingCache(); } catch { /* */ }
-          if (onEmployeeCreated) {
-            try { await onEmployeeCreated(); } catch { /* */ }
-          }
+          try { await onEmployeeCreated?.(); } catch { /* */ }
           navigationPendingRef.current = true;
           window.setTimeout(() => router.push(`/agents/${data.id}`), 250);
           return;
@@ -450,9 +446,7 @@ export function WorkforceChat({
                 content: `Hired **${profile.name}**. They’re on your AI Team.\n\nOpen them anytime to assign work.`,
               },
             ]);
-            if (onEmployeeCreated) {
-              try { await onEmployeeCreated(); } catch { /* */ }
-            }
+            try { await onEmployeeCreated?.(); } catch { /* */ }
             navigationPendingRef.current = true;
             window.setTimeout(() => router.push(`/agents/${data.id}`), 500);
 
