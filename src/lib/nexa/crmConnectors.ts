@@ -125,6 +125,13 @@ export type CrmAction = "read" | "create" | "update" | "delete" | "import" | "un
 export function getCrmAction(text: string): CrmAction {
   const t = String(text || "").toLowerCase();
   if (/\b(draft|write|prepare|compose|outline)\b/.test(t)) return "unknown";
+  const actionSignals = [
+    /\b(delete|remove|erase|trash|archive)\b/,
+    /\b(update|edit|change|modify|rename|assign|move|mark|qualify|convert|merge)\b/,
+    /\b(create|add|new|make|log|record|schedule)\b/,
+    /\b(search|find|list|show|view|browse|inspect|get|fetch|read|check|review|summarize|count|lookup|look up|export)\b/,
+  ].filter((pattern) => pattern.test(t));
+  if (actionSignals.length > 1) return "unknown";
   if (/\b(import|bulk upload|bulk create|mass create|from (?:an? )?(?:csv|spreadsheet|file|attached file))\b/.test(t)) return "import";
   if (/\b(delete|remove|erase|trash|archive)\b/.test(t)) return "delete";
   if (/\b(update|edit|change|modify|rename|assign|move|mark|qualify|convert|merge)\b/.test(t)) return "update";
