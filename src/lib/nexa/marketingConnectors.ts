@@ -14,15 +14,17 @@ const MARKETING_PROFILES: MarketingProfile[] = [
   { slug: "brevo", name: "Brevo", rules: "Separate transactional messages from marketing campaigns. Marketing sends require exact audience/segment, opt-in and suppression checks. Never send to scraped, purchased, unsubscribed or unverified recipients." },
   { slug: "klaviyo", name: "Klaviyo", rules: "Use exact account, list, segment, profile and flow IDs. Respect marketing consent and suppression status. Preview campaign/flow content and audience before approval; never infer a segment or trigger a bulk flow from vague instructions." },
   { slug: "activecampaign", name: "ActiveCampaign", rules: "Require exact list, contact, campaign and automation identifiers. Respect subscription status and consent. Do not bulk-add contacts, trigger automations or send campaigns without an approved audience and explicit approval." },
-  { slug: "customerio", name: "Customer.io", rules: "Use exact workspace, customer, segment and campaign/journey identifiers. Respect consent and suppression preferences. Preview recipients, content and trigger conditions; never send or activate a journey from an ambiguous request." },
-  { slug: "kit", aliases: ["convertkit"], name: "Kit", rules: "Require exact subscriber, form, sequence, tag and broadcast IDs. Respect subscriber consent and unsubscribe status. Never send a broadcast or enroll subscribers into sequences without an explicit approved audience." },
+  { slug: "hubspot", name: "HubSpot", rules: "Use exact HubSpot portal/account and object IDs. Distinguish CRM contact/deal updates from marketing email sends and workflow enrollment. For sends or subscription changes, verify the exact recipient consent and suppression state from provider reads; never infer consent from CRM status or user-authored text." },
+  { slug: "linkedin_ads", aliases: ["linkedinads"], name: "LinkedIn Ads", rules: "Use the exact LinkedIn ad account, campaign group, campaign and creative IDs. Analytics and audience counts are read-only. Any campaign creation, status change, creative publish or budget/bid change requires exact account and target IDs, supported schema fields, explicit budget/currency/period and approval. This toolkit requires a configured customer OAuth app; do not offer API-key fallback." },
   { slug: "googleads", name: "Google Ads", rules: "Require exact customer/account, campaign and ad-group identifiers. Any budget, bid, targeting or campaign-status change needs an explicit numeric amount, currency/period or exact setting and approval. Never increase spend, create broad targeting or launch ads without a preview." },
   { slug: "metaads", aliases: ["facebook_ads", "facebookads"], name: "Meta Ads", rules: "Require exact ad account, campaign, ad set and ad identifiers. Budget, bid, audience, placement and status changes require explicit values and approval. Never increase spend, create broad audiences or publish ads without an exact preview." },
+  { slug: "semrush", name: "Semrush", rules: "Treat SEO, keyword, domain, backlink and advertising reports as read-only. Use the exact target domain/URL, regional database and requested API version. Do not create projects, publish Google Business Profile content, or change listings unless a separate explicit write workflow is added and approved. Semrush uses API-key authentication; the connected key must have access to the selected v3 or v4 tools." },
+  { slug: "ahrefs", name: "Ahrefs", rules: "Treat site explorer, backlink, keyword, rank and audit reporting as read-only. Use exact target domain/URL, country and date range when required by the live schema. Do not change projects or other account settings. Use the connected user's API key; do not assume Composio-managed OAuth is available." },
   { slug: "googleanalytics", name: "Google Analytics", rules: "Treat analytics reporting as read-only in this workflow. Use exact property and date range; do not change tracking, property settings, audiences or events. Summarize metrics without inventing attribution or causation." },
   { slug: "googlesearchconsole", name: "Google Search Console", rules: "Use exact verified site property and URL/sitemap. Search analytics and URL inspection are read-only; sitemap submission is the only supported write here and requires an exact sitemap URL and approval. Never guess or add unverified properties." },
 ];
 
-export const MARKETING_BATCH_SEVEN_SLUGS = MARKETING_PROFILES.map((profile) => profile.slug);
+export const MARKETING_BATCH_SEVEN_SLUGS = ["mailchimp", "brevo", "klaviyo", "activecampaign", "hubspot", "googleads", "metaads", "linkedin_ads", "semrush", "ahrefs"];
 
 function normalize(value: string): string {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -37,6 +39,12 @@ export function getMarketingProfile(slug: string): MarketingProfile | undefined 
 
 export function isMarketingConnector(slug: string): boolean {
   return Boolean(getMarketingProfile(slug));
+}
+
+export function isHubSpotMarketingIntent(text: string): boolean {
+  const t = String(text || "").toLowerCase();
+  return /\b(campaign|newsletter|subscriber|subscription|workflow|automation|audience|segment|broadcast|marketing)\b/i.test(t) ||
+    /\b(send|schedule|publish)\b[\s\S]{0,40}\b(email|newsletter)\b/i.test(t);
 }
 
 export function marketingConnectorPrompt(slug: string): string {
@@ -102,12 +110,13 @@ export function scoreMarketingTool(
   if (!isMarketingConnector(toolkit)) return -100;
   const action = getMarketingAction(text);
   if (action === "unknown") return -100;
+  if (["semrush", "ahrefs"].includes(normalize(toolkit)) && action !== "read") return -100;
   if (toolkit === "googleanalytics" && action !== "read") return -100;
   if (toolkit === "googlesearchconsole" && action !== "read" && action !== "submit") return -100;
   const blob = (tool.slug + " " + tool.name + " " + (tool.description || "")).toLowerCase();
   if (/\b(delete|remove|send|publish|launch|create|update|pause|budget|bid|submit|write)\b/i.test(blob) && action === "read") return -100;
   const patterns: Record<Exclude<MarketingAction, "unknown">, RegExp> = {
-    read: /\b(list|get|fetch|search|find|read|inspect|view|report|analytics|insights|metrics|performance|campaigns?|audiences?|segments?|subscribers?|contacts?|keywords?|sitemaps?|url inspection)\b/i,
+    read: /\b(list|get|fetch|search|find|read|inspect|view|report|analytics|insights|metrics|performance|campaigns?|audiences?|segments?|subscribers?|contacts?|keywords?|backlinks?|sitemaps?|url inspection)\b/i,
     send_campaign: /\b(send|launch|publish|schedule|broadcast|campaign|newsletter|ad|ads)\b/i,
     create: /\b(create|add|new|import|campaign|subscriber|contact|segment|automation|flow|ad group|ad set|ad)\b/i,
     update: /\b(update|edit|modify|change|subscribe|unsubscribe|tag|contact|profile)\b/i,
@@ -177,6 +186,7 @@ export function buildMarketingToolArgs(
     else if (/^(body|content|text|message|copy|description)$/.test(k) && body) args[key] = body.slice(0, 10000);
     else if (/^(email|email_address|subscriber_email|contact_email)$/.test(k) && email) args[key] = email;
     else if (/^(audience|segment|audience_name|segment_name)$/.test(k) && audience) args[key] = audience;
+    else if (/^(targeting|targeting_spec|targeting_options|audience_spec|targeting_criteria)$/.test(k) && targeting && (schema.properties[key] as { type?: unknown })?.type === "string") args[key] = targeting.slice(0, 2000);
     else if (/^(budget|daily_budget|lifetime_budget|budget_amount)$/.test(k) && budgetText) args[key] = Number(budgetText[1]);
     else if (/^(bid|bid_amount|cpc_bid)$/.test(k) && bidText) args[key] = Number(bidText[1]);
     else if (/^(currency|currency_code)$/.test(k) && currency) args[key] = currency;
@@ -194,8 +204,9 @@ export function buildMarketingToolArgs(
   }
 
   const action = getMarketingAction(text);
-  const emailMarketing = ["mailchimp", "brevo", "klaviyo", "activecampaign", "customerio", "kit"].includes(normalize(toolkit));
-  const adsProvider = ["googleads", "metaads", "facebookads", "facebook_ads"].includes(normalize(toolkit));
+  const emailMarketing = ["mailchimp", "brevo", "klaviyo", "activecampaign", "customerio", "kit", "hubspot"].includes(normalize(toolkit));
+  const adsProvider = ["googleads", "metaads", "facebookads", "facebook_ads", "linkedinads"].includes(normalize(toolkit));
+  const creatingAdCampaign = action === "create" && adsProvider && /\b(campaign|ad group|ad set|advertisement|ad)\b/i.test(text);
   if (["send_campaign", "create"].includes(action)) {
     if (!name && Object.keys(schema.properties).some((key) => /^(name|title|campaign_name|ad_name)$/i.test(key))) {
       missingRequired.push("the exact campaign/contact/segment name");
@@ -233,7 +244,7 @@ export function buildMarketingToolArgs(
     missingRequired.push("provider-verified opt-in status for the exact contact");
     missingRequired.push("provider-verified suppression/unsubscribe status for the exact contact");
   }
-  if (action === "create" && adsProvider) {
+  if (creatingAdCampaign) {
     if (!budgetText) missingRequired.push("an exact initial budget amount, currency and daily/lifetime period");
     if (!exactId("account id") && !exactId("customer account id") && !exactId("ad account id")) {
       missingRequired.push("the exact provider-resolved ad account/customer account ID");
@@ -241,8 +252,9 @@ export function buildMarketingToolArgs(
     if (!exactId("audience id") && !targeting) {
       missingRequired.push("the exact audience ID or explicit targeting criteria");
     }
-    const hasTargetingField = Object.keys(schema.properties).some((key) =>
-      /^(targeting|targeting_spec|targeting_options|audience_spec|targeting_criteria|audience_id)$/i.test(key)
+    const hasTargetingField = Object.entries(schema.properties).some(([key, value]) =>
+      /^(targeting|targeting_spec|targeting_options|audience_spec|targeting_criteria|audience_id)$/i.test(key) &&
+      (value as { type?: unknown })?.type === "string"
     );
     if (!hasTargetingField) missingRequired.push("a provider tool schema that supports explicit audience/targeting fields");
     if (budgetText && Number(budgetText[1]) <= 0) missingRequired.push("a positive initial ad budget greater than zero");
@@ -266,7 +278,7 @@ export function buildMarketingToolArgs(
       missingRequired.push("the budget and bid must use the same explicitly stated currency");
     }
   }
-  if (action === "create" && adsProvider && budgetText && Number(budgetText[1]) <= 0) {
+  if (creatingAdCampaign && budgetText && Number(budgetText[1]) <= 0) {
     missingRequired.push("a positive initial ad budget greater than zero");
   }
   if (action === "submit" && !sitemapUrl) missingRequired.push("the exact sitemap URL");

@@ -117,6 +117,24 @@ test("database writes reject tautological and unbounded WHERE clauses", async ()
     "supabase",
   );
   assert.ok(!bounded.missingRequired.some((item) => item.includes("verifiably bounded key/ID predicate")));
+  assert.equal(
+    loaded.getDataFormsAction("WITH changed AS (UPDATE users SET active = false WHERE id = 'user_123' RETURNING *) SELECT * FROM changed", "postgresql"),
+    "update",
+  );
+  assert.equal(
+    loaded.getDataFormsAction("WITH removed AS (DELETE FROM users WHERE id = 'user_123' RETURNING *) SELECT * FROM removed", "postgresql"),
+    "delete",
+  );
+  assert.equal(
+    loaded.getDataFormsAction("WITH users_read AS (SELECT * FROM users) SELECT * FROM users_read", "postgresql"),
+    "read",
+  );
+  assert.equal(loaded.getDataFormsAction("SELECT * INTO OUTFILE '/tmp/export.csv' FROM users", "mysql"), "unknown");
+  assert.equal(loaded.getDataFormsAction("SELECT * FROM users FOR UPDATE", "postgresql"), "unknown");
+  assert.equal(
+    loaded.getDataFormsAction("UPDATE users SET active = false WHERE id = 'user_123'; DELETE FROM users WHERE id = 'user_456'", "postgresql"),
+    "unknown",
+  );
 });
 
 
@@ -171,6 +189,12 @@ test("SQL writes require live project/database/schema scope and a row-count prev
   const unscoped = loaded.buildDataFormsToolArgs("DELETE FROM users WHERE id = 'user_123'", tool, "postgresql");
   assert.ok(unscoped.missingRequired.some((item) => item.includes("exact connected database project ID")));
   assert.ok(unscoped.missingRequired.some((item) => item.includes("exact connected database ID")));
+  const multiStatement = loaded.buildDataFormsToolArgs(
+    "UPDATE users SET active = false WHERE id = 'user_123'; SELECT * FROM users",
+    tool,
+    "postgresql",
+  );
+  assert.ok(multiStatement.missingRequired.some((item) => item.includes("exactly one SQL statement")));
 });
 
 test("Calendly bookings require a provider-resolved event type and verified slot availability", async () => {

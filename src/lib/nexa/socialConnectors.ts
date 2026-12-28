@@ -62,6 +62,8 @@ export function getSocialAction(text: string): SocialAction {
   const draftIntent = /\b(draft|write|compose|brainstorm|ideas?|caption|calendar|outline|prepare)\b/.test(t);
   const explicitExternal = /\b(publish|share|send|schedule|upload|dm|delete|remove|moderate|hide|unhide|approve|reject|lock|unlock|report)\b/.test(t);
   if (draftIntent && !explicitExternal) return "unknown";
+  const compoundExternal = /\b(publish|share|upload|schedule|queue|reply|respond|comment|dm|send|delete|remove|moderate|hide|unhide|approve|reject|lock|unlock|report|update|edit|modify|change)\b[\s\S]{0,100}\b(?:and|then)\b[\s\S]{0,100}\b(publish|share|upload|schedule|queue|reply|respond|comment|dm|send|delete|remove|moderate|hide|unhide|approve|reject|lock|unlock|report|update|edit|modify|change)\b/i.test(t);
+  if (compoundExternal) return "unknown";
   if (/\b(delete|remove|erase|trash)\b/.test(t)) return "delete";
   if (/\b(moderate|hide|unhide|approve|reject|lock|unlock|report)\b/.test(t)) return "moderate";
   if (/\b(update|edit|modify|change)\b/.test(t)) return "update";

@@ -7,7 +7,7 @@ export type LaunchIntegration = { slug: string; name: string; category: string; 
 
 export const LAUNCH_INTEGRATIONS: LaunchIntegration[] = [
   // CRM & sales (10)
-  { slug: "hubspot", name: "HubSpot", category: "CRM & Sales" },
+  { slug: "agilecrm", name: "Agile CRM", category: "CRM & Sales" },
   { slug: "salesforce", name: "Salesforce", category: "CRM & Sales" },
   { slug: "pipedrive", name: "Pipedrive", category: "CRM & Sales" },
   { slug: "zoho", name: "Zoho CRM", category: "CRM & Sales", aliases: ["zohocrm"] },
@@ -83,12 +83,12 @@ export const LAUNCH_INTEGRATIONS: LaunchIntegration[] = [
   { slug: "brevo", name: "Brevo", category: "Marketing" },
   { slug: "klaviyo", name: "Klaviyo", category: "Marketing" },
   { slug: "activecampaign", name: "ActiveCampaign", category: "Marketing" },
-  { slug: "customerio", name: "Customer.io", category: "Marketing" },
-  { slug: "kit", name: "Kit", category: "Marketing", aliases: ["convertkit"] },
+  { slug: "hubspot", name: "HubSpot", category: "Marketing" },
+  { slug: "linkedin_ads", name: "LinkedIn Ads", category: "Marketing" },
   { slug: "googleads", name: "Google Ads", category: "Marketing" },
   { slug: "metaads", name: "Meta Ads", category: "Marketing", aliases: ["facebook_ads", "facebookads"] },
-  { slug: "googleanalytics", name: "Google Analytics", category: "Marketing" },
-  { slug: "googlesearchconsole", name: "Google Search Console", category: "Marketing" },
+  { slug: "semrush", name: "Semrush", category: "Marketing" },
+  { slug: "ahrefs", name: "Ahrefs", category: "Marketing" },
 
   // Customer support (10)
   { slug: "zendesk", name: "Zendesk", category: "Customer Support" },

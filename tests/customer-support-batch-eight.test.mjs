@@ -89,6 +89,9 @@ test("support draft-only requests stay out of provider write actions", async () 
   assert.equal(loaded.getCustomerSupportAction("draft a reply to the customer"), "unknown");
   assert.equal(loaded.getCustomerSupportAction("write a reply"), "unknown");
   assert.notEqual(loaded.getCustomerSupportAction("send a reply to the customer"), "unknown");
+  assert.equal(loaded.getCustomerSupportAction("review ticket id: 123 and send a reply"), "unknown");
+  assert.equal(loaded.getCustomerSupportAction("assign ticket id: 123 and close it"), "unknown");
+  assert.equal(loaded.getCustomerSupportAction("create a ticket and assign it to agent id: 456"), "unknown");
 });
 
 
@@ -165,7 +168,15 @@ test("support ticket, case, conversation and chat IDs map only to matching field
     tool,
   );
   assert.equal(ambiguous.args.resource_id, undefined);
-  assert.ok(ambiguous.missingRequired.some((item) => item.includes("exact ticket, case, conversation or issue ID")));
+  assert.equal(ambiguous.args.ticket_id, "ticket_123");
+  assert.equal(ambiguous.args.conversation_id, "conv_456");
+  assert.equal(ambiguous.missingRequired.length, 0);
+  const genericOnly = loaded.buildCustomerSupportToolArgs(
+    "close ticket id: ticket_123 conversation id: conv_456",
+    { parameters: { type: "object", properties: { resource_id: { type: "string" } }, required: ["resource_id"] } },
+  );
+  assert.equal(genericOnly.args.resource_id, undefined);
+  assert.ok(genericOnly.missingRequired.some((item) => item.includes("exact ticket, case, conversation or issue ID")));
 });
 
 
@@ -207,6 +218,14 @@ test("support replies fail closed when the tool schema cannot encode visibility"
     { parameters: { type: "object", properties: { ticket_id: { type: "string" }, body: { type: "string" } }, required: [] } },
   );
   assert.ok(noVisibility.missingRequired.some((item) => item.includes("cannot safely express this visibility")));
+  const wrongVisibilityType = loaded.buildCustomerSupportToolArgs(
+    "send public reply ticket id: ticket_123 reply: Thanks for reaching out",
+    { parameters: { type: "object", properties: {
+      ticket_id: { type: "string" }, body: { type: "string" }, is_public: { type: "string" },
+    }, required: [] } },
+  );
+  assert.equal(wrongVisibilityType.args.is_public, undefined);
+  assert.ok(wrongVisibilityType.missingRequired.some((item) => item.includes("cannot safely express this visibility")));
   const privateNote = loaded.buildCustomerSupportToolArgs(
     "send private internal note ticket id: ticket_123 note: Check refund status",
     { parameters: { type: "object", properties: { ticket_id: { type: "string" }, body: { type: "string" }, is_public: { type: "boolean" } }, required: [] } },

@@ -146,6 +146,8 @@ export function buildEcommerceToolArgs(
   const carrier = t.match(/\bcarrier\s*[:=]\s*([A-Za-z0-9 .'-]{2,80})/i)?.[1]?.trim();
   const status = t.match(/\bstatus\s*[:=]\s*([A-Za-z _-]{2,40})/i)?.[1]?.trim();
   const limit = t.match(/\b(?:limit|last|top)\s*[:=]?\s*(\d{1,3})\b/i)?.[1];
+  const action = getEcommerceAction(text);
+  const refundCurrency = refundAmount?.[2]?.toUpperCase() || currency;
 
   for (const key of Object.keys(schema.properties)) {
     const k = key.toLowerCase();
@@ -159,8 +161,9 @@ export function buildEcommerceToolArgs(
     else if (/^(sku|seller_sku)$/.test(k) && sku) args[key] = sku;
     else if (/^(title|name|product_name)$/.test(k) && title) args[key] = title.slice(0, 200);
     else if (/^(description|body|content)$/.test(k) && description) args[key] = description.slice(0, 3000);
+    else if (k === "amount" && action === "refund" && refundAmount) args[key] = Number(refundAmount[1]);
     else if (/^(price|amount|regular_price|sale_price)$/.test(k) && price) args[key] = Number(price[1]);
-    else if (/^(currency|currency_code)$/.test(k) && currency) args[key] = currency;
+    else if (/^(currency|currency_code)$/.test(k) && (action === "refund" ? refundCurrency : currency)) args[key] = action === "refund" ? refundCurrency : currency;
     else if (/^(quantity|qty|stock_quantity|inventory_quantity|available_quantity)$/.test(k) && quantity) args[key] = Number(quantity);
     else if (k === "location_id" && locationId) args[key] = locationId;
     else if (k === "inventory_location_id" && locationId) args[key] = locationId;
@@ -178,7 +181,6 @@ export function buildEcommerceToolArgs(
   }
 
   const missingRequired = schema.required.filter((key) => args[key] === undefined);
-  const action = getEcommerceAction(text);
   if (["update_product", "inventory"].includes(action) && !productId && !listingId && !itemId && !variantId && !sku) {
     missingRequired.push("the exact product, variant or seller SKU identifier");
   }

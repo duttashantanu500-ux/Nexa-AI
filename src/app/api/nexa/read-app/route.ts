@@ -19,7 +19,7 @@ import { buildSocialToolArgs, getSocialAction, isSocialConnector, scoreSocialToo
 import { buildDeveloperToolArgs, getDeveloperAction, isDeveloperConnector, scoreDeveloperTool, redactDeveloperOutput } from "@/lib/nexa/developerConnectors";
 import { buildProductivityToolArgs, getProductivityAction, isProductivityConnector, scoreProductivityTool } from "@/lib/nexa/productivityConnectors";
 import { buildCommunicationToolArgs, getCommunicationAction, isCommunicationConnector, scoreCommunicationTool } from "@/lib/nexa/communicationConnectors";
-import { buildMarketingToolArgs, getMarketingAction, isMarketingConnector, scoreMarketingTool } from "@/lib/nexa/marketingConnectors";
+import { buildMarketingToolArgs, getMarketingAction, isHubSpotMarketingIntent, isMarketingConnector, scoreMarketingTool } from "@/lib/nexa/marketingConnectors";
 import { getReadFallback } from "@/lib/nexa/toolkitFallbacks";
 import { buildCustomerSupportToolArgs, getCustomerSupportAction, isCustomerSupportConnector, scoreCustomerSupportTool } from "@/lib/nexa/customerSupportConnectors";
 import { buildEcommerceToolArgs, getEcommerceAction, isEcommerceConnector, scoreEcommerceTool } from "@/lib/nexa/ecommerceConnectors";
@@ -226,7 +226,7 @@ export async function POST(req: NextRequest) {
       }
       toolSlug = best.slug;
       args = prepared.args;
-    } else if (isMarketingConnector(match.toolkit)) {
+    } else if (isMarketingConnector(match.toolkit) && (match.toolkit !== "hubspot" || isHubSpotMarketingIntent(message))) {
       if (getMarketingAction(message) !== "read") {
         return NextResponse.json({
           ok: false,

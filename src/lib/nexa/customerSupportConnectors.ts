@@ -64,6 +64,17 @@ export function customerSupportConnectorPrompt(slug: string): string {
 export function getCustomerSupportAction(text: string): CustomerSupportAction {
   const t = String(text || "").toLowerCase();
   if (/\b(draft|write|compose|prepare)\b/.test(t) && !/\b(publish|send|submit)\b/.test(t)) return "unknown";
+  const actionSignals = [
+    /\b(list|show|get|fetch|read|search|find|check|review|inspect|summari[sz]e)\b.*\b(tickets?|conversations?|chats?|customers?|contacts?|inbox|queues?|agents?|departments?|messages?|history|status|details?)\b/,
+    /\b(reply|respond|send (?:a )?(?:reply|message)|post (?:a )?comment|internal note|private note|internal comment|private comment)\b/,
+    /\b(create|open|raise|log)\b.*\b(ticket|case|conversation|request)\b/,
+    /\b(assign|reassign|transfer|route to)\b/,
+    /\b(close|resolve|mark as solved|mark solved)\b/,
+    /\b(reopen|re-open)\b/,
+    /\b(tag|label|add tag|remove tag)\b/,
+    /\b(update|change|edit|set|escalate|prioriti[sz]e)\b.*\b(ticket|case|conversation|priority|status|assignee|owner)\b/,
+  ].filter((pattern) => pattern.test(t));
+  if (actionSignals.length > 1) return "unknown";
   if (/\b(list|show|get|fetch|read|search|find|check|review|inspect|summari[sz]e)\b/.test(t) &&
       /\b(tickets?|conversations?|chats?|customers?|contacts?|inbox|queues?|agents?|departments?|messages?|history|status|details?)\b/.test(t)) return "read";
   if (/\b(reopen|re-open)\b/.test(t)) return "reopen";
@@ -181,7 +192,8 @@ export function buildCustomerSupportToolArgs(
     else if (/^(assignee_id|agent_id|owner_id)$/.test(k) && assigneeId) args[key] = assigneeId;
     else if (/^(tags|labels)$/.test(k) && tags) args[key] = tags;
     else if (/^(limit|per_page|page_size)$/.test(k) && limit) args[key] = Number(limit);
-    else if (/^(public|is_public|private|is_private)$/.test(k) && visibility) {
+    else if (/^(public|is_public|private|is_private)$/.test(k) && visibility &&
+        (schema.properties[key] as { type?: unknown })?.type === "boolean") {
       const isPublic = visibility === "public";
       args[key] = /^(private|is_private)$/.test(k) ? !isPublic : isPublic;
     }
@@ -189,14 +201,20 @@ export function buildCustomerSupportToolArgs(
 
   const missingRequired = schema.required.filter((key) => args[key] === undefined);
   const action = getCustomerSupportAction(text);
-  if (["reply", "update", "assign", "close", "reopen", "tag"].includes(action) && !genericTargetId) {
-    missingRequired.push("the exact ticket, case, conversation or issue ID (for example, ticket ID: 123)");
+  const hasMappedTargetId = Object.keys(schema.properties).some((key) =>
+    /^(ticket_id|case_id|conversation_id|chat_id|issue_id|resource_id|id)$/i.test(key) && args[key] !== undefined
+  );
+  if (["reply", "update", "assign", "close", "reopen", "tag"].includes(action) && !hasMappedTargetId) {
+    missingRequired.push("the exact ticket, case, conversation or issue ID mapped to a supported field in the live tool schema");
   }
   if (action === "reply" && !body) missingRequired.push("the exact reply or private note text");
   if (action === "reply" && !visibility) missingRequired.push("whether this is a public customer reply or a private internal note");
   if ((action === "reply" || requestedVisibility) && requestedVisibility) {
-    const visibilityFields = Object.keys(schema.properties).map((key) => key.toLowerCase());
-    if (!visibilityFields.some((key) => /^(public|is_public|private|is_private)$/.test(key))) {
+    const visibilityFields = Object.entries(schema.properties).filter(([key, value]) =>
+      /^(public|is_public|private|is_private)$/i.test(key) &&
+      (value as { type?: unknown })?.type === "boolean"
+    );
+    if (!visibilityFields.length) {
       missingRequired.push("a reply tool schema that explicitly supports public/private visibility; the selected tool cannot safely express this visibility");
     }
   }

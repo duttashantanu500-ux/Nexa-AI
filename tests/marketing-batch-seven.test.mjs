@@ -9,13 +9,13 @@ test("marketing batch seven defines the ten catalogue connectors", async () => {
   const marketing = await source("src/lib/nexa/marketingConnectors.ts");
   const catalog = await source("src/lib/composio/launchIntegrations.ts");
   for (const slug of [
-    "mailchimp", "brevo", "klaviyo", "activecampaign", "customerio",
-    "kit", "googleads", "metaads", "googleanalytics", "googlesearchconsole",
+    "mailchimp", "brevo", "klaviyo", "activecampaign", "hubspot",
+    "googleads", "metaads", "linkedin_ads", "semrush", "ahrefs",
   ]) {
     assert.ok(marketing.includes('slug: "' + slug + '"'), slug + " marketing profile missing");
     assert.ok(catalog.includes('slug: "' + slug + '"'), slug + " catalogue connector missing");
   }
-  assert.ok(marketing.includes('aliases: ["convertkit"]'));
+  assert.ok(marketing.includes('aliases: ["linkedinads"]'));
   assert.ok(marketing.includes("MARKETING_BATCH_SEVEN_SLUGS"));
 });
 
@@ -52,7 +52,7 @@ test("marketing action arguments require exact audiences, consent, budgets and s
 
 test("marketing writes are approval-gated and Google Analytics/Search Console restrictions are enforced", async () => {
   const planner = await source("src/lib/nexa/executionPlan.ts");
-  assert.ok(planner.includes("if (write && isMarketingConnector(app.slug))"));
+  assert.ok(planner.includes('if (write && isMarketingConnector(app.slug) && (app.slug !== "hubspot" || isHubSpotMarketingIntent(text)))'));
   assert.ok(planner.includes("scoreMarketingTool(app.slug, text, b)"));
   assert.ok(planner.includes("buildMarketingToolArgs(text, tool, app.slug)"));
   assert.ok(planner.includes("requiresApproval: true"));
@@ -76,7 +76,7 @@ test("marketing chats enforce server rules and temporary references", async () =
 test("marketing reads are safe and task status follows verified provider results", async () => {
   const read = await source("src/app/api/nexa/read-app/route.ts");
   const exec = await source("src/app/api/nexa/execute-step/route.ts");
-  assert.ok(read.includes("if (isMarketingConnector(match.toolkit))"));
+  assert.ok(read.includes('isMarketingConnector(match.toolkit) && (match.toolkit !== "hubspot" || isHubSpotMarketingIntent(message))'));
   assert.ok(read.includes("Marketing sends, campaigns, budget changes and sitemap submissions"));
   assert.ok(exec.includes("isMarketingConnector(toolkit)"));
 });
@@ -248,4 +248,63 @@ test("marketing ad creation requires account, budget and explicit targeting supp
     "googleads",
   );
   assert.ok(unsupportedCurrency.missingRequired.some((item) => item.includes("exact numeric budget or bid amount")));
+});
+
+
+test("new marketing providers have safe provider-specific behaviour", async () => {
+  const ts = await import("typescript");
+  const moduleSource = await source("src/lib/nexa/marketingConnectors.ts");
+  const compiled = ts.transpileModule(moduleSource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
+  const loaded = await import(moduleUrl);
+  assert.deepEqual(loaded.MARKETING_BATCH_SEVEN_SLUGS, [
+    "mailchimp", "brevo", "klaviyo", "activecampaign", "hubspot",
+    "googleads", "metaads", "linkedin_ads", "semrush", "ahrefs",
+  ]);
+  for (const slug of ["hubspot", "linkedin_ads", "semrush", "ahrefs"]) {
+    assert.equal(loaded.isMarketingConnector(slug), true, slug);
+  }
+  assert.equal(loaded.isHubSpotMarketingIntent("send marketing email campaign"), true);
+  assert.equal(loaded.isHubSpotMarketingIntent("update deal id: deal_123"), false);
+  const planner = await source("src/lib/nexa/executionPlan.ts");
+  const readRoute = await source("src/app/api/nexa/read-app/route.ts");
+  assert.match(planner, /app\.slug !== "hubspot" \|\| isHubSpotMarketingIntent\(text\)/);
+  assert.match(readRoute, /match\.toolkit !== "hubspot" \|\| isHubSpotMarketingIntent\(message\)/);
+  assert.equal(loaded.getMarketingAction("show backlink profile for example.com"), "read");
+  assert.equal(loaded.scoreMarketingTool("semrush", "show backlink profile", {
+    slug: "SEMRUSH_BACKLINKS_OVERVIEW", name: "Backlinks overview",
+  }) > 0, true);
+  assert.equal(loaded.scoreMarketingTool("ahrefs", "show keyword metrics", {
+    slug: "AHREFS_EXPLORE_KEYWORDS_OVERVIEW", name: "Explore keywords overview",
+  }) > 0, true);
+  assert.equal(loaded.scoreMarketingTool("semrush", "create project", {
+    slug: "SEMRUSH_V4_CREATE_PROJECT", name: "Create project",
+  }), -100);
+  assert.equal(loaded.scoreMarketingTool("ahrefs", "delete project", {
+    slug: "AHREFS_DELETE_PROJECT", name: "Delete project",
+  }), -100);
+  assert.ok(loaded.scoreMarketingTool("linkedin_ads", "show campaign analytics", {
+    slug: "LINKEDIN_ADS_GET_AD_ANALYTICS", name: "Get ad analytics",
+  }) > 0);
+  const leadForm = loaded.buildMarketingToolArgs(
+    "create lead form name: Product Demo",
+    { parameters: { type: "object", properties: { name: { type: "string" } }, required: [] } },
+    "linkedin_ads",
+  );
+  assert.ok(!leadForm.missingRequired.some((item) => item.includes("initial budget")));
+  assert.ok(!leadForm.missingRequired.some((item) => item.includes("targeting criteria")));
+  const linkedinWrite = loaded.buildMarketingToolArgs(
+    "create ad campaign name: Spring Launch account id: 123456 budget: 50 USD daily targeting: senior marketers in India",
+    { parameters: { type: "object", properties: {
+      name: { type: "string" }, account_id: { type: "string" }, budget: { type: "number" },
+      currency: { type: "string" }, period: { type: "string" }, targeting: { type: "string" },
+    }, required: [] } },
+    "linkedin_ads",
+  );
+  assert.equal(linkedinWrite.args.account_id, "123456");
+  assert.ok(!linkedinWrite.missingRequired.some((item) => item.includes("ad account/customer account ID")));
+  assert.equal(linkedinWrite.args.targeting, "senior marketers in India");
+  assert.ok(!linkedinWrite.missingRequired.some((item) => item.includes("provider tool schema")));
 });

@@ -130,12 +130,15 @@ test("e-commerce refunds fail closed without provider-verified refundable balanc
   const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
   const loaded = await import(moduleUrl);
   const tool = { parameters: { type: "object", properties: {
-    order_id: { type: "string" }, amount: { type: "number" }, reason: { type: "string" },
-  }, required: [] } };
+    order_id: { type: "string" }, amount: { type: "number" }, currency: { type: "string" }, reason: { type: "string" },
+  }, required: ["order_id", "amount", "currency", "reason"] } };
   const refund = loaded.buildEcommerceToolArgs(
     "refund order id: order_123 refund amount: 25 USD reason: duplicate order",
     tool,
   );
+  assert.equal(refund.args.order_id, "order_123");
+  assert.equal(refund.args.amount, 25);
+  assert.equal(refund.args.currency, "USD");
   assert.ok(refund.missingRequired.some((item) => item.includes("provider-read refundable balance")));
   const zeroRefund = loaded.buildEcommerceToolArgs(
     "refund order id: order_123 refund amount: 0 USD reason: duplicate order",

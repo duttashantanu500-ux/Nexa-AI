@@ -53,12 +53,17 @@ export function getDataFormsAction(text: string, toolkit = ""): DataFormsAction 
   const t = String(text || "").toLowerCase();
   if (/\b(draft|write|compose|prepare)\b/.test(t) && !/\b(publish|send|submit)\b/.test(t)) return "unknown";
   if (/\b(drop|truncate|alter table|grant|revoke|create policy|drop policy|row level security|rls|auth settings|change password|rotate key)\b/.test(t)) return "delete";
+  const sqlWrites = [
+    /\binsert\s+into\b/i.test(text) ? "create" : "",
+    /\bupdate\s+[A-Za-z0-9_."]+\s+set\b/i.test(text) ? "update" : "",
+    /\bdelete\s+from\b/i.test(text) ? "delete" : "",
+  ].filter(Boolean);
+  if (sqlWrites.length > 1) return "unknown";
+  if (sqlWrites.length === 1) return sqlWrites[0] as DataFormsAction;
+  if (/\b(select\b[\s\S]*\binto\b|for\s+(?:no\s+key\s+)?update|call\s+[A-Za-z_]|execute\s+|copy\s+|lock\s+table|do\s+\$)/i.test(text)) return "unknown";
   if (/\b(list|show|get|fetch|read|search|find|check|review|inspect|summari[sz]e|describe)\b/.test(t) &&
       /\b(tables?|schemas?|columns?|rows?|records?|data|files?|folders?|forms?|responses?|events?|availability|tasks?|projects?|buckets?|collections?|documents?)\b/.test(t)) return "read";
-  if (/\b(?:select|with)\b[\s\S]*\bfrom\b/i.test(text)) return "read";
-  if (/\binsert\s+into\b/i.test(text)) return "create";
-  if (/\bupdate\s+[A-Za-z0-9_."]+\s+set\b/i.test(text)) return "update";
-  if (/\bdelete\s+from\b/i.test(text)) return "delete";
+  if (/\bselect\b[\s\S]*\bfrom\b/i.test(text)) return "read";
   if (/\b(share|invite|collaborate|grant access)\b/.test(t)) return "share";
   if (/\b(upload|import file|put file)\b/.test(t)) return "upload";
   if (/\b(book|schedule|create event|create booking|make appointment)\b/.test(t) && /\b(event|booking|appointment|meeting|calendly)\b/.test(t)) return "schedule";
@@ -206,6 +211,7 @@ export function buildDataFormsToolArgs(
   }
   if (["supabase", "postgresql", "mysql"].includes(toolkit) && ["create", "update", "delete"].includes(action)) {
     if (!sql) missingRequired.push("the exact SQL statement or provider query");
+    if (sql && /;\s*\S/.test(sql)) missingRequired.push("exactly one SQL statement; multi-statement SQL is blocked");
     if (!projectId) missingRequired.push("the exact connected database project ID");
     if (!databaseId) missingRequired.push("the exact connected database ID");
     if (!schemaId && !schemaName) missingRequired.push("the exact database schema ID or name");
@@ -219,7 +225,7 @@ export function buildDataFormsToolArgs(
       }
       missingRequired.push("a provider-side read-only SQL preview with an estimated affected-row count; this workflow cannot verify that preview yet");
     }
-    if (/\b(drop|truncate|alter|grant|revoke|create\s+table|create\s+schema|create\s+policy|drop\s+policy|row\s+level\s+security)\b/i.test(t)) {
+    if (/\b(drop|truncate|alter|grant|revoke|create\s+(?:table|schema|index|function|trigger|policy)|drop\s+policy|row\s+level\s+security|security\s+definer|set\s+role|reset\s+role|call\s+|copy\s+|lock\s+table|vacuum|analyze)\b/i.test(t)) {
       missingRequired.push("schema, permission, policy and destructive SQL changes are blocked in this workflow");
     }
   }

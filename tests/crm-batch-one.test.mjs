@@ -9,7 +9,7 @@ test("CRM batch one defines exactly the ten selected connectors", async () => {
   const crm = await source("src/lib/nexa/crmConnectors.ts");
   const catalog = await source("src/lib/composio/launchIntegrations.ts");
   for (const slug of [
-    "hubspot", "salesforce", "pipedrive", "zoho", "freshsales",
+    "agilecrm", "salesforce", "pipedrive", "zoho", "freshsales",
     "close", "attio", "monday", "zendesksell", "copper",
   ]) {
     assert.ok(crm.includes('slug: "' + slug + '"'), slug + " CRM profile missing");
@@ -99,6 +99,9 @@ test("CRM draft requests never become provider writes", async () => {
   assert.equal(loaded.getCrmAction("draft a new contact named Alice"), "unknown");
   assert.equal(loaded.getCrmAction("prepare a deal update"), "unknown");
   assert.equal(loaded.getCrmAction("create a new contact named Alice"), "create");
+  assert.equal(loaded.getCrmAction("update contact and create a deal"), "unknown");
+  assert.equal(loaded.getCrmAction("search contacts and delete a lead"), "unknown");
+  assert.equal(loaded.getCrmAction("create a contact and assign owner id: usr_123"), "unknown");
 });
 
 test("CRM identifiers are mapped only to their matching entity fields", async () => {
