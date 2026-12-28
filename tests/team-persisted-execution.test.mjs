@@ -66,3 +66,15 @@ test("source for the three applied December migrations is restored in the reposi
   assert.match(deny, /using \(false\)/);
   assert.match(deny, /with check \(false\)/);
 });
+
+test("connection slot accounting counts distinct active accounts across every provider page", async () => {
+  const accounts = await source("src/lib/composio/accounts.ts");
+  assert.match(accounts, /const maxPages = 100/);
+  assert.match(accounts, /next_cursor/);
+  assert.match(accounts, /seenCursors\.has\(nextCursor\)/);
+  assert.match(accounts, /providerReportsMorePages/);
+  assert.match(accounts, /One slot per connected account, not per toolkit/);
+  assert.match(accounts, /id:\$\{account\.id\}/);
+  assert.match(accounts, /auth_config\?\.is_disabled/);
+  assert.match(accounts, /reason: "unavailable"/);
+});
