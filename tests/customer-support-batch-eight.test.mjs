@@ -89,6 +89,9 @@ test("support draft-only requests stay out of provider write actions", async () 
   assert.equal(loaded.getCustomerSupportAction("draft a reply to the customer"), "unknown");
   assert.equal(loaded.getCustomerSupportAction("write a reply"), "unknown");
   assert.notEqual(loaded.getCustomerSupportAction("send a reply to the customer"), "unknown");
+  assert.equal(loaded.getCustomerSupportAction("review ticket id: 123 and send a reply"), "unknown");
+  assert.equal(loaded.getCustomerSupportAction("assign ticket id: 123 and close it"), "unknown");
+  assert.equal(loaded.getCustomerSupportAction("create a ticket and assign it to agent id: 456"), "unknown");
 });
 
 
