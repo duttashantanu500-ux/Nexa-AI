@@ -93,6 +93,10 @@ test("social draft updates stay in chat unless an external action is explicit", 
   assert.equal(loaded.getSocialAction("write a new post for Instagram"), "unknown");
   assert.equal(loaded.getSocialAction("update my Instagram profile bio"), "update");
   assert.equal(loaded.getSocialAction("publish this Instagram post"), "post");
+  assert.equal(loaded.getSocialAction("publish a post and comment on another post"), "unknown");
+  assert.equal(loaded.getSocialAction("reply to a comment and then delete the post"), "unknown");
+  assert.equal(loaded.getSocialAction("schedule a post and publish it"), "unknown");
+  assert.equal(loaded.getSocialAction("schedule a post and add a caption"), "schedule");
 });
 
 
