@@ -259,6 +259,10 @@ test("new marketing providers have safe provider-specific behaviour", async () =
   }).outputText;
   const moduleUrl = "data:text/javascript;base64," + Buffer.from(compiled).toString("base64");
   const loaded = await import(moduleUrl);
+  assert.deepEqual(loaded.MARKETING_BATCH_SEVEN_SLUGS, [
+    "mailchimp", "brevo", "klaviyo", "activecampaign", "hubspot",
+    "googleads", "metaads", "linkedin_ads", "semrush", "ahrefs",
+  ]);
   for (const slug of ["hubspot", "linkedin_ads", "semrush", "ahrefs"]) {
     assert.equal(loaded.isMarketingConnector(slug), true, slug);
   }
