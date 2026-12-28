@@ -78,3 +78,10 @@ test("connection slot accounting counts distinct active accounts across every pr
   assert.match(accounts, /auth_config\?\.is_disabled/);
   assert.match(accounts, /reason: "unavailable"/);
 });
+
+test("connection documentation matches the Free and Pro product limits", async () => {
+  const docs = await source("docs/COMPOSIO.md");
+  assert.match(docs, /Free:\*\* 5 fully connected accounts/);
+  assert.match(docs, /Pro:\*\* Unlimited Nexa connection slots/);
+  assert.doesNotMatch(docs, /3 connected accounts per user/);
+});
