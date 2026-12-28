@@ -64,6 +64,17 @@ export function customerSupportConnectorPrompt(slug: string): string {
 export function getCustomerSupportAction(text: string): CustomerSupportAction {
   const t = String(text || "").toLowerCase();
   if (/\b(draft|write|compose|prepare)\b/.test(t) && !/\b(publish|send|submit)\b/.test(t)) return "unknown";
+  const actionSignals = [
+    /\b(list|show|get|fetch|read|search|find|check|review|inspect|summari[sz]e)\b.*\b(tickets?|conversations?|chats?|customers?|contacts?|inbox|queues?|agents?|departments?|messages?|history|status|details?)\b/,
+    /\b(reply|respond|send (?:a )?(?:reply|message)|post (?:a )?comment|internal note|private note|internal comment|private comment)\b/,
+    /\b(create|open|raise|log)\b.*\b(ticket|case|conversation|request)\b/,
+    /\b(assign|reassign|transfer|route to)\b/,
+    /\b(close|resolve|mark as solved|mark solved)\b/,
+    /\b(reopen|re-open)\b/,
+    /\b(tag|label|add tag|remove tag)\b/,
+    /\b(update|change|edit|set|escalate|prioriti[sz]e)\b.*\b(ticket|case|conversation|priority|status|assignee|owner)\b/,
+  ].filter((pattern) => pattern.test(t));
+  if (actionSignals.length > 1) return "unknown";
   if (/\b(list|show|get|fetch|read|search|find|check|review|inspect|summari[sz]e)\b/.test(t) &&
       /\b(tickets?|conversations?|chats?|customers?|contacts?|inbox|queues?|agents?|departments?|messages?|history|status|details?)\b/.test(t)) return "read";
   if (/\b(reopen|re-open)\b/.test(t)) return "reopen";
