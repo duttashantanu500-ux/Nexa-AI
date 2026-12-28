@@ -199,6 +199,9 @@ export async function recoverInterruptedTaskSteps(params: {
           .eq("user_id", params.userId);
       }
     }
+    for (const taskId of affectedTaskIds) {
+      if (taskId) await syncLinkedTeamTask({ taskId, userId: params.userId });
+    }
     return { recovered };
   } catch {
     return { recovered: 0 };
