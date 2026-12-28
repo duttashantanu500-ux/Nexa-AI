@@ -211,7 +211,7 @@ export function buildDataFormsToolArgs(
   }
   if (["supabase", "postgresql", "mysql"].includes(toolkit) && ["create", "update", "delete"].includes(action)) {
     if (!sql) missingRequired.push("the exact SQL statement or provider query");
-    if (sql && /;\\s*\\S/.test(sql)) missingRequired.push("exactly one SQL statement; multi-statement SQL is blocked");
+    if (sql && /;\s*\S/.test(sql)) missingRequired.push("exactly one SQL statement; multi-statement SQL is blocked");
     if (!projectId) missingRequired.push("the exact connected database project ID");
     if (!databaseId) missingRequired.push("the exact connected database ID");
     if (!schemaId && !schemaName) missingRequired.push("the exact database schema ID or name");
