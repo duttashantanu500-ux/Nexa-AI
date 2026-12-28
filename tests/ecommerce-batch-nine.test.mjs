@@ -209,6 +209,13 @@ test("Amazon and Magento writes require exact store and marketplace context", as
   );
   assert.ok(amazon.missingRequired.some((item) => item.includes("Amazon seller/store account ID")));
   assert.ok(amazon.missingRequired.some((item) => item.includes("Amazon marketplace ID")));
+  const canonicalAmazon = loaded.buildEcommerceToolArgs(
+    "adjust inventory product id: prod_123 location id: loc_123 quantity: 5",
+    tool,
+    "amazonsellercentral",
+  );
+  assert.ok(canonicalAmazon.missingRequired.some((item) => item.includes("Amazon seller/store account ID")));
+  assert.ok(canonicalAmazon.missingRequired.some((item) => item.includes("Amazon marketplace ID")));
   const magento = loaded.buildEcommerceToolArgs(
     "adjust inventory product id: prod_123 location id: loc_123 quantity: 5",
     tool,
