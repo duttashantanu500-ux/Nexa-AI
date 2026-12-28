@@ -52,7 +52,7 @@ test("marketing action arguments require exact audiences, consent, budgets and s
 
 test("marketing writes are approval-gated and Google Analytics/Search Console restrictions are enforced", async () => {
   const planner = await source("src/lib/nexa/executionPlan.ts");
-  assert.ok(planner.includes("if (write && isMarketingConnector(app.slug))"));
+  assert.ok(planner.includes('if (write && isMarketingConnector(app.slug) && (app.slug !== "hubspot" || isHubSpotMarketingIntent(text)))'));
   assert.ok(planner.includes("scoreMarketingTool(app.slug, text, b)"));
   assert.ok(planner.includes("buildMarketingToolArgs(text, tool, app.slug)"));
   assert.ok(planner.includes("requiresApproval: true"));
@@ -76,7 +76,7 @@ test("marketing chats enforce server rules and temporary references", async () =
 test("marketing reads are safe and task status follows verified provider results", async () => {
   const read = await source("src/app/api/nexa/read-app/route.ts");
   const exec = await source("src/app/api/nexa/execute-step/route.ts");
-  assert.ok(read.includes("if (isMarketingConnector(match.toolkit))"));
+  assert.ok(read.includes('isMarketingConnector(match.toolkit) && (match.toolkit !== "hubspot" || isHubSpotMarketingIntent(message))'));
   assert.ok(read.includes("Marketing sends, campaigns, budget changes and sitemap submissions"));
   assert.ok(exec.includes("isMarketingConnector(toolkit)"));
 });
