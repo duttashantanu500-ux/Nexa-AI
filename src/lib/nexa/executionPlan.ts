@@ -55,6 +55,7 @@ import {
 import {
   buildMarketingToolArgs,
   getMarketingAction,
+  isHubSpotMarketingIntent,
   isMarketingConnector,
   scoreMarketingTool,
 } from "@/lib/nexa/marketingConnectors";
@@ -907,7 +908,7 @@ export async function buildExecutionPlan(params: {
       continue;
     }
 
-    if (write && isMarketingConnector(app.slug)) {
+    if (write && isMarketingConnector(app.slug) && (app.slug !== "hubspot" || isHubSpotMarketingIntent(text))) {
       const action = getMarketingAction(text);
       if (action === "unknown" || action === "read") {
         needsClarification = "Tell me whether you want to create/update a campaign, send a campaign, change a budget/bid, pause a campaign, manage a subscriber or submit a sitemap. Drafting and analytics reviews stay in chat.";
