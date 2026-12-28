@@ -5,16 +5,6 @@ import { requireAuthUser } from "@/lib/apiAuth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ALLOWED = new Set([
-  "pending",
-  "running",
-  "waiting_approval",
-  "completed",
-  "partial",
-  "failed",
-  "cancelled",
-]);
-
 /** GET /api/nexa/teams/tasks?userId=&teamId= */
 export async function GET(req: NextRequest) {
   const auth = await requireAuthUser(req);
