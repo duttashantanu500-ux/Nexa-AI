@@ -15,6 +15,13 @@ const CRM_PROFILES: CrmProfile[] = [
     { key: "tasks", aliases: ["task", "tasks", "follow up", "follow-up"] },
     { key: "notes", aliases: ["note", "notes"] },
   ], workflows: "Use Contacts for people, Companies for organisations, Deals for revenue pipeline, Tickets for service issues, and Tasks/Notes for follow-up context. Associate records only when the user supplies or the live tool resolves the exact association ID. Never invent pipeline, stage, owner, or association IDs." },
+  { slug: "agilecrm", name: "Agile CRM", entities: [
+    { key: "contacts", aliases: ["contact", "contacts", "person", "people", "customer", "customers"] },
+    { key: "companies", aliases: ["company", "companies", "organisation", "organization", "business"] },
+    { key: "deals", aliases: ["deal", "deals", "opportunity", "opportunities", "pipeline"] },
+    { key: "tasks", aliases: ["task", "tasks", "follow up", "follow-up"] },
+    { key: "notes", aliases: ["note", "notes"] },
+  ], workflows: "Use Contacts and Companies for customer records, Deals for sales pipeline, and Tasks/Notes for follow-up. Resolve exact contact, company, deal, and owner IDs from live reads; never infer pipeline stages or associations." },
   { slug: "salesforce", name: "Salesforce", entities: [
     { key: "leads", aliases: ["lead", "leads", "prospect", "prospects"] },
     { key: "contacts", aliases: ["contact", "contacts", "person", "people", "customer", "customers"] },
@@ -85,7 +92,7 @@ const CRM_PROFILES: CrmProfile[] = [
   ], workflows: "Use People and Companies for customer records, Leads for prospects, Opportunities for pipeline, and Tasks/Activities for follow-up. Preserve Copper's record type and relationship IDs; never guess pipeline stage or owner." },
 ];
 
-export const CRM_BATCH_ONE_SLUGS = CRM_PROFILES.map((profile) => profile.slug);
+export const CRM_BATCH_ONE_SLUGS = ["agilecrm", "salesforce", "pipedrive", "zoho", "freshsales", "close", "attio", "monday", "zendesksell", "copper"];
 
 export function getCrmProfile(slug: string): CrmProfile | undefined {
   const normalized = String(slug || "").toLowerCase().replace(/[^a-z0-9]/g, "");
