@@ -9,7 +9,7 @@ test("CRM batch one defines exactly the ten selected connectors", async () => {
   const crm = await source("src/lib/nexa/crmConnectors.ts");
   const catalog = await source("src/lib/composio/launchIntegrations.ts");
   for (const slug of [
-    "hubspot", "salesforce", "pipedrive", "zoho", "freshsales",
+    "agilecrm", "salesforce", "pipedrive", "zoho", "freshsales",
     "close", "attio", "monday", "zendesksell", "copper",
   ]) {
     assert.ok(crm.includes('slug: "' + slug + '"'), slug + " CRM profile missing");
