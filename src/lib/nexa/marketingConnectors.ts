@@ -180,7 +180,7 @@ export function buildMarketingToolArgs(
     else if (/^(body|content|text|message|copy|description)$/.test(k) && body) args[key] = body.slice(0, 10000);
     else if (/^(email|email_address|subscriber_email|contact_email)$/.test(k) && email) args[key] = email;
     else if (/^(audience|segment|audience_name|segment_name)$/.test(k) && audience) args[key] = audience;
-    else if (/^(targeting|targeting_spec|targeting_options|audience_spec|targeting_criteria)$/.test(k) && targeting) args[key] = targeting.slice(0, 2000);
+    else if (/^(targeting|targeting_spec|targeting_options|audience_spec|targeting_criteria)$/.test(k) && targeting && (schema.properties[key] as { type?: unknown })?.type === "string") args[key] = targeting.slice(0, 2000);
     else if (/^(budget|daily_budget|lifetime_budget|budget_amount)$/.test(k) && budgetText) args[key] = Number(budgetText[1]);
     else if (/^(bid|bid_amount|cpc_bid)$/.test(k) && bidText) args[key] = Number(bidText[1]);
     else if (/^(currency|currency_code)$/.test(k) && currency) args[key] = currency;
@@ -245,8 +245,9 @@ export function buildMarketingToolArgs(
     if (!exactId("audience id") && !targeting) {
       missingRequired.push("the exact audience ID or explicit targeting criteria");
     }
-    const hasTargetingField = Object.keys(schema.properties).some((key) =>
-      /^(targeting|targeting_spec|targeting_options|audience_spec|targeting_criteria|audience_id)$/i.test(key)
+    const hasTargetingField = Object.entries(schema.properties).some(([key, value]) =>
+      /^(targeting|targeting_spec|targeting_options|audience_spec|targeting_criteria|audience_id)$/i.test(key) &&
+      (value as { type?: unknown })?.type === "string"
     );
     if (!hasTargetingField) missingRequired.push("a provider tool schema that supports explicit audience/targeting fields");
     if (budgetText && Number(budgetText[1]) <= 0) missingRequired.push("a positive initial ad budget greater than zero");
