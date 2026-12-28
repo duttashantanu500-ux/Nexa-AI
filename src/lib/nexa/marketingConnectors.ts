@@ -200,7 +200,7 @@ export function buildMarketingToolArgs(
   const action = getMarketingAction(text);
   const emailMarketing = ["mailchimp", "brevo", "klaviyo", "activecampaign", "customerio", "kit", "hubspot"].includes(normalize(toolkit));
   const adsProvider = ["googleads", "metaads", "facebookads", "facebook_ads", "linkedinads"].includes(normalize(toolkit));
-  const creatingAdCampaign = action === "create" && adsProvider && /\\b(campaign|ad group|ad set|advertisement|ad)\\b/i.test(text);
+  const creatingAdCampaign = action === "create" && adsProvider && /\b(campaign|ad group|ad set|advertisement|ad)\b/i.test(text);
   if (["send_campaign", "create"].includes(action)) {
     if (!name && Object.keys(schema.properties).some((key) => /^(name|title|campaign_name|ad_name)$/i.test(key))) {
       missingRequired.push("the exact campaign/contact/segment name");
