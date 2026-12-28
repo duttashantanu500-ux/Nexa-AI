@@ -17,6 +17,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Launch-catalogue apps that typically use API key / bearer / basic (not browser OAuth). */
+const CUSTOM_OAUTH_TOOLKITS = new Set(["linkedin_ads"]);
+
 const API_KEY_TOOLKITS = new Set([
   "openai",
   "anthropic",
@@ -41,6 +43,8 @@ const API_KEY_TOOLKITS = new Set([
   "stripe",
   "postman",
   "dockerhub",
+  "semrush",
+  "ahrefs",
 ]);
 
 function deepPickRedirect(obj: any, depth = 0): string | null {
@@ -291,17 +295,21 @@ async function resolveAuthConfigId(
 ): Promise<{ id: string | null; status?: number; error?: string }> {
   const listed = await listAuthConfigsForToolkit(toolkit);
   if (listed.length) {
-    const preferred =
-      listed.find(
-        (a: any) =>
-          a.is_composio_managed === true ||
-          a.isComposioManaged === true ||
-          /composio|managed|default|nexa/i.test(
-            String(a.name || a.type || a.auth_scheme || "")
-          )
-      ) || listed[0];
+    const preferred = CUSTOM_OAUTH_TOOLKITS.has(toolkit.toLowerCase())
+      ? listed.find((a: any) => !a.is_composio_managed && !a.isComposioManaged) || listed[0]
+      : listed.find(
+          (a: any) =>
+            a.is_composio_managed === true ||
+            a.isComposioManaged === true ||
+            /composio|managed|default|nexa/i.test(
+              String(a.name || a.type || a.auth_scheme || "")
+            )
+        ) || listed[0];
     const id = extractAuthConfigId(preferred);
     if (id) return { id };
+  }
+  if (CUSTOM_OAUTH_TOOLKITS.has(toolkit.toLowerCase())) {
+    return { id: null, error: "This app requires a customer-configured OAuth app." };
   }
   return createManagedAuthConfig(toolkit);
 }
@@ -587,6 +595,17 @@ export async function POST(req: NextRequest) {
 
     const authConfig = await resolveAuthConfigId(toolkit);
     if (!authConfig.id) {
+      if (CUSTOM_OAUTH_TOOLKITS.has(toolkit)) {
+        return NextResponse.json({
+          ok: false,
+          needsCustomOAuth: true,
+          code: "needs_custom_oauth",
+          toolkit,
+          sessionId,
+          lifecycle: "failed",
+          error: "LinkedIn Ads needs a configured OAuth app before users can connect it. API keys are not a supported fallback.",
+        }, { status: 422 });
+      }
       // Fallback: treat as API-key app if managed OAuth cannot be created
       if (!apiKey) {
         return NextResponse.json({
@@ -648,6 +667,17 @@ export async function POST(req: NextRequest) {
       sessionId
     );
     if (!result.redirectUrl) {
+      if (CUSTOM_OAUTH_TOOLKITS.has(toolkit)) {
+        return NextResponse.json({
+          ok: false,
+          needsCustomOAuth: true,
+          code: "needs_custom_oauth",
+          toolkit,
+          sessionId,
+          lifecycle: "failed",
+          error: "LinkedIn Ads OAuth setup is not ready. Check the configured OAuth app and its permissions; an API key cannot replace this sign-in.",
+        }, { status: 422 });
+      }
       // Link failed — offer API key path when possible
       if (!apiKey) {
         return NextResponse.json({
