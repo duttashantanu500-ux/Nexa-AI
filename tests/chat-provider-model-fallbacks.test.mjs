@@ -17,3 +17,9 @@ test("explicit provider model environment overrides remain supported", async () 
     assert.ok(route.includes("process.env." + key), key + " override was removed");
   }
 });
+
+test("Instagram connector instructions are separated by real newlines", async () => {
+  const route = await readFile("src/app/api/nexa/chat/route.ts", "utf8");
+  assert.ok(route.includes('"\\n\\nInstagram-specific rules:'));
+  assert.ok(!route.includes('"\\\\n\\\\nInstagram-specific rules:'));
+});
