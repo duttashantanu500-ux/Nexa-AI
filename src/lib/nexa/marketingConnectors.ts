@@ -200,6 +200,7 @@ export function buildMarketingToolArgs(
   const action = getMarketingAction(text);
   const emailMarketing = ["mailchimp", "brevo", "klaviyo", "activecampaign", "customerio", "kit", "hubspot"].includes(normalize(toolkit));
   const adsProvider = ["googleads", "metaads", "facebookads", "facebook_ads", "linkedinads"].includes(normalize(toolkit));
+  const creatingAdCampaign = action === "create" && adsProvider && /\\b(campaign|ad group|ad set|advertisement|ad)\\b/i.test(text);
   if (["send_campaign", "create"].includes(action)) {
     if (!name && Object.keys(schema.properties).some((key) => /^(name|title|campaign_name|ad_name)$/i.test(key))) {
       missingRequired.push("the exact campaign/contact/segment name");
@@ -237,7 +238,7 @@ export function buildMarketingToolArgs(
     missingRequired.push("provider-verified opt-in status for the exact contact");
     missingRequired.push("provider-verified suppression/unsubscribe status for the exact contact");
   }
-  if (action === "create" && adsProvider) {
+  if (creatingAdCampaign) {
     if (!budgetText) missingRequired.push("an exact initial budget amount, currency and daily/lifetime period");
     if (!exactId("account id") && !exactId("customer account id") && !exactId("ad account id")) {
       missingRequired.push("the exact provider-resolved ad account/customer account ID");
@@ -271,7 +272,7 @@ export function buildMarketingToolArgs(
       missingRequired.push("the budget and bid must use the same explicitly stated currency");
     }
   }
-  if (action === "create" && adsProvider && budgetText && Number(budgetText[1]) <= 0) {
+  if (creatingAdCampaign && budgetText && Number(budgetText[1]) <= 0) {
     missingRequired.push("a positive initial ad budget greater than zero");
   }
   if (action === "submit" && !sitemapUrl) missingRequired.push("the exact sitemap URL");
