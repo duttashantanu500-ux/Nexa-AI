@@ -11,5 +11,5 @@ test("employee builder bounds Gemini attempts so a provider outage reaches local
   assert.match(client, /timeoutMs\?: number/);
   assert.match(client, /params\.timeoutMs \|\| 28000/);
   assert.match(builder, /timeoutMs: 9000/);
-  assert.match(builder, /localFallbackProposal\(lastUser\?\.content/);
+  assert.ok(builder.includes('localFallbackProposal(lastUser?.content || ""'));
 });
