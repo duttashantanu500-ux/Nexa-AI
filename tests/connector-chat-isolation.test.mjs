@@ -53,3 +53,10 @@ test("connector chat executes reads only against its exact connected app and pla
   assert.match(planRoute, /plan\.steps\.some/);
   assert.match(planRoute, /Switch to the other app's chat/);
 });
+
+test("explicit read-only wording overrides negated write verbs in connector chat", async () => {
+  const page = await source("src/app/chat/[slug]/page.tsx");
+  assert.match(page, /const explicitReadOnly = \/\\\\bread\[- \]only\\\\b\/i\.test\(message\)/);
+  assert.match(page, /const writeIntent = !explicitReadOnly &&/);
+  assert.match(page, /do not\|don't\|never/);
+});
