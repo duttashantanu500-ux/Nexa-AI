@@ -53,3 +53,16 @@ test("interrupted team executions are synchronized for owner review without repl
   assert.match(recovery, /affectedTaskIds\.add/);
   assert.match(recovery, /syncLinkedTeamTask\(\{ taskId, userId: params\.userId \}\)/);
 });
+
+test("source for the three applied December migrations is restored in the repository", async () => {
+  const rate = await source("supabase/migrations/20261209114702_add_auth_rate_limit.sql");
+  const mission = await source("supabase/migrations/20261210103210_restore_missions_and_job_queue_schema.sql");
+  const deny = await source("supabase/migrations/20261210103919_explicitly_deny_client_access_to_auth_rate_limits.sql");
+  assert.match(rate, /create table if not exists public\.nexa_auth_rate_limits/);
+  assert.match(rate, /revoke all on function public\.consume_auth_rate_limit/);
+  assert.match(mission, /create table if not exists public\.missions/);
+  assert.match(mission, /create table if not exists public\.job_queue/);
+  assert.match(mission, /using \(\(select auth\.uid\(\)\) = user_id\)/);
+  assert.match(deny, /using \(false\)/);
+  assert.match(deny, /with check \(false\)/);
+});
