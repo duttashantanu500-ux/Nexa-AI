@@ -189,6 +189,12 @@ test("SQL writes require live project/database/schema scope and a row-count prev
   const unscoped = loaded.buildDataFormsToolArgs("DELETE FROM users WHERE id = 'user_123'", tool, "postgresql");
   assert.ok(unscoped.missingRequired.some((item) => item.includes("exact connected database project ID")));
   assert.ok(unscoped.missingRequired.some((item) => item.includes("exact connected database ID")));
+  const multiStatement = loaded.buildDataFormsToolArgs(
+    "UPDATE users SET active = false WHERE id = 'user_123'; SELECT * FROM users",
+    tool,
+    "postgresql",
+  );
+  assert.ok(multiStatement.missingRequired.some((item) => item.includes("exactly one SQL statement")));
 });
 
 test("Calendly bookings require a provider-resolved event type and verified slot availability", async () => {
