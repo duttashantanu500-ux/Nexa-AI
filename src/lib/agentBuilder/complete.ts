@@ -205,6 +205,7 @@ export async function completeAgentBuilder(params: {
           system,
           messages: recent,
           jsonMode: true,
+          timeoutMs: 9000,
         });
         return res.ok ? { text: res.text, provider: `gemini:${model}` } : null;
       });
