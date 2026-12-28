@@ -279,5 +279,6 @@ test("new marketing providers have safe provider-specific behaviour", async () =
   );
   assert.equal(linkedinWrite.args.account_id, "123456");
   assert.ok(!linkedinWrite.missingRequired.some((item) => item.includes("ad account/customer account ID")));
-  assert.ok(linkedinWrite.missingRequired.some((item) => item.includes("provider tool schema")));
+  assert.equal(linkedinWrite.args.targeting, "senior marketers in India");
+  assert.ok(!linkedinWrite.missingRequired.some((item) => item.includes("provider tool schema")));
 });
