@@ -14,15 +14,17 @@ const MARKETING_PROFILES: MarketingProfile[] = [
   { slug: "brevo", name: "Brevo", rules: "Separate transactional messages from marketing campaigns. Marketing sends require exact audience/segment, opt-in and suppression checks. Never send to scraped, purchased, unsubscribed or unverified recipients." },
   { slug: "klaviyo", name: "Klaviyo", rules: "Use exact account, list, segment, profile and flow IDs. Respect marketing consent and suppression status. Preview campaign/flow content and audience before approval; never infer a segment or trigger a bulk flow from vague instructions." },
   { slug: "activecampaign", name: "ActiveCampaign", rules: "Require exact list, contact, campaign and automation identifiers. Respect subscription status and consent. Do not bulk-add contacts, trigger automations or send campaigns without an approved audience and explicit approval." },
-  { slug: "customerio", name: "Customer.io", rules: "Use exact workspace, customer, segment and campaign/journey identifiers. Respect consent and suppression preferences. Preview recipients, content and trigger conditions; never send or activate a journey from an ambiguous request." },
-  { slug: "kit", aliases: ["convertkit"], name: "Kit", rules: "Require exact subscriber, form, sequence, tag and broadcast IDs. Respect subscriber consent and unsubscribe status. Never send a broadcast or enroll subscribers into sequences without an explicit approved audience." },
+  { slug: "hubspot", name: "HubSpot", rules: "Use exact HubSpot portal/account and object IDs. Distinguish CRM contact/deal updates from marketing email sends and workflow enrollment. For sends or subscription changes, verify the exact recipient consent and suppression state from provider reads; never infer consent from CRM status or user-authored text." },
+  { slug: "linkedin_ads", aliases: ["linkedinads"], name: "LinkedIn Ads", rules: "Use the exact LinkedIn ad account, campaign group, campaign and creative IDs. Analytics and audience counts are read-only. Any campaign creation, status change, creative publish or budget/bid change requires exact account and target IDs, supported schema fields, explicit budget/currency/period and approval. This toolkit requires a configured customer OAuth app; do not offer API-key fallback." },
   { slug: "googleads", name: "Google Ads", rules: "Require exact customer/account, campaign and ad-group identifiers. Any budget, bid, targeting or campaign-status change needs an explicit numeric amount, currency/period or exact setting and approval. Never increase spend, create broad targeting or launch ads without a preview." },
   { slug: "metaads", aliases: ["facebook_ads", "facebookads"], name: "Meta Ads", rules: "Require exact ad account, campaign, ad set and ad identifiers. Budget, bid, audience, placement and status changes require explicit values and approval. Never increase spend, create broad audiences or publish ads without an exact preview." },
+  { slug: "semrush", name: "Semrush", rules: "Treat SEO, keyword, domain, backlink and advertising reports as read-only. Use the exact target domain/URL, regional database and requested API version. Do not create projects, publish Google Business Profile content, or change listings unless a separate explicit write workflow is added and approved. Semrush uses API-key authentication; the connected key must have access to the selected v3 or v4 tools." },
+  { slug: "ahrefs", name: "Ahrefs", rules: "Treat site explorer, backlink, keyword, rank and audit reporting as read-only. Use exact target domain/URL, country and date range when required by the live schema. Do not change projects or other account settings. Use the connected user's API key; do not assume Composio-managed OAuth is available." },
   { slug: "googleanalytics", name: "Google Analytics", rules: "Treat analytics reporting as read-only in this workflow. Use exact property and date range; do not change tracking, property settings, audiences or events. Summarize metrics without inventing attribution or causation." },
   { slug: "googlesearchconsole", name: "Google Search Console", rules: "Use exact verified site property and URL/sitemap. Search analytics and URL inspection are read-only; sitemap submission is the only supported write here and requires an exact sitemap URL and approval. Never guess or add unverified properties." },
 ];
 
-export const MARKETING_BATCH_SEVEN_SLUGS = MARKETING_PROFILES.map((profile) => profile.slug);
+export const MARKETING_BATCH_SEVEN_SLUGS = ["mailchimp", "brevo", "klaviyo", "activecampaign", "hubspot", "googleads", "metaads", "linkedin_ads", "semrush", "ahrefs"];
 
 function normalize(value: string): string {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -194,7 +196,7 @@ export function buildMarketingToolArgs(
   }
 
   const action = getMarketingAction(text);
-  const emailMarketing = ["mailchimp", "brevo", "klaviyo", "activecampaign", "customerio", "kit"].includes(normalize(toolkit));
+  const emailMarketing = ["mailchimp", "brevo", "klaviyo", "activecampaign", "customerio", "kit", "hubspot"].includes(normalize(toolkit));
   const adsProvider = ["googleads", "metaads", "facebookads", "facebook_ads"].includes(normalize(toolkit));
   if (["send_campaign", "create"].includes(action)) {
     if (!name && Object.keys(schema.properties).some((key) => /^(name|title|campaign_name|ad_name)$/i.test(key))) {
