@@ -32,7 +32,6 @@ export async function callOpenAICompat(params: {
   messages: { role: string; content: string }[];
   extraHeaders?: Record<string, string>;
   jsonMode?: boolean;
-  timeoutMs?: number;
 }): Promise<ModelResult> {
   try {
     const body: Record<string, unknown> = {
@@ -54,7 +53,7 @@ export async function callOpenAICompat(params: {
         },
         body: JSON.stringify(body),
       },
-      Math.max(3000, Math.min(28000, params.timeoutMs || 28000))
+      28000
     );
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
@@ -93,6 +92,7 @@ export async function callGemini(params: {
   images?: { mimeType: string; data: string }[];
   /** When true, ask Gemini for JSON. Default false for free-form chat. */
   jsonMode?: boolean;
+  timeoutMs?: number;
 }): Promise<ModelResult> {
   try {
     const contents: {
@@ -138,7 +138,7 @@ export async function callGemini(params: {
           generationConfig,
         }),
       },
-      28000
+      Math.max(3000, Math.min(28000, params.timeoutMs || 28000))
     );
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
