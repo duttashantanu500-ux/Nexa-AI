@@ -104,12 +104,13 @@ export function scoreMarketingTool(
   if (!isMarketingConnector(toolkit)) return -100;
   const action = getMarketingAction(text);
   if (action === "unknown") return -100;
+  if (["semrush", "ahrefs"].includes(normalize(toolkit)) && action !== "read") return -100;
   if (toolkit === "googleanalytics" && action !== "read") return -100;
   if (toolkit === "googlesearchconsole" && action !== "read" && action !== "submit") return -100;
   const blob = (tool.slug + " " + tool.name + " " + (tool.description || "")).toLowerCase();
   if (/\b(delete|remove|send|publish|launch|create|update|pause|budget|bid|submit|write)\b/i.test(blob) && action === "read") return -100;
   const patterns: Record<Exclude<MarketingAction, "unknown">, RegExp> = {
-    read: /\b(list|get|fetch|search|find|read|inspect|view|report|analytics|insights|metrics|performance|campaigns?|audiences?|segments?|subscribers?|contacts?|keywords?|sitemaps?|url inspection)\b/i,
+    read: /\b(list|get|fetch|search|find|read|inspect|view|report|analytics|insights|metrics|performance|campaigns?|audiences?|segments?|subscribers?|contacts?|keywords?|backlinks?|sitemaps?|url inspection)\b/i,
     send_campaign: /\b(send|launch|publish|schedule|broadcast|campaign|newsletter|ad|ads)\b/i,
     create: /\b(create|add|new|import|campaign|subscriber|contact|segment|automation|flow|ad group|ad set|ad)\b/i,
     update: /\b(update|edit|modify|change|subscribe|unsubscribe|tag|contact|profile)\b/i,
