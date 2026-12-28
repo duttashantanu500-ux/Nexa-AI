@@ -256,7 +256,7 @@ export async function POST(req: NextRequest) {
 
     if (connector?.slug === "instagram") {
       system +=
-        "\\n\\nInstagram-specific rules: This is an Instagram Business/Creator workspace. " +
+        "\n\nInstagram-specific rules: This is an Instagram Business/Creator workspace. " +
         "Help with account profile, recent media, content ideas, captions, hashtags, comments, and insights only when connected permissions allow it. " +
         "Draft captions with a clear hook, concise body, relevant hashtags, and optional accessibility alt text. " +
         "Keep captions within 2,200 characters and hashtags at 30 or fewer. Never invent account metrics, product claims, or post results. " +
@@ -353,7 +353,7 @@ export async function POST(req: NextRequest) {
       try {
         const out = await callGemini({
           apiKey: geminiKey,
-          model: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+          model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
           system,
           messages: geminiMessages,
           images: imageInputs,
@@ -366,7 +366,7 @@ export async function POST(req: NextRequest) {
               ok: true,
               message: text,
               provider: "gemini",
-              model: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+              model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
               ...(wantDebug ? { attempts: attemptLog } : {}),
             });
           }
@@ -393,13 +393,13 @@ export async function POST(req: NextRequest) {
         name: "groq",
         baseUrl: "https://api.groq.com/openai/v1",
         key: getApiKey("GROQ_API_KEY"),
-        model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+        model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
       },
       {
         name: "openrouter",
         baseUrl: "https://openrouter.ai/api/v1",
         key: getApiKey("OPENROUTER_API_KEY"),
-        model: process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001",
+        model: process.env.OPENROUTER_MODEL || "google/gemini-3.8-flash",
       },
       {
         name: "openai",
