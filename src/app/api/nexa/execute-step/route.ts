@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps, getInstagramContainerIdFromPreviousStep } from "@/lib/nexa/taskStore";
+import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps, getInstagramContainerIdFromPreviousStep, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -273,6 +273,8 @@ export async function POST(req: NextRequest) {
         resultSummary: safeSummary,
       });
     }
+
+    await syncLinkedTeamTask({ taskId, userId: auth.userId });
 
     if (!result.ok || verified.status === "failed") {
       if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isCustomerSupportConnector(toolkit) || isEcommerceConnector(toolkit) || isDataFormsConnector(toolkit)) {

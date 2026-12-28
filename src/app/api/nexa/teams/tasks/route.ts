@@ -5,16 +5,6 @@ import { requireAuthUser } from "@/lib/apiAuth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ALLOWED = new Set([
-  "pending",
-  "running",
-  "waiting_approval",
-  "completed",
-  "partial",
-  "failed",
-  "cancelled",
-]);
-
 /** GET /api/nexa/teams/tasks?userId=&teamId= */
 export async function GET(req: NextRequest) {
   const auth = await requireAuthUser(req);
@@ -62,13 +52,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
-  const body = await req.json().catch(() => ({}));
+  if (Number(req.headers.get("content-length") || 0) > 16 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
   const userId = auth.userId;
-  const teamId = String(body.teamId || "").trim();
-  const title = String(body.title || "").trim();
-  const employeeId = String(
-    body.employeeId || body.assignedEmployeeId || ""
-  ).trim();
+  const teamId = typeof body.teamId === "string" ? body.teamId.trim().slice(0, 128) : "";
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  const employeeId = typeof (body.employeeId || body.assignedEmployeeId) === "string" ? String(body.employeeId || body.assignedEmployeeId).trim().slice(0, 128) : "";
 
   if (!userId) {
     return NextResponse.json(
@@ -76,7 +66,7 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
-  if (!teamId || !title) {
+  if (!teamId || !title || title.length > 200) {
     return NextResponse.json(
       { ok: false, error: "Team and task title are required." },
       { status: 400 }
@@ -176,57 +166,28 @@ export async function PATCH(req: NextRequest) {
   if ("error" in auth) return auth.error;
   const body = await req.json().catch(() => ({}));
   const userId = auth.userId;
-  const taskId = String(body.taskId || body.id || "").trim();
-  const status = String(body.status || "").trim().toLowerCase();
-  const summary = body.resultSummary != null ? String(body.resultSummary) : undefined;
+  const taskId = typeof body.taskId === "string" ? body.taskId.trim() : typeof body.id === "string" ? body.id.trim() : "";
+  const status = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
 
-  if (!userId || !taskId) {
-    return NextResponse.json(
-      { ok: false, error: "Task information is required." },
-      { status: 400 }
-    );
-  }
-  if (!ALLOWED.has(status)) {
-    return NextResponse.json(
-      { ok: false, error: "Invalid status." },
-      { status: 400 }
-    );
+  if (!userId || !taskId) return NextResponse.json({ ok: false, error: "Task information is required." }, { status: 400 });
+  if (status !== "running") {
+    return NextResponse.json({
+      ok: false,
+      code: "SERVER_VERIFIED_STATUS_REQUIRED",
+      error: "Task results are updated after the work run is verified.",
+    }, { status: 409 });
   }
 
   const sb = adminDb();
-  if (!sb) {
-    return NextResponse.json(
-      { ok: false, error: "Storage unavailable." },
-      { status: 503 }
-    );
-  }
-
+  if (!sb) return NextResponse.json({ ok: false, error: "Storage unavailable." }, { status: 503 });
   try {
-    const patch: Record<string, unknown> = {
-      status,
-      updated_at: new Date().toISOString(),
-    };
-    if (summary !== undefined) patch.result_summary = summary.slice(0, 2000);
-
-    const { data, error } = await sb
-      .from("nexa_team_tasks")
-      .update(patch)
-      .eq("id", taskId)
-      .eq("user_id", userId)
-      .select("id, status, result_summary")
-      .maybeSingle();
-
-    if (error || !data) {
-      return NextResponse.json(
-        { ok: false, error: "Could not update task." },
-        { status: 500 }
-      );
-    }
+    const { data, error } = await sb.from("nexa_team_tasks")
+      .update({ status: "running", updated_at: new Date().toISOString() })
+      .eq("id", taskId).eq("user_id", userId)
+      .select("id, status, result_summary").maybeSingle();
+    if (error || !data) return NextResponse.json({ ok: false, error: "Could not update task." }, { status: 404 });
     return NextResponse.json({ ok: true, task: data });
   } catch {
-    return NextResponse.json(
-      { ok: false, error: "Could not update task." },
-      { status: 500 }
-    );
+    return NextResponse.json({ ok: false, error: "Could not update task." }, { status: 500 });
   }
 }
