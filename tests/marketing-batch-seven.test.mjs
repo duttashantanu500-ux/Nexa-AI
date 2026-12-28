@@ -266,6 +266,12 @@ test("new marketing providers have safe provider-specific behaviour", async () =
   for (const slug of ["hubspot", "linkedin_ads", "semrush", "ahrefs"]) {
     assert.equal(loaded.isMarketingConnector(slug), true, slug);
   }
+  assert.equal(loaded.isHubSpotMarketingIntent("send marketing email campaign"), true);
+  assert.equal(loaded.isHubSpotMarketingIntent("update deal id: deal_123"), false);
+  const planner = await source("src/lib/nexa/executionPlan.ts");
+  const readRoute = await source("src/app/api/nexa/read-app/route.ts");
+  assert.match(planner, /app\.slug !== "hubspot" \|\| isHubSpotMarketingIntent\(text\)/);
+  assert.match(readRoute, /match\.toolkit !== "hubspot" \|\| isHubSpotMarketingIntent\(message\)/);
   assert.equal(loaded.getMarketingAction("show backlink profile for example.com"), "read");
   assert.equal(loaded.scoreMarketingTool("semrush", "show backlink profile", {
     slug: "SEMRUSH_BACKLINKS_OVERVIEW", name: "Backlinks overview",
