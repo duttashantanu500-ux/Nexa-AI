@@ -296,7 +296,7 @@ async function resolveAuthConfigId(
   const listed = await listAuthConfigsForToolkit(toolkit);
   if (listed.length) {
     const preferred = CUSTOM_OAUTH_TOOLKITS.has(toolkit.toLowerCase())
-      ? listed.find((a: any) => a.is_composio_managed !== true && a.isComposioManaged !== true)
+      ? listed.find((a: any) => a.is_composio_managed !== true && a.isComposioManaged !== true && !/composio|managed|default/i.test(String(a.name || a.type || a.auth_scheme || "")))
       : listed.find(
           (a: any) =>
             a.is_composio_managed === true ||
