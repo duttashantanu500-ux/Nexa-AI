@@ -56,8 +56,8 @@ test("connector chat executes reads only against its exact connected app and pla
 
 test("explicit read-only wording overrides negated write verbs in connector chat", async () => {
   const page = await source("src/app/chat/[slug]/page.tsx");
-  assert.match(page, /const explicitReadOnly =/);
-  assert.match(page, /const writeIntent = !explicitReadOnly &&/);
-  assert.match(page, /read[- ]only/);
-  assert.match(page, /do not/);
+  assert.ok(page.includes("const explicitReadOnly ="));
+  assert.ok(page.includes("const writeIntent = !explicitReadOnly &&"));
+  assert.ok(page.includes("do not"));
+  assert.ok(page.includes("anything"));
 });
