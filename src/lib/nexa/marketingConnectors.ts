@@ -41,6 +41,12 @@ export function isMarketingConnector(slug: string): boolean {
   return Boolean(getMarketingProfile(slug));
 }
 
+export function isHubSpotMarketingIntent(text: string): boolean {
+  const t = String(text || "").toLowerCase();
+  return /\\b(campaign|newsletter|subscriber|subscription|workflow|automation|audience|segment|broadcast|marketing)\\b/i.test(t) ||
+    /\\b(send|schedule|publish)\\b[\\s\\S]{0,40}\\b(email|newsletter)\\b/i.test(t);
+}
+
 export function marketingConnectorPrompt(slug: string): string {
   const profile = getMarketingProfile(slug);
   if (!profile) return "";
