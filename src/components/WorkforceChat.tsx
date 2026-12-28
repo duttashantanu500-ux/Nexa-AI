@@ -372,8 +372,8 @@ export function WorkforceChat({
       // Explicit hire requests are handled above and are not duplicated here.
       try {
         const profile = deriveHireProfile(text);
-        const greetingOnly = /^(hi|hello|hey|good morning|good afternoon|good evening|test)\\b[!. ]*$/i.test(text.trim());
-        const roleName = /\\b(as my|as an?|role of|manager|analyst|assistant|specialist|coordinator|developer|designer|researcher|writer)\\b/i.test(text);
+        const greetingOnly = /^(hi|hello|hey|good morning|good afternoon|good evening|test)\b[!. ]*$/i.test(text.trim());
+        const roleName = /\b(as my|as an?|role of|manager|analyst|assistant|specialist|coordinator|developer|designer|researcher|writer)\b/i.test(text);
         const name = greetingOnly || !roleName ? "AI Assistant" : profile.name;
         const description = text.trim().slice(0, 280) || "General-purpose AI employee.";
         const headers = await authHeaders({ "Content-Type": "application/json" });
