@@ -275,9 +275,16 @@ test("new marketing providers have safe provider-specific behaviour", async () =
   assert.equal(loaded.scoreMarketingTool("ahrefs", "delete project", {
     slug: "AHREFS_DELETE_PROJECT", name: "Delete project",
   }), -100);
-  assert.ok(loaded.scoreMarketingTool("linkedin_ads", "create ad campaign", {
-    slug: "LINKEDIN_ADS_CREATE_CAMPAIGN", name: "Create campaign",
+  assert.ok(loaded.scoreMarketingTool("linkedin_ads", "show campaign analytics", {
+    slug: "LINKEDIN_ADS_GET_AD_ANALYTICS", name: "Get ad analytics",
   }) > 0);
+  const leadForm = loaded.buildMarketingToolArgs(
+    "create lead form name: Product Demo",
+    { parameters: { type: "object", properties: { name: { type: "string" } }, required: [] } },
+    "linkedin_ads",
+  );
+  assert.ok(!leadForm.missingRequired.some((item) => item.includes("initial budget")));
+  assert.ok(!leadForm.missingRequired.some((item) => item.includes("targeting criteria")));
   const linkedinWrite = loaded.buildMarketingToolArgs(
     "create ad campaign name: Spring Launch account id: 123456 budget: 50 USD daily targeting: senior marketers in India",
     { parameters: { type: "object", properties: {
