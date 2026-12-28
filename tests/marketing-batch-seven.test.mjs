@@ -269,6 +269,15 @@ test("new marketing providers have safe provider-specific behaviour", async () =
   assert.equal(loaded.scoreMarketingTool("ahrefs", "show keyword metrics", {
     slug: "AHREFS_EXPLORE_KEYWORDS_OVERVIEW", name: "Explore keywords overview",
   }) > 0, true);
+  assert.equal(loaded.scoreMarketingTool("semrush", "create project", {
+    slug: "SEMRUSH_V4_CREATE_PROJECT", name: "Create project",
+  }), -100);
+  assert.equal(loaded.scoreMarketingTool("ahrefs", "delete project", {
+    slug: "AHREFS_DELETE_PROJECT", name: "Delete project",
+  }), -100);
+  assert.ok(loaded.scoreMarketingTool("linkedin_ads", "create ad campaign", {
+    slug: "LINKEDIN_ADS_CREATE_CAMPAIGN", name: "Create campaign",
+  }) > 0);
   const linkedinWrite = loaded.buildMarketingToolArgs(
     "create ad campaign name: Spring Launch account id: 123456 budget: 50 USD daily targeting: senior marketers in India",
     { parameters: { type: "object", properties: {
