@@ -168,6 +168,7 @@ export async function recoverInterruptedTaskSteps(params: {
     if (error || !stale?.length) return { recovered: 0 };
 
     let recovered = 0;
+    const affectedTaskIds = new Set<string>();
     for (const step of stale) {
       const { data: changed, error: updateError } = await sb
         .from("nexa_task_steps")
@@ -185,6 +186,7 @@ export async function recoverInterruptedTaskSteps(params: {
         .maybeSingle();
       if (!updateError && changed?.id) {
         recovered += 1;
+        affectedTaskIds.add(String(step.task_id || ""));
         await sb
           .from("nexa_tasks")
           .update({
