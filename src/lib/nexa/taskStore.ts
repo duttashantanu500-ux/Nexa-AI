@@ -378,3 +378,45 @@ export async function getInstagramContainerIdFromPreviousStep(params: {
     return null;
   }
 }
+
+/** Synchronize owner-scoped persisted execution state to its linked team assignment. */
+export async function syncLinkedTeamTask(params: { taskId: string; userId: string }): Promise<void> {
+  const sb = adminDb();
+  if (!sb || !params.taskId || !params.userId) return;
+  try {
+    const { data: steps, error } = await sb.from("nexa_task_steps")
+      .select("status, verified, result_summary, error")
+      .eq("task_id", params.taskId).eq("user_id", params.userId)
+      .order("step_index", { ascending: true });
+    if (error || !steps?.length) return;
+
+    const states = steps.map((step) => String(step.status || "pending"));
+    const allTerminal = states.every((status) =>
+      ["completed", "partial", "failed", "cancelled", "skipped"].includes(status)
+    );
+    const status = states.includes("running") ? "running"
+      : states.includes("waiting_approval") || states.includes("approved") ? "waiting_approval"
+      : states.includes("pending") && states.some((value) =>
+        ["completed", "partial", "failed", "cancelled", "skipped"].includes(value)
+      ) ? "partial"
+      : states.includes("pending") ? "pending"
+      : allTerminal && steps.every((step) => step.status === "completed" && step.verified === true) ? "completed"
+      : states.some((value) => value === "completed" || value === "partial") ? "partial"
+      : "failed";
+    const summary = steps.map((step) => String(step.result_summary || step.error || "").trim())
+      .filter(Boolean).slice(0, 8).join(" · ").slice(0, 2000);
+
+    await sb.from("nexa_tasks").update({
+      status, result_summary: summary || null, updated_at: new Date().toISOString(),
+      ...(allTerminal ? { finished_at: new Date().toISOString() } : {}),
+    }).eq("id", params.taskId).eq("user_id", params.userId);
+
+    await sb.from("nexa_team_tasks").update({
+      status, result_summary: summary || (status === "waiting_approval" ? "Waiting for approval." : null),
+      updated_at: new Date().toISOString(),
+    }).eq("task_id", params.taskId).eq("user_id", params.userId);
+  } catch {
+    // A status-sync failure must not alter the verified execution result.
+  }
+}
+
