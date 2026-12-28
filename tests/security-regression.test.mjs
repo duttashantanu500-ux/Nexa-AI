@@ -713,6 +713,11 @@ test("Composio connect flow redirects only to its official hosted Connect Link",
   assert.match(route, /parsed\.protocol === "https:"/);
   assert.doesNotMatch(route, /const initiatedBodies =/);
   assert.match(route, /connected_accounts\/link/);
+  assert.match(route, /"semrush"/);
+  assert.match(route, /"ahrefs"/);
+  assert.match(route, /CUSTOM_OAUTH_TOOLKITS = new Set\(\["linkedin_ads"\]\)/);
+  assert.match(route, /needsCustomOAuth: true/);
+  assert.match(route, /API keys are not a supported fallback/);
 });
 
 
