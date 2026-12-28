@@ -238,10 +238,9 @@ async function createApiKeyAuthConfig(
   const tk = toolkit.toLowerCase();
   const listed = await listAuthConfigsForToolkit(tk);
   if (listed.length) {
-    const preferred =
-      listed.find((a: any) =>
-        /API_KEY|BEARER|BASIC/i.test(String(a.auth_scheme || a.authScheme || ""))
-      ) || listed[0];
+    const preferred = listed.find((a: any) =>
+      /API_KEY|BEARER|BASIC/i.test(String(a.auth_scheme || a.authScheme || ""))
+    );
     const id = extractAuthConfigId(preferred);
     if (id) return { id };
   }
