@@ -99,6 +99,9 @@ test("CRM draft requests never become provider writes", async () => {
   assert.equal(loaded.getCrmAction("draft a new contact named Alice"), "unknown");
   assert.equal(loaded.getCrmAction("prepare a deal update"), "unknown");
   assert.equal(loaded.getCrmAction("create a new contact named Alice"), "create");
+  assert.equal(loaded.getCrmAction("update contact and create a deal"), "unknown");
+  assert.equal(loaded.getCrmAction("search contacts and delete a lead"), "unknown");
+  assert.equal(loaded.getCrmAction("create a contact and assign owner id: usr_123"), "unknown");
 });
 
 test("CRM identifiers are mapped only to their matching entity fields", async () => {
