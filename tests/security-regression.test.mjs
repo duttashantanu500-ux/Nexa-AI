@@ -702,7 +702,9 @@ test("Nexa Connections exposes only the curated 100-app launch catalogue", async
   assert.match(page, /launchCategory/);
   const slugs = [...catalogue.matchAll(/\{ slug: "([^"]+)"/g)].map((match) => match[1].toLowerCase());
   assert.equal(slugs.length, 100);
+  assert.equal(new Set(slugs).size, 100, "launch catalogue slugs must be unique");
   assert.equal(slugs.some((slug) => ["stripe", "razorpay", "paypal", "square", "banking", "bank", "payment", "dodo_payments"].includes(slug)), false);
+  for (const slug of ["agilecrm", "hubspot", "linkedin_ads", "semrush", "ahrefs"]) assert.ok(slugs.includes(slug), slug + " must be in the curated catalogue");
 });
 
 test("Composio connect flow redirects only to its official hosted Connect Link", async () => {
