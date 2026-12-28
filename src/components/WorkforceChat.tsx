@@ -369,6 +369,48 @@ export function WorkforceChat({
         }
       }
 
+      // Every fresh workforce conversation becomes a reusable employee. Keep the
+      // first message as the employee brief so the chat can be reopened from AI Team.
+      // Explicit hire requests are handled above and are not duplicated here.
+      try {
+        const profile = deriveHireProfile(text);
+        const greetingOnly = /^(hi|hello|hey|good morning|good afternoon|good evening|test)\\b[!. ]*$/i.test(text.trim());
+        const roleName = /\\b(as my|as an?|role of|manager|analyst|assistant|specialist|coordinator|developer|designer|researcher|writer)\\b/i.test(text);
+        const name = greetingOnly || !roleName ? "AI Assistant" : profile.name;
+        const description = text.trim().slice(0, 280) || "General-purpose AI employee.";
+        const headers = await authHeaders({ "Content-Type": "application/json" });
+        const res = await fetch("/api/agents", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            name,
+            description,
+            purpose: description,
+            status: "active",
+            steps: [],
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data.ok && data.id) {
+          try { sessionStorage.setItem(`nexa_hire_hint:${data.id}`, text); } catch { /* */ }
+          try { clearBillingCache(); } catch { /* */ }
+          if (onEmployeeCreated) {
+            try { await onEmployeeCreated(); } catch { /* */ }
+          }
+          navigationPendingRef.current = true;
+          window.setTimeout(() => router.push(`/agents/${data.id}`), 250);
+          return;
+        }
+        if (data.limitReached || res.status === 403) {
+          setLines((prev) => [...prev, { role: "assistant", content: hireLimitMessage(data) }]);
+          window.setTimeout(() => router.push("/settings#plan"), 1200);
+          return;
+        }
+        setLines((prev) => [...prev, { role: "assistant", content: data.message || "Could not create your employee. Please try again." }]);
+      } catch {
+        setLines((prev) => [...prev, { role: "assistant", content: "Could not create your employee right now. Please try again." }]);
+      }
+      return;
       if (looksMultiStep(text)) {
         await requestPlan(text);
 
