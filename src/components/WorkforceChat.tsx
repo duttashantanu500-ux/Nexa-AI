@@ -399,7 +399,7 @@ export function WorkforceChat({
         }
         if (data.limitReached || res.status === 403) {
           setLines((prev) => [...prev, { role: "assistant", content: hireLimitMessage(data) }]);
-          window.setTimeout(() => router.push("/settings#plan"), 1200);
+          router.push("/settings#plan");
           return;
         }
         setLines((prev) => [...prev, { role: "assistant", content: data.message || "Could not create your employee. Please try again." }]);
@@ -457,7 +457,7 @@ export function WorkforceChat({
               ...prev,
               { role: "assistant", content: hireLimitMessage(data) },
             ]);
-            window.setTimeout(() => router.push("/settings#plan"), 1200);
+            router.push("/settings#plan");
 
             return;
           }
