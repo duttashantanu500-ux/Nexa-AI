@@ -54,6 +54,37 @@ function scoreReadTool(slug: string, name: string, text: string): number {
   return score;
 }
 
+async function readBoundedJson(req: NextRequest, maxBytes: number): Promise<Record<string, unknown> | null> {
+  if (!req.body) return {};
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let raw = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    raw += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 const KNOWN: Record<string, string> = {
   gmail: "GMAIL_FETCH_EMAILS",
   slack: "SLACK_LIST_CHANNELS",
@@ -94,7 +125,13 @@ export async function POST(req: NextRequest) {
         { status: 413 }
       );
     }
-    const body = await req.json().catch(() => ({}));
+    const body = await readBoundedJson(req, 64 * 1024);
+    if (body === null) {
+      return NextResponse.json(
+        { ok: false, error: "That request is too large. Shorten the message and try again." },
+        { status: 413 }
+      );
+    }
     const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const integration = getLaunchIntegration(toolkit);
