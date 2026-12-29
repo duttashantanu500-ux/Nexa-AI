@@ -60,4 +60,6 @@ test("explicit read-only wording overrides negated write verbs in connector chat
   assert.ok(page.includes("const writeIntent = !explicitReadOnly &&"));
   assert.ok(page.includes("do not"));
   assert.ok(page.includes("anything"));
+  assert.match(page, /const explicitReadRequest = explicitReadOnly/);
+  assert.match(page, /readIntent = explicitReadRequest \\|\\|/);
 });
