@@ -412,7 +412,7 @@ export default function OnboardingPage() {
                 Choose how to start
               </h1>
               <p className="mt-2 text-sm text-zinc-500">
-                Next we'll open the Hiring Desk with your{" "}
+                Next we'll open your AI Team chat with your{" "}
                 <span className="font-medium text-zinc-700 dark:text-zinc-300">
                   {recommended.jobTitle}
                 </span>{" "}
