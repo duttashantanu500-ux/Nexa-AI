@@ -87,11 +87,24 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 64 * 1024) {
+      return NextResponse.json(
+        { ok: false, error: "That request is too large. Shorten the message and try again." },
+        { status: 413 }
+      );
+    }
     const body = await req.json().catch(() => ({}));
     const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const integration = getLaunchIntegration(toolkit);
     const message = String(body.message || body.text || "list").trim();
+    if (message.length > 8_000) {
+      return NextResponse.json(
+        { ok: false, error: "That message is too long. Keep it under 8,000 characters." },
+        { status: 413 }
+      );
+    }
 
     if (!userId) {
       return NextResponse.json(
