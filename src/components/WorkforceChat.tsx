@@ -332,7 +332,7 @@ export function WorkforceChat({
             ]);
             try { await onEmployeeCreated?.(); } catch { /* */ }
             navigationPendingRef.current = true;
-            window.setTimeout(() => router.push(`/agents/${data.id}`), 500);
+            router.push(`/agents/${data.id}`);
 
             return;
           }
@@ -341,7 +341,7 @@ export function WorkforceChat({
               ...prev,
               { role: "assistant", content: hireLimitMessage(data) },
             ]);
-            window.setTimeout(() => router.push("/settings#plan"), 1200);
+            router.push("/settings#plan");
 
             return;
           }
@@ -351,16 +351,16 @@ export function WorkforceChat({
               role: "assistant",
               content: typeof data.message === "string" && data.message
                 ? data.message
-                : "Could not hire that employee. Try again or open Hiring Desk.",
+                : "Could not hire that employee. Try again here.",
             },
           ]);
-          window.setTimeout(() => router.push("/agents/new"), 400);
+          setLines((prev) => [...prev, { role: "assistant", content: "Please try describing the employee again here, or check your available seats in Settings." }]);
 
           return;
         } catch {
           setLines((prev) => [
             ...prev,
-            { role: "assistant", content: "Could not hire that employee right now. Open Hiring Desk to try again." },
+            { role: "assistant", content: "Could not hire that employee right now. Please try again here." },
           ]);
 
           return;
@@ -394,7 +394,7 @@ export function WorkforceChat({
           try { clearBillingCache(); } catch { /* */ }
           try { await onEmployeeCreated?.(); } catch { /* */ }
           navigationPendingRef.current = true;
-          window.setTimeout(() => router.push(`/agents/${data.id}`), 250);
+          router.push(`/agents/${data.id}`);
           return;
         }
         if (data.limitReached || res.status === 403) {
@@ -448,7 +448,7 @@ export function WorkforceChat({
             ]);
             try { await onEmployeeCreated?.(); } catch { /* */ }
             navigationPendingRef.current = true;
-            window.setTimeout(() => router.push(`/agents/${data.id}`), 500);
+            router.push(`/agents/${data.id}`);
 
             return;
           }
@@ -462,7 +462,7 @@ export function WorkforceChat({
             return;
           }
         } catch { /* fall through */ }
-        setLines((prev) => [...prev, { role: "assistant", content: result.message || "Open Hiring Desk to hire." }]);
+        setLines((prev) => [...prev, { role: "assistant", content: result.message || "Describe the employee you want to create." }]);
 
         return;
       }
@@ -475,7 +475,7 @@ export function WorkforceChat({
 
       if (result.navigateTo) {
         setLines((prev) => [...prev, { role: "assistant", content: result.message }]);
-        window.setTimeout(() => router.push(result.navigateTo!), 300);
+        router.push(result.navigateTo!);
 
         return;
       }
