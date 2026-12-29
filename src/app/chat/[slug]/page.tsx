@@ -414,7 +414,10 @@ export default function ConnectorChatPage() {
                           : isDataFormsConnector(slug)
                             ? !["unknown", "read"].includes(dataFormsAction)
                             : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message));
-      const readIntent = isCrmConnector(slug)
+      // Preserve explicit read requests even when they contain negated write verbs.
+      const explicitReadRequest = explicitReadOnly &&
+        /\b(list|show|get|fetch|read|search|find|inspect|check|view|download|open|summarize)\b/i.test(message);
+      const readIntent = explicitReadRequest || (isCrmConnector(slug)
         ? crmAction === "read"
         : isAiConnector(slug)
           ? aiAction === "read"
@@ -434,7 +437,7 @@ export default function ConnectorChatPage() {
                         ? ecommerceAction === "read"
                         : isDataFormsConnector(slug)
                           ? dataFormsAction === "read"
-                          : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
+                          : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message));
 
       let reply = "";
       if (writeIntent) {
