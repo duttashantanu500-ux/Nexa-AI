@@ -173,6 +173,7 @@ export async function completeAgentBuilder(params: {
           apiKey: ollamaKey,
           messages: textMessages,
           jsonFormat: true,
+          timeoutMs: 12000,
         });
         return res.ok ? { text: res.text, provider: `ollama:${model}` } : null;
       });
@@ -187,6 +188,7 @@ export async function completeAgentBuilder(params: {
         apiKey: groqKey,
         messages: textMessages,
         jsonMode: true,
+        timeoutMs: 9000,
       });
       return res.ok ? { text: res.text, provider: `groq:${groqModel}` } : null;
     });
@@ -205,6 +207,7 @@ export async function completeAgentBuilder(params: {
           system,
           messages: recent,
           jsonMode: true,
+        timeoutMs: 9000,
           timeoutMs: 9000,
         });
         return res.ok ? { text: res.text, provider: `gemini:${model}` } : null;
@@ -219,6 +222,7 @@ export async function completeAgentBuilder(params: {
         apiKey: deepseekKey,
         messages: textMessages,
         jsonMode: true,
+        timeoutMs: 9000,
       });
       return res.ok ? { text: res.text, provider: "deepseek" } : null;
     });
@@ -232,6 +236,7 @@ export async function completeAgentBuilder(params: {
           apiKey: openaiKey,
           messages: textMessages,
           jsonMode: true,
+        timeoutMs: 9000,
         });
         return res.ok ? { text: res.text, provider: `openai:${model}` } : null;
       });
@@ -246,6 +251,7 @@ export async function completeAgentBuilder(params: {
         apiKey: openrouterKey,
         messages: textMessages,
         jsonMode: true,
+        timeoutMs: 9000,
         extraHeaders: {
           "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://www.nexaiintelligence.online",
           "X-Title": "Nexa AI Employee Builder",
@@ -266,6 +272,7 @@ export async function completeAgentBuilder(params: {
         apiKey: nexaKey,
         messages: textMessages,
         jsonMode: true,
+        timeoutMs: 9000,
       });
       return res.ok ? { text: res.text, provider: "nexa" } : null;
     });
