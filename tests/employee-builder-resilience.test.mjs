@@ -10,6 +10,6 @@ test("employee builder bounds Gemini attempts so a provider outage reaches local
   const builder = await source("src/lib/agentBuilder/complete.ts");
   assert.match(client, /timeoutMs\?: number/);
   assert.match(client, /params\.timeoutMs \|\| 28000/);
-  assert.match(builder, /timeoutMs: 9000/);
+  assert.match(client, /params\\.timeoutMs \\|\\| 45000/);\n  assert.match(builder, /timeoutMs: 9000/);\n  assert.match(builder, /timeoutMs: 12000/);
   assert.ok(builder.includes('localFallbackProposal(lastUser?.content || ""'));
 });
