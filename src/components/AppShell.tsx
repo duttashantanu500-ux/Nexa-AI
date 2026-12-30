@@ -20,7 +20,7 @@ import {
 import { listRecentConnectorSlugs } from "@/lib/connectorChatStore";
 
 const FOOTER_NAV = [
-  { href: "/hire", label: "Hire" },
+  { href: "/agents", label: "AI Team" },
   { href: "/connections", label: "Connections" },
   { href: "/settings", label: "Settings" },
 ];

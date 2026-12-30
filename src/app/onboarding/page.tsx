@@ -53,8 +53,6 @@ const CONTEXTS = [
   { id: "team", label: "Managing a team" },
 ] as const;
 
-const ONBOARD_ROLE_KEY = "nexa_onboard_role";
-
 function recommendRole(goal: GoalId | ""): RoleTemplate {
   if (goal && goal !== "general") {
     const t = getRoleTemplate(goal);
@@ -140,11 +138,6 @@ export default function OnboardingPage() {
     setUser(next);
     persistUserProfile(next);
     void syncProfileToCloud(next);
-    try {
-      sessionStorage.setItem(ONBOARD_ROLE_KEY, recommended.id);
-    } catch {
-      /* */
-    }
     router.replace(path);
   };
 
@@ -159,13 +152,7 @@ export default function OnboardingPage() {
     setUser(next);
     persistUserProfile(next);
     void syncProfileToCloud(next);
-    try {
-      sessionStorage.setItem(ONBOARD_ROLE_KEY, recommended.id);
-    } catch {
-      /* */
-    }
-    // Default: send to Hiring Desk with recommended role for first success
-    router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
+    router.replace("/agents");
   };
 
   const finishPro = async () => {
@@ -183,11 +170,6 @@ export default function OnboardingPage() {
     setUser(next);
     persistUserProfile(next);
     void syncProfileToCloud(next);
-    try {
-      sessionStorage.setItem(ONBOARD_ROLE_KEY, recommended.id);
-    } catch {
-      /* */
-    }
     const r = await startProCheckout();
     setUpgrading(false);
     if (r.ok && r.checkoutUrl) {
@@ -197,7 +179,7 @@ export default function OnboardingPage() {
     setError(
       ("message" in r ? r.message : "Could not start checkout. You can upgrade later from Plans.")
     );
-    router.replace(`/agents/new?role=${encodeURIComponent(recommended.id)}`);
+    router.replace("/agents");
   };
 
   const toolLabels = recommended.suggestedTools
@@ -430,7 +412,7 @@ export default function OnboardingPage() {
                 Choose how to start
               </h1>
               <p className="mt-2 text-sm text-zinc-500">
-                Next we'll open the Hiring Desk with your{" "}
+                Next we'll open your AI Team chat with your{" "}
                 <span className="font-medium text-zinc-700 dark:text-zinc-300">
                   {recommended.jobTitle}
                 </span>{" "}

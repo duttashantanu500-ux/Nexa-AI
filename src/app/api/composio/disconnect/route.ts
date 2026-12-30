@@ -6,6 +6,7 @@ import {
   composioFetch,
   composioUserId,
 } from "@/lib/composio/client";
+import { readBoundedJsonObject } from "@/lib/readBoundedJson";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,11 +27,12 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
-    const body = await req.json().catch(() => ({}));
+    const parsed = await readBoundedJsonObject(req, 4 * 1024);
+    if (!parsed.ok) return NextResponse.json({ ok: false, error: parsed.message }, { status: parsed.status });
+    const body = parsed.body;
     const userId = composioUserId(auth.userId);
-    const connectedAccountId = String(
-      body.connectedAccountId || body.id || ""
-    ).trim();
+    const connectedAccountId = (typeof body.connectedAccountId === "string" ? body.connectedAccountId
+      : typeof body.id === "string" ? body.id : "").trim().slice(0, 128);
 
     if (!userId) {
       return NextResponse.json(

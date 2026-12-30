@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { approveMcpTools } from "@/lib/connectors/mcpAuth";
 import { requireAuthUser, assertUserIdMatch } from "@/lib/apiAuth";
+import { readBoundedJsonObject } from "@/lib/readBoundedJson";
 
 export const runtime = "nodejs";
 
@@ -9,18 +10,21 @@ export async function POST(req: NextRequest) {
     const auth = await requireAuthUser(req);
     if ("error" in auth) return auth.error;
 
-    const body = await req.json().catch(() => ({}));
+    const parsed = await readBoundedJsonObject(req, 16 * 1024);
+    if (!parsed.ok) return NextResponse.json({ ok: false, message: parsed.message }, { status: parsed.status });
+    const body = parsed.body;
     const mismatch = assertUserIdMatch(
       auth.userId,
       typeof body.userId === "string" ? body.userId : undefined
     );
     if (mismatch) return mismatch;
 
+    if (Array.isArray(body.tools) && body.tools.length > 100) {
+      return NextResponse.json({ ok: false, message: "Choose up to 100 tools." }, { status: 413 });
+    }
     const tools = Array.isArray(body.tools)
-      ? body.tools
-          .map((t: unknown) => String(t).slice(0, 200))
-          .filter(Boolean)
-          .slice(0, 100)
+      ? body.tools.filter((tool): tool is string => typeof tool === "string")
+          .map((tool) => tool.trim().slice(0, 200)).filter(Boolean)
       : [];
 
     const result = await approveMcpTools(auth.userId, tools);

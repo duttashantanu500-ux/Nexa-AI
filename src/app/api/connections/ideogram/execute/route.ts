@@ -3,14 +3,17 @@ import { requireAuthUser } from "@/lib/apiAuth";
 import { requiresApprovedTaskExecution } from "@/lib/connectors/approvalGuard";
 import { resolveIdeogramToken } from "@/lib/connectors/ideogramAuth";
 import { ideogramGenerateImage } from "@/lib/connectors/providers/ideogram";
+import { readBoundedJsonObject, asBoundedStringRecord } from "@/lib/readBoundedJson";
 
 export async function POST(req: NextRequest) {
   try {
     const auth = await requireAuthUser(req);
     if ("error" in auth) return auth.error;
 
-    const body = await req.json().catch(() => ({}));
-    const actionId = String((body as { actionId?: string }).actionId || "").trim();
+    const parsed = await readBoundedJsonObject(req, 16 * 1024);
+    if (!parsed.ok) return NextResponse.json({ ok: false, message: parsed.message }, { status: parsed.status });
+    const body = parsed.body;
+    const actionId = typeof body.actionId === "string" ? body.actionId.trim().slice(0, 100) : "";
     if (requiresApprovedTaskExecution(actionId)) {
       return NextResponse.json(
         {
@@ -21,10 +24,7 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
-    const input = ((body as { input?: Record<string, string> }).input || {}) as Record<
-      string,
-      string
-    >;
+    const input = asBoundedStringRecord(body.input, 20, 6_000);
 
     const resolved = await resolveIdeogramToken(auth.userId);
     if (!resolved) {

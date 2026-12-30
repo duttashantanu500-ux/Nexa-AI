@@ -10,15 +10,22 @@ export default function HomePage() {
 
   useEffect(() => {
     const s = loadOperatorState();
-    if (!s.user) {
-      router.replace("/login");
-      return;
-    }
-    if (!s.user.onboardingCompleted) {
-      router.replace("/onboarding");
-      return;
-    }
-    router.replace("/chat");
+    const destination = !s.user
+      ? "/login"
+      : !s.user.onboardingCompleted
+        ? "/onboarding"
+        : "/chat";
+
+    // Prefer a client-side transition, but recover if the router never commits
+    // it (otherwise this page can remain on "Opening chats…" indefinitely).
+    router.replace(destination);
+    const fallback = window.setTimeout(() => {
+      if (window.location.pathname === "/home") {
+        window.location.replace(destination);
+      }
+    }, 1_500);
+
+    return () => window.clearTimeout(fallback);
   }, [router]);
 
   return (

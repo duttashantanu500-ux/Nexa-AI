@@ -52,9 +52,18 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
-  if (Number(req.headers.get("content-length") || 0) > 16 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
-  const body = await req.json().catch(() => null);
-  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+  const declaredLength = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > 16 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  const rawBody = await req.text();
+  if (new TextEncoder().encode(rawBody).byteLength > 16 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+  }
   const userId = auth.userId;
   const teamId = typeof body.teamId === "string" ? body.teamId.trim().slice(0, 128) : "";
   const title = typeof body.title === "string" ? body.title.trim() : "";
@@ -66,7 +75,7 @@ export async function POST(req: NextRequest) {
       { status: 401 }
     );
   }
-  if (!teamId || !title || title.length > 200) {
+  if (!teamId || teamId.length > 128 || !title || title.length > 200) {
     return NextResponse.json(
       { ok: false, error: "Team and task title are required." },
       { status: 400 }
@@ -164,12 +173,23 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
-  const body = await req.json().catch(() => ({}));
+  const declaredLength = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > 8 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  const rawBody = await req.text();
+  if (new TextEncoder().encode(rawBody).byteLength > 8 * 1024) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+  }
   const userId = auth.userId;
   const taskId = typeof body.taskId === "string" ? body.taskId.trim() : typeof body.id === "string" ? body.id.trim() : "";
   const status = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
 
-  if (!userId || !taskId) return NextResponse.json({ ok: false, error: "Task information is required." }, { status: 400 });
+  if (!userId || !taskId || taskId.length > 128) return NextResponse.json({ ok: false, error: "Task information is required." }, { status: 400 });
   if (status !== "running") {
     return NextResponse.json({
       ok: false,

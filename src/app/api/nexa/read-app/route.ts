@@ -30,11 +30,16 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+/** Treat every mutating provider action as unsafe on the automatic read path. */
+function isMutatingToolSlug(slug: string): boolean {
+  return /(?:^|[_-])(send|create|post|delete|update|write|publish|invite|revoke|upload|archive|restore|share|unshare|move|rename|edit|modify|comment|reply|schedule|queue|approve|reject|enable|disable|remove|add|insert|execute|run|like|unlike|follow|unfollow|react|vote|subscribe|unsubscribe|block|unblock|pin|unpin|star|unstar|flag|close|assign|transfer|connect|disconnect|start|stop|mark|complete|cancel|merge|qualify|convert|log|record|moderate|deploy|rollback|trigger|push)(?:$|[_-])/i.test(slug);
+}
+
 /** Prefer safe read tools; hard-reject write-looking slugs. */
 function scoreReadTool(slug: string, name: string, text: string): number {
   const blob = `${slug} ${name}`.toLowerCase();
   let score = 0;
-  if (/send|create|post|delete|update|write|publish|invite|revoke|upload/i.test(blob))
+  if (isMutatingToolSlug(slug) || isMutatingToolSlug(name.replace(/\s+/g, "_")))
     return -100;
   if (/list|fetch|get|search|read|find|query|retrieve|show/i.test(blob)) score += 10;
   if (/profile|assistant|cse|admin|settings|watch|batch|label/i.test(blob))
@@ -52,6 +57,37 @@ function scoreReadTool(slug: string, name: string, text: string): number {
     if (term.length > 2 && blob.includes(term)) score += 2;
   }
   return score;
+}
+
+async function readBoundedJson(req: NextRequest, maxBytes: number): Promise<Record<string, unknown> | null> {
+  if (!req.body) return {};
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let raw = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    raw += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 const KNOWN: Record<string, string> = {
@@ -87,11 +123,30 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
-    const body = await req.json().catch(() => ({}));
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 64 * 1024) {
+      return NextResponse.json(
+        { ok: false, error: "That request is too large. Shorten the message and try again." },
+        { status: 413 }
+      );
+    }
+    const body = await readBoundedJson(req, 64 * 1024);
+    if (body === null) {
+      return NextResponse.json(
+        { ok: false, error: "That request is too large. Shorten the message and try again." },
+        { status: 413 }
+      );
+    }
     const userId = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const integration = getLaunchIntegration(toolkit);
     const message = String(body.message || body.text || "list").trim();
+    if (message.length > 8_000) {
+      return NextResponse.json(
+        { ok: false, error: "That message is too long. Keep it under 8,000 characters." },
+        { status: 413 }
+      );
+    }
 
     if (!userId) {
       return NextResponse.json(
@@ -454,7 +509,7 @@ export async function POST(req: NextRequest) {
         toolSlug = best.slug;
       } else if (ranked.length) {
         const safe = ranked.find(
-          (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
+          (x) => !isMutatingToolSlug(x.slug)
         );
         if (safe) toolSlug = safe.slug;
       }
@@ -472,7 +527,7 @@ export async function POST(req: NextRequest) {
         toolSlug = best.slug;
       } else if (ranked.length) {
         const safe = ranked.find(
-          (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
+          (x) => !isMutatingToolSlug(x.slug)
         );
         if (safe) toolSlug = safe.slug;
       }
@@ -480,7 +535,7 @@ export async function POST(req: NextRequest) {
 
     if (!toolSlug) {
       const fallback = getReadFallback(match.toolkit);
-      if (fallback && !/send|create|post|delete|update|write|publish|invite/i.test(fallback.slug)) {
+      if (fallback && !isMutatingToolSlug(fallback.slug)) {
         toolSlug = fallback.slug;
       }
     }
@@ -492,7 +547,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (/SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE/i.test(toolSlug)) {
+    if (isMutatingToolSlug(toolSlug)) {
       return NextResponse.json(
         {
           ok: false,

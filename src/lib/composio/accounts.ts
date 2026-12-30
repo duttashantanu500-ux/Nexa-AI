@@ -86,7 +86,8 @@ function mapAccount(a: any): ComposioAccountView {
 }
 
 export async function listUserAccounts(
-  nexaUserId: string
+  nexaUserId: string,
+  timeoutMs = 12_000
 ): Promise<ComposioAccountView[]> {
   const userId = composioUserId(nexaUserId);
   if (!userId) return [];
@@ -106,7 +107,7 @@ export async function listUserAccounts(
     });
     if (cursor) params.set("cursor", cursor);
 
-    const res = await composioFetch(`/connected_accounts?${params.toString()}`);
+    const res = await composioFetch(`/connected_accounts?${params.toString()}`, undefined, timeoutMs);
     if (!res.ok) {
       throw new Error("Could not verify connected accounts with the provider.");
     }

@@ -188,12 +188,7 @@ export default function AgentsPage() {
                 Seats full · Upgrade
               </Link>
             ) : (
-              <Link
-                href="/agents/new"
-                className="rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-600/20"
-              >
-                Hire role
-              </Link>
+              <span className="text-xs text-zinc-500">Create employees directly in chat</span>
             )
           }
         />
@@ -210,15 +205,7 @@ export default function AgentsPage() {
           ) : null}
         </p>
 
-        <WorkforceChat
-          agentNames={agents.map((a) => a.name).filter(Boolean)}
-          agentIdsByName={Object.fromEntries(
-            agents.filter((a) => a.name && a.id).map((a) => [a.name as string, a.id])
-          )}
-          recentRunCount={0}
-          failedRunCount={0}
-          onEmployeeCreated={refresh}
-        />
+        <WorkforceChat onEmployeeCreated={refresh} />
 
         {dueCount > 0 && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -233,11 +220,9 @@ export default function AgentsPage() {
             </div>
             <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">No employees on your team yet</p>
             <p className="mt-1 text-sm text-zinc-500">
-              Open the Hiring Desk, pick a role template, and hire once for ongoing work.
+              Describe the employee you need in the chat above.
             </p>
-            <Link href="/agents/new" className="mt-3 inline-block text-sm text-indigo-600">
-              Open Hiring Desk →
-            </Link>
+            <span className="mt-3 inline-block text-sm text-zinc-500">Start by describing the employee in chat above.</span>
           </div>
         ) : (
           <div className="space-y-3">

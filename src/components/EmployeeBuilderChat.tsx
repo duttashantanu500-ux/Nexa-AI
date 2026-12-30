@@ -26,7 +26,7 @@ import {
 import { listComposioConnections } from "@/lib/composio/chatTools";
 import { authHeaders } from "@/lib/authHeaders";
 
-let connectedCache: { at: number; map: Record<string, boolean> } | null = null;
+let connectedCache: { at: number; userId: string; map: Record<string, boolean> } | null = null;
 const CONNECTED_TTL_MS = 30_000;
 
 export function EmployeeBuilderChat({
@@ -109,23 +109,28 @@ export function EmployeeBuilderChat({
   }, [lines, busy]);
 
   const loadConnectedMap = async (): Promise<Record<string, boolean>> => {
+    const s = loadOperatorState();
+    const uid = s.user?.id || "";
+    if (!uid) return {};
     const now = Date.now();
-    if (connectedCache && now - connectedCache.at < CONNECTED_TTL_MS) {
+    if (
+      connectedCache &&
+      connectedCache.userId === uid &&
+      now - connectedCache.at < CONNECTED_TTL_MS
+    ) {
       return connectedCache.map;
     }
     const out: Record<string, boolean> = {};
     try {
-      const s = loadOperatorState();
-      const uid = s.user?.id || "";
-      if (!uid) return out;
       const listed = await listComposioConnections(uid);
       for (const a of listed.accounts) {
         const tk = String(a.toolkit || "").toLowerCase();
-        if (/ACTIVE|CONNECTED|SUCCESS|ENABLED/i.test(a.status)) {
+        const status = String(a.status || "").trim();
+        if (/^(ACTIVE|CONNECTED|SUCCESS|ENABLED)$/i.test(status) && !a.isDisabled) {
           out[tk] = true;
         }
       }
-      connectedCache = { at: now, map: out };
+      connectedCache = { at: now, userId: uid, map: out };
     } catch {
       /* */
     }

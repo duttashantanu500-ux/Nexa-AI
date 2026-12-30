@@ -264,7 +264,8 @@ test("background Composio execution enforces connected-account ownership", async
   const route = await source("src/app/api/composio/execute/route.ts");
   assert.match(server, /active\.find\(\(account\) => account\.id === params\.connectedAccountId\)/);
   assert.match(server, /That connection is not available on your account/);
-  assert.match(route, /!a\.isDisabled/);
+  assert.match(route, /isFullyConnected\(a\.status, a\.isDisabled\)/);
+  assert.doesNotMatch(route, /ACTIVE\|CONNECTED\|SUCCESS/);
   assert.match(route, /matchingAccounts\.find\(\(account\) => account\.id === connectedAccountId\)/);
 });
 
@@ -374,7 +375,7 @@ test("task and step result mutations are scoped to the authenticated owner", asy
   assert.match(taskUpdater, /\.eq\("user_id", params\.userId\)/);
   assert.match(stepUpdater, /userId: string/);
   assert.match(stepUpdater, /\.eq\("user_id", params\.userId\)/);
-  assert.match(executor, /updateTaskStatus\(\{ taskId, userId: auth\.userId/);
+  assert.match(executor, /syncLinkedTeamTask\(\{ taskId, userId: auth\.userId/);
   assert.match(executor, /updateStepResult\(\{ taskId, userId: auth\.userId/);
 });
 
@@ -429,7 +430,7 @@ test("main chat hiring request is consumed by the newly created employee builder
   const workforce = await source("src/components/WorkforceChat.tsx");
   const builder = await source("src/components/EmployeeBuilderChat.tsx");
   assert.match(workforce, /sessionStorage\.setItem\(\`nexa_hire_hint:\$\{data\.id\}\`, text\)/);
-  assert.match(workforce, /result\.hireHint \|\| text/);
+  assert.doesNotMatch(workforce, /result\.hireHint/);
   assert.match(builder, /const hiringKey = \`nexa_hire_hint:\$\{agentId\}\`/);
   assert.match(builder, /sessionStorage\.getItem\(hiringKey\)/);
   assert.match(builder, /sessionStorage\.removeItem\(hiringKey\)/);
@@ -731,4 +732,50 @@ test("AI app discovery is restricted to the 100 curated launch integrations", as
   assert.match(discovery, /getLaunchIntegration/);
   assert.match(discovery, /if \(!slug \|\| !launchItem \|\| bySlug\.has\(slug\)\) continue/);
   assert.match(brain, /only the 100 selected launch apps/);
+});
+
+
+test("legacy connector execution endpoints bound JSON payloads and use exact active-account status", async () => {
+  const helper = await source("src/lib/readBoundedJson.ts");
+  assert.match(helper, /request\.text\(\)/);
+  assert.match(helper, /TextEncoder\(\)\.encode\(raw\)\.byteLength > maxBytes/);
+  assert.match(helper, /Array\.isArray\(parsed\)/);
+  const composio = await source("src/app/api/composio/execute/route.ts");
+  assert.match(composio, /readBoundedJsonObject\(req, 64 \* 1024\)/);
+  assert.match(composio, /isFullyConnected\(a\.status, a\.isDisabled\)/);
+  assert.doesNotMatch(composio, /ACTIVE\|CONNECTED\|SUCCESS/);
+  for (const path of [
+    "src/app/api/connections/buffer/execute/route.ts",
+    "src/app/api/connections/ideogram/execute/route.ts",
+    "src/app/api/connections/notion/execute/route.ts",
+    "src/app/api/connections/slack/execute/route.ts",
+    "src/app/api/workflows/run/route.ts",
+  ]) {
+    const route = await source(path);
+    assert.match(route, /readBoundedJsonObject\(req/);
+  }
+  const mcpDisconnect = await source("src/app/api/connections/mcp/disconnect/route.ts");
+  const liveOptions = await source("src/app/api/connections/live-options/route.ts");
+  assert.doesNotMatch(mcpDisconnect, /req\.json\(\)|readBoundedJsonObject/);
+  assert.doesNotMatch(liveOptions, /req\.json\(\)|readBoundedJsonObject/);
+  const queue = await source("src/app/api/missions/queue/route.ts");
+  assert.match(queue, /validCadences: ScheduleCadence\[\]/);
+});
+
+
+test("MCP, mission and connection-management endpoints use bounded JSON parsing", async () => {
+  const helper = await source("src/lib/readBoundedJson.ts");
+  assert.match(helper, /maxBytes = 32 \* 1024/);
+  for (const path of [
+    "src/app/api/connections/mcp/execute/route.ts",
+    "src/app/api/connections/mcp/approve/route.ts",
+    "src/app/api/missions/plan/route.ts",
+    "src/app/api/missions/execute/route.ts",
+    "src/app/api/missions/queue/route.ts",
+    "src/app/api/composio/connect/route.ts",
+    "src/app/api/composio/disconnect/route.ts",
+  ]) {
+    const route = await source(path);
+    assert.match(route, /readBoundedJsonObject\(req/);
+  }
 });

@@ -8,6 +8,7 @@ import {
 } from "@/lib/connectors/providers/notion";
 import { resolveNotionToken } from "@/lib/connectors/notionAuth";
 import { extractNotionPageId, formatNotionPageId } from "@/lib/connectors/notionParent";
+import { readBoundedJsonObject, asBoundedStringRecord } from "@/lib/readBoundedJson";
 
 async function resolveParentId(
   token: string,
@@ -53,8 +54,10 @@ export async function POST(req: NextRequest) {
     const auth = await requireAuthUser(req);
     if ("error" in auth) return auth.error;
 
-    const body = await req.json().catch(() => ({}));
-    const actionId = String((body as { actionId?: string }).actionId || "").trim();
+    const parsed = await readBoundedJsonObject(req, 64 * 1024);
+    if (!parsed.ok) return NextResponse.json({ ok: false, message: parsed.message }, { status: parsed.status });
+    const body = parsed.body;
+    const actionId = typeof body.actionId === "string" ? body.actionId.trim().slice(0, 100) : "";
     if (requiresApprovedTaskExecution(actionId)) {
       return NextResponse.json(
         {
@@ -65,11 +68,8 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
-    const input = ((body as { input?: Record<string, string> }).input || {}) as Record<
-      string,
-      string
-    >;
-    const defaultParent = String((body as { defaultParent?: string }).defaultParent || "").trim();
+    const input = asBoundedStringRecord(body.input, 30, 12_000);
+    const defaultParent = typeof body.defaultParent === "string" ? body.defaultParent.trim().slice(0, 2_000) : "";
 
     if (!actionId) {
       return NextResponse.json({ ok: false, message: "Please sign in first." }, { status: 400 });

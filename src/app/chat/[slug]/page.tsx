@@ -388,7 +388,10 @@ export default function ConnectorChatPage() {
       const customerSupportAction = isCustomerSupportConnector(slug) ? getCustomerSupportAction(message) : "unknown";
       const ecommerceAction = isEcommerceConnector(slug) ? getEcommerceAction(message) : "unknown";
       const dataFormsAction = isDataFormsConnector(slug) ? getDataFormsAction(message, slug) : "unknown";
-      const writeIntent = isCrmConnector(slug)
+      // Negative safety instructions must not turn a read request into a write.
+      const explicitReadOnly = /\bread[- ]only\b/i.test(message) ||
+        /\b(?:do not|don't|never)\b[\s\S]{0,160}\b(?:modify|change|write|create|send|archive|delete)\s+anything\b/i.test(message);
+      const writeIntent = !explicitReadOnly && (isCrmConnector(slug)
         ? ["create", "update", "delete", "import"].includes(crmAction)
         : isAiConnector(slug)
           ? !["unknown", "read"].includes(aiAction)
@@ -410,8 +413,11 @@ export default function ConnectorChatPage() {
                           ? !["unknown", "read"].includes(ecommerceAction)
                           : isDataFormsConnector(slug)
                             ? !["unknown", "read"].includes(dataFormsAction)
-                            : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message);
-      const readIntent = isCrmConnector(slug)
+                            : /\b(send|post|create|update|delete|publish|reply|schedule|invite|upload|remove|archive|compose)\b/i.test(message));
+      // Preserve explicit read requests even when they contain negated write verbs.
+      const explicitReadRequest = explicitReadOnly &&
+        /\b(list|show|get|fetch|read|search|find|inspect|check|view|download|open|summarize)\b/i.test(message);
+      const readIntent = explicitReadRequest || (isCrmConnector(slug)
         ? crmAction === "read"
         : isAiConnector(slug)
           ? aiAction === "read"
@@ -431,7 +437,7 @@ export default function ConnectorChatPage() {
                         ? ecommerceAction === "read"
                         : isDataFormsConnector(slug)
                           ? dataFormsAction === "read"
-                          : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message);
+                          : /\b(check|list|show|get|fetch|read|search|find|review|scan|summarize)\b/i.test(message));
 
       let reply = "";
       if (writeIntent) {

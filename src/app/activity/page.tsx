@@ -428,9 +428,7 @@ export default function WorkBoardPage() {
         ) : agents.length === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-300 p-8 text-center dark:border-zinc-700">
             <p className="text-sm text-zinc-600">No employees yet — hire one first, then start work.</p>
-            <Link href="/agents/new" className="mt-2 inline-block text-sm text-indigo-600">
-              Open Hiring Desk →
-            </Link>
+            <Link href="/agents" className="mt-2 inline-block text-sm text-indigo-600">Open AI Team chat →</Link>
           </div>
         ) : filtered.length === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-300 p-8 text-center dark:border-zinc-700">

@@ -83,11 +83,37 @@ export async function POST(req: NextRequest) {
   const userId = auth.userId;
 
   try {
-    const body = await req.json().catch(() => ({}));
-    const message = String(body.message || "").trim();
+    // Three attachments may each be up to 2.5 MB (base64 expands the payload).
+    // Enforce a streamed byte limit so chunked requests cannot bypass Content-Length.
+    const maxRequestBytes = 11 * 1024 * 1024;
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > maxRequestBytes) {
+      return NextResponse.json({ ok: false, error: "That message and its attachments are too large." }, { status: 413 });
+    }
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > maxRequestBytes) {
+      return NextResponse.json({ ok: false, error: "That message and its attachments are too large." }, { status: 413 });
+    }
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    }
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (message.length > 8_000) {
+      return NextResponse.json({ ok: false, error: "That message is too long. Keep it under 8,000 characters." }, { status: 413 });
+    }
     const imageInputs: { mimeType: string; data: string }[] = [];
     if (Array.isArray(body.images)) {
-      for (const raw of body.images.slice(0, 3)) {
+      if (body.images.length > 3) {
+        return NextResponse.json({ ok: false, error: "Attach up to three files at a time." }, { status: 413 });
+      }
+      for (const raw of body.images) {
         if (typeof raw !== "string") {
           return NextResponse.json({ ok: false, error: "That attachment could not be read." }, { status: 400 });
         }
@@ -157,7 +183,10 @@ export async function POST(req: NextRequest) {
 
     let connectedLabels: string[] = [];
     let connectionUsed = 0;
-    const connectionLimit = Number(body.connectionLimit) || 5;
+    const requestedConnectionLimit = Number(body.connectionLimit);
+    const connectionLimit = Number.isFinite(requestedConnectionLimit)
+      ? Math.max(1, Math.min(100, Math.trunc(requestedConnectionLimit)))
+      : 5;
     try {
       const accounts = await listUserAccounts(composioUserId(userId));
       const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
@@ -195,14 +224,27 @@ export async function POST(req: NextRequest) {
       connectionUsed = 0;
     }
 
+    const userName = typeof body.userName === "string" ? body.userName.trim().slice(0, 80) : undefined;
+    const agentNames = Array.isArray(body.agentNames)
+      ? body.agentNames.filter((name): name is string => typeof name === "string")
+          .slice(0, 50).map((name) => name.trim().slice(0, 80)).filter(Boolean)
+      : [];
+    const safeCount = (value: unknown) => {
+      const number = Number(value);
+      return Number.isFinite(number) ? Math.max(0, Math.min(10_000, Math.trunc(number))) : 0;
+    };
+    if (Array.isArray(body.history) && body.history.length > 50) {
+      return NextResponse.json({ ok: false, error: "That conversation contains too many messages." }, { status: 413 });
+    }
+
     let system = buildNexaSystemPrompt({
-      userName: body.userName ? String(body.userName) : undefined,
-      agentNames: Array.isArray(body.agentNames) ? body.agentNames.map(String) : [],
+      userName,
+      agentNames,
       connectedLabels,
       connectionUsed,
       connectionLimit,
-      recentRunCount: Number(body.recentRunCount) || 0,
-      failedRunCount: Number(body.failedRunCount) || 0,
+      recentRunCount: safeCount(body.recentRunCount),
+      failedRunCount: safeCount(body.failedRunCount),
     });
 
     if (systemHint) {
@@ -286,6 +328,9 @@ export async function POST(req: NextRequest) {
     }
 
     let connectorDocumentContext = "";
+    if (Array.isArray(body.documents) && body.documents.length > 3) {
+      return NextResponse.json({ ok: false, error: "Attach up to three reference files at a time." }, { status: 413 });
+    }
     if (Array.isArray(body.documents) && body.documents.length) {
       if (!connector || (!isCrmConnector(connector.slug) && !isAiConnector(connector.slug) && !(isSocialConnector(connector.slug) && connector.slug !== "instagram") && !isDeveloperConnector(connector.slug) && !isProductivityConnector(connector.slug) && !isCommunicationConnector(connector.slug) && !isMarketingConnector(connector.slug) && !isCustomerSupportConnector(connector.slug) && !isEcommerceConnector(connector.slug) && !isDataFormsConnector(connector.slug))) {
         return NextResponse.json({ ok: false, error: "Reference text files are supported in CRM, AI, social media, developer, productivity, communication, marketing, customer support, store and data chats." }, { status: 415 });

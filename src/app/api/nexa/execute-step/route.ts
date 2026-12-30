@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps, getInstagramContainerIdFromPreviousStep, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
+import { claimTaskStep, updateStepResult, isWriteToolSlug, recoverInterruptedTaskSteps, getInstagramContainerIdFromPreviousStep, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -70,15 +70,37 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 16 * 1024) {
+      return NextResponse.json({ ok: false, error: "That request is too large." }, { status: 413 });
+    }
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 16 * 1024) {
+      return NextResponse.json({ ok: false, error: "That request is too large." }, { status: 413 });
+    }
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    }
     const userId = composioUserId(auth.userId);
     // Clear abandoned claims after a conservative timeout. Never replay writes automatically.
     await recoverInterruptedTaskSteps({ userId: auth.userId, staleAfterMs: 10 * 60_000 });
-    const toolkit = String(body.toolkit || "").toLowerCase().trim();
-    const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    const taskId = String(body.taskId || "").trim();
+    const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim() : "";
+    const toolSlug = typeof body.toolSlug === "string" ? body.toolSlug.trim()
+      : typeof body.tool === "string" ? body.tool.trim() : "";
+    const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
     const stepIndex = typeof body.stepIndex === "number" ? body.stepIndex : -1;
-    const message = String(body.message || body.text || "").trim();
+    const message = typeof body.message === "string" ? body.message.trim()
+      : typeof body.text === "string" ? body.text.trim() : "";
+    if (toolkit.length > 128 || toolSlug.length > 200 || taskId.length > 128 || message.length > 8_000) {
+      return NextResponse.json({ ok: false, error: "Request details are too long." }, { status: 413 });
+    }
 
     if (!toolSlug) {
       return NextResponse.json({ ok: false, error: "Choose an action to run." }, { status: 400 });
@@ -179,12 +201,7 @@ export async function POST(req: NextRequest) {
           status: "failed",
           error: "Instagram DM recipient could not be verified in an existing conversation.",
         });
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "partial",
-          error: "The Instagram recipient could not be verified. No message was sent.",
-        });
+        await syncLinkedTeamTask({ taskId, userId: auth.userId });
         return NextResponse.json(
           { ok: false, error: "I couldn't verify this recipient in your existing Instagram conversations. Open your conversations and use the recipient ID shown there. No DM was sent." },
           { status: 403 }
@@ -209,7 +226,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await updateTaskStatus({ taskId, userId: auth.userId, status: "running" });
+    await syncLinkedTeamTask({ taskId, userId: auth.userId });
 
     const result = await executeComposioTool({
       toolSlug,
@@ -229,7 +246,7 @@ export async function POST(req: NextRequest) {
       ? String(redactDeveloperOutput(verified.summary) || "")
       : verified.summary;
 
-    await updateStepResult({
+    const stepSaved = await updateStepResult({
       taskId,
       userId: auth.userId,
       stepIndex,
@@ -239,60 +256,17 @@ export async function POST(req: NextRequest) {
       error: verified.status === "failed" ? safeSummary : undefined,
       verified: verified.verified,
     });
-
-    if (toolkit === "instagram" && verified.status === "completed") {
-      if (toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA") {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "waiting_approval",
-          resultSummary: "Photo prepared. Approve the next step to publish it.",
-        });
-      } else if (toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH") {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "completed",
-          resultSummary: "Instagram photo published and verified.",
-        });
-      } else if (isWriteToolSlug(toolSlug)) {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "completed",
-          resultSummary: safeSummary,
-        });
-      }
-    }
-
-    if ((isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isProductivityConnector(toolkit) || isCommunicationConnector(toolkit) || isMarketingConnector(toolkit) || isCustomerSupportConnector(toolkit) || isEcommerceConnector(toolkit) || isDataFormsConnector(toolkit)) && verified.status === "completed") {
-      await updateTaskStatus({
-        taskId,
-        userId: auth.userId,
-        status: "completed",
-        resultSummary: safeSummary,
-      });
+    if (!stepSaved) {
+      return NextResponse.json({
+        ok: false,
+        error: "The provider action may have completed, but its result could not be saved. Check the destination app and refresh Activity before retrying.",
+        needsManualVerification: true,
+      }, { status: 409 });
     }
 
     await syncLinkedTeamTask({ taskId, userId: auth.userId });
 
     if (!result.ok || verified.status === "failed") {
-      if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isCustomerSupportConnector(toolkit) || isEcommerceConnector(toolkit) || isDataFormsConnector(toolkit)) {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "partial",
-          error: "The connected app action did not complete. Review the step before retrying.",
-        });
-      }
-      if (toolkit === "instagram") {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "partial",
-          error: "The Instagram action did not complete. Review the step before retrying.",
-        });
-      }
       let error = safeSummary;
       if (
         toolkit === "instagram" &&

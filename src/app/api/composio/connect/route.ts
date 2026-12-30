@@ -12,6 +12,7 @@ import {
 } from "@/lib/plans";
 import { getUserSubscription } from "@/lib/billing";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { readBoundedJsonObject } from "@/lib/readBoundedJson";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -481,7 +482,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    const parsed = await readBoundedJsonObject(req, 16 * 1024);
+    if (!parsed.ok) return NextResponse.json({ ok: false, error: parsed.message }, { status: parsed.status });
+    const body = parsed.body as any;
     const composioUid = composioUserId(auth.userId);
     const toolkit = String(body.toolkit || body.slug || "")
       .trim()

@@ -7,11 +7,30 @@ import { adminDb } from "@/lib/billing";
 import type { ExecutionPlan, PlanStep } from "./executionPlan";
 
 export function isWriteToolSlug(toolSlug: string): boolean {
-  return /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|ARCHIVE|PATCH/i.test(String(toolSlug || ""));
+  // Provider slugs vary widely. Uncertain actions must require owner approval.
+  return /(?:^|[_-])(?:SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|ARCHIVE|PATCH|ADD|MOVE|RENAME|MODIFY|COMMENT|REPLY|SCHEDULE|QUEUE|APPROVE|REJECT|ENABLE|DISABLE|EXECUTE|RUN|LIKE|UNLIKE|FOLLOW|UNFOLLOW|REACT|VOTE|SUBSCRIBE|UNSUBSCRIBE|BLOCK|UNBLOCK|PIN|UNPIN|STAR|UNSTAR|FLAG|CLOSE|ASSIGN|TRANSFER|CONNECT|DISCONNECT|START|STOP|MARK|COMPLETE|CANCEL|RESTORE|SHARE|UNSHARE|MERGE|QUALIFY|CONVERT|LOG|RECORD|MODERATE|DEPLOY|ROLLBACK|TRIGGER|PUSH)(?:$|[_-])/i.test(String(toolSlug || ""));
 }
 
 function stepNeedsApproval(step: { requiresApproval?: boolean; readOnly?: boolean; toolSlug?: string }): boolean {
   return Boolean(step.requiresApproval) || !step.readOnly || isWriteToolSlug(step.toolSlug || "");
+}
+
+/** Closed tasks cannot accept new approvals or provider executions. */
+async function taskCanAcceptAction(
+  sb: NonNullable<ReturnType<typeof adminDb>>,
+  taskId: string,
+  userId: string
+): Promise<boolean> {
+  const { data, error } = await sb
+    .from("nexa_tasks")
+    .select("status")
+    .eq("id", taskId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data) return false;
+  return !["completed", "failed", "cancelled"].includes(
+    String(data.status || "").toLowerCase()
+  );
 }
 
 export async function createTaskFromPlan(params: {
@@ -108,9 +127,9 @@ export async function updateStepResult(params: {
   resultSummary?: string;
   error?: string;
   verified?: boolean;
-}): Promise<void> {
+}): Promise<boolean> {
   const sb = adminDb();
-  if (!sb || !params.taskId || !params.userId) return;
+  if (!sb || !params.taskId || !params.userId) return false;
   try {
     const patch: Record<string, unknown> = {
       status: params.status,
@@ -129,14 +148,20 @@ export async function updateStepResult(params: {
     ) {
       patch.finished_at = new Date().toISOString();
     }
-    await sb
+    // Compare-and-set: an interrupted step may have been recovered while the
+    // provider call was still in flight. Never overwrite that recovery result.
+    const { data, error } = await sb
       .from("nexa_task_steps")
       .update(patch)
       .eq("task_id", params.taskId)
       .eq("step_index", params.stepIndex)
-      .eq("user_id", params.userId);
+      .eq("user_id", params.userId)
+      .eq("status", "running")
+      .select("id")
+      .maybeSingle();
+    return !error && Boolean(data?.id);
   } catch {
-    /* */
+    return false;
   }
 }
 
@@ -217,6 +242,9 @@ export async function approveTaskStep(params: {
 }): Promise<{ ok: boolean; message?: string }> {
   const sb = adminDb();
   if (!sb) return { ok: false, message: "Task storage is unavailable." };
+  if (!(await taskCanAcceptAction(sb, params.taskId, params.userId))) {
+    return { ok: false, message: "This task is no longer active. Create a new plan to continue." };
+  }
   const { data: step, error } = await sb
     .from("nexa_task_steps")
     .select("id, tool_slug, requires_approval, read_only, status")
@@ -282,6 +310,9 @@ export async function claimTaskStep(params: {
 > {
   const sb = adminDb();
   if (!sb) return { ok: false, message: "Task storage is unavailable." };
+  if (!(await taskCanAcceptAction(sb, params.taskId, params.userId))) {
+    return { ok: false, message: "This task is no longer active. Create a new plan to continue." };
+  }
   const { data: step, error } = await sb
     .from("nexa_task_steps")
     .select("id, tool_slug, toolkit, args, requires_approval, read_only, status")
@@ -364,10 +395,10 @@ export async function getInstagramContainerIdFromPreviousStep(params: {
       const object = value as Record<string, unknown>;
       for (const key of ["id", "creation_id", "container_id"]) {
         const candidate = object[key];
-        if (typeof candidate === "string" && /^\\d{8,30}$/.test(candidate)) return candidate;
+        if (typeof candidate === "string" && /^\d{8,30}$/.test(candidate)) return candidate;
         if (typeof candidate === "number" && Number.isSafeInteger(candidate)) {
           const numeric = String(candidate);
-          if (/^\\d{8,30}$/.test(numeric)) return numeric;
+          if (/^\d{8,30}$/.test(numeric)) return numeric;
         }
       }
       for (const [key, nested] of Object.entries(object)) {

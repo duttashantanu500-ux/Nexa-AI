@@ -73,9 +73,11 @@ test("productivity chats enforce server rules and bounded temporary references",
 test("productivity reads are safe and task status follows verified provider results", async () => {
   const read = await source("src/app/api/nexa/read-app/route.ts");
   const exec = await source("src/app/api/nexa/execute-step/route.ts");
+  const store = await source("src/lib/nexa/taskStore.ts");
   assert.ok(read.includes("if (isProductivityConnector(match.toolkit))"));
-  assert.ok(read.includes("Productivity sends, messages, events, file/page/record changes and sharing"));
-  assert.ok(exec.includes("isProductivityConnector(toolkit)"));
+  assert.ok(exec.includes("const stepSaved = await updateStepResult"));
+  assert.ok(exec.includes("await syncLinkedTeamTask"));
+  assert.ok(store.includes('steps.every((step) => step.status === "completed" && step.verified === true)'));
 });
 
 test("productivity draft-reply requests are not treated as sends", async () => {

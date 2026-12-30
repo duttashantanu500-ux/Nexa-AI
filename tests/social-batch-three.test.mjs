@@ -77,7 +77,10 @@ test("social reads are safe and provider task status follows verified execution"
   const exec = await source("src/app/api/nexa/execute-step/route.ts");
   assert.ok(read.includes('if (isSocialConnector(match.toolkit) && match.toolkit !== "instagram")'));
   assert.ok(read.includes("Social posts, comments, replies, messages and moderation"));
-  assert.ok(exec.includes('isSocialConnector(toolkit) && toolkit !== "instagram"'));
+  assert.ok(exec.includes("const stepSaved = await updateStepResult"));
+  assert.ok(exec.includes("await syncLinkedTeamTask"));
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.ok(store.includes('steps.every((step) => step.status === "completed" && step.verified === true)'));
 });
 
 

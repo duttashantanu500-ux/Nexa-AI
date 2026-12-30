@@ -245,9 +245,7 @@ export default function TeamPage() {
               {employees.length === 0 ? (
                 <p className="text-sm text-zinc-500">
                   No AI employees yet.{" "}
-                  <Link href="/agents/new" className="text-indigo-600 underline">
-                    Hire one first
-                  </Link>
+                  <Link href="/agents" className="text-indigo-600 underline">Open AI Team chat</Link>
                   .
                 </p>
               ) : (

@@ -3,6 +3,7 @@ import { runWorkflow } from "@/lib/workflowEngine";
 import type { WorkflowStep } from "@/types";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { isWriteToolSlug } from "@/lib/nexa/taskStore";
+import { readBoundedJsonObject } from "@/lib/readBoundedJson";
 
 export const maxDuration = 60;
 
@@ -16,19 +17,33 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    const steps = (body.steps || []) as WorkflowStep[];
-    if (!Array.isArray(steps) || steps.length === 0) {
+    const parsed = await readBoundedJsonObject(req, 256 * 1024);
+    if (!parsed.ok) return NextResponse.json({ ok: false, error: parsed.message }, { status: parsed.status });
+    const body = parsed.body;
+    const steps = Array.isArray(body.steps) ? body.steps : [];
+    if (steps.length === 0 || steps.length > 100) {
       return NextResponse.json(
         { ok: false, error: "At least one workflow step is required." },
         { status: 400 }
       );
     }
 
+    if (steps.some((step) => !step || typeof step !== "object" || Array.isArray(step))) {
+      return NextResponse.json({ ok: false, error: "Invalid workflow steps." }, { status: 400 });
+    }
+    const validSteps = steps as WorkflowStep[];
+    if (validSteps.some((step) =>
+      typeof step.actionId !== "string" ||
+      step.actionId.length > 200 ||
+      (step.config != null && (typeof step.config !== "object" || Array.isArray(step.config)))
+    )) {
+      return NextResponse.json({ ok: false, error: "Invalid workflow step details." }, { status: 400 });
+    }
+
     // This legacy runner executes connector tools without a persisted,
     // owner-approved task-step claim. Reject mutations even if a client
     // falsifies requiresApproval=false. Use the approved Nexa task executor.
-    const unapprovedWrite = steps.some((step) => {
+    const unapprovedWrite = validSteps.some((step) => {
       const config = (step.config || {}) as Record<string, unknown>;
       return (
         isWriteToolSlug(String(step.actionId || "")) ||
@@ -46,7 +61,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const result = await runWorkflow({
-      steps,
+      steps: validSteps,
       simulate: false,
       connections: {
         userId: auth.userId,

@@ -82,7 +82,10 @@ test("AI reads and execution status stay within the selected provider", async ()
   assert.ok(read.includes("if (isAiConnector(match.toolkit))"));
   assert.ok(read.includes("scoreAiTool(match.toolkit, message, b)"));
   assert.ok(read.includes("AI generation, training and other provider jobs"));
-  assert.ok(exec.includes("isCrmConnector(toolkit) || isAiConnector(toolkit)"));
+  assert.ok(exec.includes("const stepSaved = await updateStepResult"));
+  assert.ok(exec.includes("await syncLinkedTeamTask"));
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.ok(store.includes('steps.every((step) => step.status === "completed" && step.verified === true)'));
 });
 
 
