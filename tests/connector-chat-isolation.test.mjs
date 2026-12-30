@@ -93,3 +93,28 @@ test("AI Team chat excludes inactive connector statuses", async () => {
   const helper = await source("src/lib/composio/chatTools.ts");
   assert.match(helper, /isDisabled\?: boolean/);
 });
+
+
+test("task execution requires approval for broad provider write-action families", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.match(store, /export function isWriteToolSlug/);
+  for (const action of [
+    "SEND", "CREATE", "POST", "DELETE", "UPDATE", "PUBLISH", "UPLOAD",
+    "COMMENT", "REPLY", "SCHEDULE", "QUEUE", "ADD", "MOVE", "RENAME",
+    "MODIFY", "APPROVE", "REJECT", "EXECUTE", "RUN", "LIKE", "FOLLOW",
+    "REACT", "VOTE", "SUBSCRIBE", "BLOCK", "PIN", "STAR", "FLAG",
+    "ASSIGN", "TRANSFER", "CONNECT", "DISCONNECT", "CANCEL", "RESTORE",
+    "SHARE", "MERGE", "DEPLOY", "ROLLBACK", "TRIGGER", "PUSH",
+  ]) {
+    assert.ok(store.includes(action), `missing write approval guard: ${action}`);
+  }
+});
+
+test("Instagram container ID extraction accepts numeric IDs instead of escaped digit text", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.match(store, /\^\\\\d\{8,30\}\$/);
+  const isContainerId = (value) => /^\\d{8,30}$/.test(value);
+  assert.equal(isContainerId("1798612138896"), true);
+  assert.equal(isContainerId("1234567"), false);
+  assert.equal(isContainerId("12345678x"), false);
+});
