@@ -83,11 +83,37 @@ export async function POST(req: NextRequest) {
   const userId = auth.userId;
 
   try {
-    const body = await req.json().catch(() => ({}));
-    const message = String(body.message || "").trim();
+    // Three attachments may each be up to 2.5 MB (base64 expands the payload).
+    // Enforce a streamed byte limit so chunked requests cannot bypass Content-Length.
+    const maxRequestBytes = 11 * 1024 * 1024;
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > maxRequestBytes) {
+      return NextResponse.json({ ok: false, error: "That message and its attachments are too large." }, { status: 413 });
+    }
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > maxRequestBytes) {
+      return NextResponse.json({ ok: false, error: "That message and its attachments are too large." }, { status: 413 });
+    }
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    }
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (message.length > 8_000) {
+      return NextResponse.json({ ok: false, error: "That message is too long. Keep it under 8,000 characters." }, { status: 413 });
+    }
     const imageInputs: { mimeType: string; data: string }[] = [];
     if (Array.isArray(body.images)) {
-      for (const raw of body.images.slice(0, 3)) {
+      if (body.images.length > 3) {
+        return NextResponse.json({ ok: false, error: "Attach up to three files at a time." }, { status: 413 });
+      }
+      for (const raw of body.images) {
         if (typeof raw !== "string") {
           return NextResponse.json({ ok: false, error: "That attachment could not be read." }, { status: 400 });
         }
