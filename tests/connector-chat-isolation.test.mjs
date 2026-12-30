@@ -168,3 +168,12 @@ test("team creation bounds request size and limits employee member payloads", as
   assert.match(route, /insert\(uniqueRows\)/);
   assert.match(route, /\.eq\("owner_user_id", userId\)/);
 });
+
+
+test("team task create and status endpoints enforce streamed body limits", async () => {
+  const route = await source("src/app/api/nexa/teams/tasks/route.ts");
+  assert.match(route, /new TextEncoder\(\)\.encode\(rawBody\)\.byteLength > 16 \* 1024/);
+  assert.match(route, /new TextEncoder\(\)\.encode\(rawBody\)\.byteLength > 8 \* 1024/);
+  assert.match(route, /\.eq\("user_id", userId\)/);
+  assert.match(route, /SERVER_VERIFIED_STATUS_REQUIRED/);
+});
