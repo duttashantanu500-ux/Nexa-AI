@@ -9,6 +9,7 @@ test("employee builder bounds provider attempts so outages reach local fallback 
   const client = await source("src/lib/agentBuilder/modelClients.ts");
   const builder = await source("src/lib/agentBuilder/complete.ts");
   assert.match(client, /timeoutMs\?: number/);
+  assert.match(client, /const timeoutMs = params\.timeoutMs \?\? 45_000/);
   assert.match(client, /params\.timeoutMs \|\| 28000/);
   assert.match(client, /params\.timeoutMs \|\| 45000/);
   assert.match(builder, /timeoutMs: 9000/);
