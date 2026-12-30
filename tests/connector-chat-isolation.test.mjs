@@ -157,3 +157,14 @@ test("app resolution cannot trust client-supplied connected app slugs", async ()
   assert.doesNotMatch(route, /body\.connectedSlugs/);
   assert.match(route, /new TextEncoder\(\)\.encode\(rawBody\)\.byteLength > 16 \* 1024/);
 });
+
+
+test("team creation bounds request size and limits employee member payloads", async () => {
+  const route = await source("src/app/api/nexa/teams/route.ts");
+  assert.match(route, /new TextEncoder\(\)\.encode\(rawBody\)\.byteLength > 32 \* 1024/);
+  assert.match(route, /members\.length > 50/);
+  assert.match(route, /name\.length > 120/);
+  assert.match(route, /responsibilities: String\(m\.responsibilities \|\| ""\)\.trim\(\)\.slice\(0, 1_000\)/);
+  assert.match(route, /insert\(uniqueRows\)/);
+  assert.match(route, /\.eq\("owner_user_id", userId\)/);
+});
