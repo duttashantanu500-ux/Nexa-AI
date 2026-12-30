@@ -128,3 +128,14 @@ test("closed tasks cannot be approved or executed again", async () => {
   assert.equal(["completed", "failed", "cancelled"].includes("cancelled"), true);
   assert.equal(["completed", "failed", "cancelled"].includes("running"), false);
 });
+
+
+test("connector execution validates bounded request bodies before parsing", async () => {
+  const route = await source("src/app/api/nexa/execute-step/route.ts");
+  assert.match(route, /declaredLength > 16 \* 1024/);
+  assert.match(route, /new TextEncoder\(\)\.encode\(rawBody\)\.byteLength > 16 \* 1024/);
+  assert.match(route, /typeof body\.toolkit === "string"/);
+  assert.match(route, /typeof body\.toolSlug === "string"/);
+  assert.match(route, /message\.length > 8_000/);
+  assert.match(route, /Use the stored, owner-scoped plan arguments/);
+});
