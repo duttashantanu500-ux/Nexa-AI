@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { loadOperatorState } from "@/lib/operatorStore";
 
-/** Dashboard entry — chat-first product. */
+/** Authenticated entry — static Desk, not Hiring Desk. */
 export default function HomePage() {
   const router = useRouter();
 
@@ -18,12 +18,12 @@ export default function HomePage() {
       router.replace("/onboarding");
       return;
     }
-    router.replace("/chat");
+    router.replace("/desk");
   }, [router]);
 
   return (
     <div className="flex min-h-screen items-center justify-center text-sm text-zinc-500">
-      Opening chats…
+      Opening desk…
     </div>
   );
 }
