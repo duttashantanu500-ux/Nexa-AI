@@ -32,7 +32,7 @@ export const maxDuration = 60;
 
 /** Treat every mutating provider action as unsafe on the automatic read path. */
 function isMutatingToolSlug(slug: string): boolean {
-  return /(?:^|[_-])(send|create|post|delete|update|write|publish|invite|revoke|upload|archive|restore|share|unshare|move|rename|edit|modify|comment|reply|schedule|queue|approve|reject|enable|disable|remove|add|insert|execute|run)(?:$|[_-])/i.test(slug);
+  return /(?:^|[_-])(send|create|post|delete|update|write|publish|invite|revoke|upload|archive|restore|share|unshare|move|rename|edit|modify|comment|reply|schedule|queue|approve|reject|enable|disable|remove|add|insert|execute|run|like|unlike|follow|unfollow|react|vote|subscribe|unsubscribe|block|unblock|pin|unpin|star|unstar|flag|close|assign|transfer|connect|disconnect|start|stop|mark|complete|cancel)(?:$|[_-])/i.test(slug);
 }
 
 /** Prefer safe read tools; hard-reject write-looking slugs. */
