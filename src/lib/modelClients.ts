@@ -1,0 +1,203 @@
+/**
+ * Shared LLM HTTP clients for Nexa chat and builders.
+ */
+
+export type ModelOk = { ok: true; text: string };
+export type ModelFail = { ok: false; error: string };
+export type ModelResult = ModelOk | ModelFail;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  ms = 14000
+): Promise<Response> {
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+function shortErr(status: number, body: string): string {
+  return `http_${status}:${String(body || "").slice(0, 80)}`;
+}
+
+export async function callOpenAICompat(params: {
+  apiKey: string;
+  baseUrl?: string;
+  model: string;
+  messages: { role: string; content: string }[];
+  jsonMode?: boolean;
+  extraHeaders?: Record<string, string>;
+}): Promise<ModelResult> {
+  try {
+    const base = (params.baseUrl || "https://api.openai.com/v1").replace(/\/$/, "");
+    const body: Record<string, unknown> = {
+      model: params.model,
+      messages: params.messages,
+      temperature: 0.35,
+      max_tokens: 900,
+    };
+    if (params.jsonMode) body.response_format = { type: "json_object" };
+    const res = await fetchWithTimeout(
+      `${base}/chat/completions`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${params.apiKey}`,
+          ...(params.extraHeaders || {}),
+        },
+        body: JSON.stringify(body),
+      },
+      16000
+    );
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      if (params.jsonMode && (res.status === 400 || res.status === 404)) {
+        return callOpenAICompat({ ...params, jsonMode: false });
+      }
+      return { ok: false, error: shortErr(res.status, errText) };
+    }
+    const data = (await res.json().catch(() => ({}))) as {
+      choices?: { message?: { content?: string } }[];
+      error?: { message?: string };
+    };
+    if (data.error?.message) return { ok: false, error: String(data.error.message).slice(0, 160) };
+    const text = data.choices?.[0]?.message?.content?.trim() || "";
+    if (!text) return { ok: false, error: "empty_content" };
+    return { ok: true, text };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "network_error";
+    return { ok: false, error: msg.slice(0, 120) };
+  }
+}
+
+export async function callGemini(params: {
+  apiKey: string;
+  model: string;
+  system: string;
+  messages: { role: string; content: string }[];
+  images?: { mimeType: string; data: string }[];
+  jsonMode?: boolean;
+  temperature?: number;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
+}): Promise<ModelResult> {
+  try {
+    const contents: {
+      role: string;
+      parts: ({ text: string } | { inlineData: { mimeType: string; data: string } })[];
+    }[] = params.messages
+      .filter((m) => m.role !== "system")
+      .map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      }));
+    if (params.images?.length) {
+      const lastUser = [...contents].reverse().find((item) => item.role === "user");
+      if (lastUser) {
+        lastUser.parts.push(
+          ...params.images.slice(0, 1).map((image) => ({
+            inlineData: { mimeType: image.mimeType, data: image.data },
+          }))
+        );
+      }
+    }
+    if (contents.length === 0) {
+      contents.push({ role: "user", parts: [{ text: "Hello" }] });
+    }
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${params.model}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+    const generationConfig: Record<string, unknown> = {
+      temperature: params.temperature ?? 0.35,
+      maxOutputTokens: params.maxOutputTokens ?? 900,
+      topP: 0.9,
+    };
+    if (params.jsonMode) generationConfig.responseMimeType = "application/json";
+
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: params.system }] },
+          contents,
+          generationConfig,
+        }),
+      },
+      params.timeoutMs ?? 14000
+    );
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      if (params.jsonMode && (res.status === 400 || res.status === 404)) {
+        return callGemini({ ...params, jsonMode: false });
+      }
+      return { ok: false, error: shortErr(res.status, errText) };
+    }
+    const data = (await res.json().catch(() => ({}))) as {
+      candidates?: {
+        content?: { parts?: { text?: string }[] };
+        finishReason?: string;
+      }[];
+      error?: { message?: string };
+      promptFeedback?: { blockReason?: string };
+    };
+    if (data.error?.message) return { ok: false, error: String(data.error.message).slice(0, 160) };
+    if (data.promptFeedback?.blockReason) {
+      return { ok: false, error: `blocked:${data.promptFeedback.blockReason}` };
+    }
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    const text = parts.map((p) => p.text || "").join("").trim();
+    if (!text) {
+      const reason = data.candidates?.[0]?.finishReason || "empty_content";
+      return { ok: false, error: reason };
+    }
+    return { ok: true, text };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "network_error";
+    return { ok: false, error: msg.slice(0, 120) };
+  }
+}
+
+export async function callOllama(params: {
+  model: string;
+  messages: { role: string; content: string }[];
+  baseUrl?: string;
+}): Promise<ModelResult> {
+  try {
+    const base = (params.baseUrl || process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434").replace(
+      /\/$/,
+      ""
+    );
+    const res = await fetchWithTimeout(
+      `${base}/api/chat`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: params.model,
+          messages: params.messages,
+          stream: false,
+          options: { temperature: 0.35 },
+        }),
+      },
+      12000
+    );
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return { ok: false, error: shortErr(res.status, errText) };
+    }
+    const data = (await res.json().catch(() => ({}))) as {
+      message?: { content?: string };
+    };
+    const text = data.message?.content?.trim() || "";
+    if (!text) return { ok: false, error: "empty_content" };
+    return { ok: true, text };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "network_error";
+    return { ok: false, error: msg.slice(0, 120) };
+  }
+}
