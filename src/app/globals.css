@@ -1,1 +1,93 @@
-/* content will be set from file */
+@import "tailwindcss";
+
+/* Class-based dark mode (not media-only). Required for Light theme to work. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+/* Smooth page transitions */
+.nexa-enter {
+  animation: nexaFadeUp 0.45s ease-out both;
+}
+
+@keyframes nexaFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Mobile form comfort */
+@media (max-width: 640px) {
+  .agents-page input,
+  .agents-page textarea,
+  .agents-page select {
+    font-size: 16px;
+  }
+}
+
+/* 3D thinking orb */
+.nexa-think-stage {
+  perspective: 600px;
+}
+.nexa-think-orb {
+  background: radial-gradient(circle at 30% 30%, #c7d2fe, #6366f1 45%, #4f46e5 70%, #312e81);
+  box-shadow: 0 0 18px rgba(99, 102, 241, 0.65), 0 0 36px rgba(129, 140, 248, 0.35),
+    inset 0 -6px 12px rgba(0, 0, 0, 0.25);
+  transform-style: preserve-3d;
+  animation: nexaOrbSpin 2.8s linear infinite, nexaOrbWave 1.6s ease-in-out infinite;
+}
+.nexa-think-shine {
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85), transparent 55%);
+  animation: nexaOrbShine 1.6s ease-in-out infinite;
+  opacity: 0.8;
+}
+.nexa-think-ring {
+  background: conic-gradient(from 0deg, transparent, rgba(167, 139, 250, 0.5), transparent 40%);
+  opacity: 0.4;
+  animation: nexaOrbSpin 1.8s linear infinite reverse;
+}
+@keyframes nexaOrbSpin {
+  from {
+    transform: rotateY(0deg) rotateX(12deg);
+  }
+  to {
+    transform: rotateY(360deg) rotateX(12deg);
+  }
+}
+@keyframes nexaOrbWave {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-5px) scale(1.06);
+  }
+}
+@keyframes nexaOrbShine {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
