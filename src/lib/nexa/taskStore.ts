@@ -15,6 +15,24 @@ function stepNeedsApproval(step: { requiresApproval?: boolean; readOnly?: boolea
   return Boolean(step.requiresApproval) || !step.readOnly || isWriteToolSlug(step.toolSlug || "");
 }
 
+/** Closed tasks cannot accept new approvals or provider executions. */
+async function taskCanAcceptAction(
+  sb: NonNullable<ReturnType<typeof adminDb>>,
+  taskId: string,
+  userId: string
+): Promise<boolean> {
+  const { data, error } = await sb
+    .from("nexa_tasks")
+    .select("status")
+    .eq("id", taskId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data) return false;
+  return !["completed", "failed", "cancelled"].includes(
+    String(data.status || "").toLowerCase()
+  );
+}
+
 export async function createTaskFromPlan(params: {
   userId: string;
   plan: ExecutionPlan;
@@ -218,6 +236,9 @@ export async function approveTaskStep(params: {
 }): Promise<{ ok: boolean; message?: string }> {
   const sb = adminDb();
   if (!sb) return { ok: false, message: "Task storage is unavailable." };
+  if (!(await taskCanAcceptAction(sb, params.taskId, params.userId))) {
+    return { ok: false, message: "This task is no longer active. Create a new plan to continue." };
+  }
   const { data: step, error } = await sb
     .from("nexa_task_steps")
     .select("id, tool_slug, requires_approval, read_only, status")
@@ -283,6 +304,9 @@ export async function claimTaskStep(params: {
 > {
   const sb = adminDb();
   if (!sb) return { ok: false, message: "Task storage is unavailable." };
+  if (!(await taskCanAcceptAction(sb, params.taskId, params.userId))) {
+    return { ok: false, message: "This task is no longer active. Create a new plan to continue." };
+  }
   const { data: step, error } = await sb
     .from("nexa_task_steps")
     .select("id, tool_slug, toolkit, args, requires_approval, read_only, status")
