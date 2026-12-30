@@ -57,6 +57,7 @@ test("employee builder live target lookups have bounded provider timeouts", asyn
   assert.match(client, /timeoutMs = 12_000/);
   assert.match(client, /AbortSignal\.timeout\(timeoutMs\)/);
   assert.match(client, /timeoutMs\?: number/);
+  assert.match(client, /const timeoutMs = params\\.timeoutMs \\?\\? 45_000/);
   assert.match(accounts, /timeoutMs = 12_000/);
   assert.match(accounts, /undefined, timeoutMs/);
   assert.match(live, /listUserAccounts\(userId, 6_000\)/);
