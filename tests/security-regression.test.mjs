@@ -429,7 +429,7 @@ test("main chat hiring request is consumed by the newly created employee builder
   const workforce = await source("src/components/WorkforceChat.tsx");
   const builder = await source("src/components/EmployeeBuilderChat.tsx");
   assert.match(workforce, /sessionStorage\.setItem\(\`nexa_hire_hint:\$\{data\.id\}\`, text\)/);
-  assert.match(workforce, /result\.hireHint \|\| text/);
+  assert.doesNotMatch(workforce, /result\.hireHint/);
   assert.match(builder, /const hiringKey = \`nexa_hire_hint:\$\{agentId\}\`/);
   assert.match(builder, /sessionStorage\.getItem\(hiringKey\)/);
   assert.match(builder, /sessionStorage\.removeItem\(hiringKey\)/);

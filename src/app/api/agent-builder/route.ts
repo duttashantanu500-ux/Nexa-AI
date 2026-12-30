@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
       body.existingAgent && typeof body.existingAgent === "object" && !Array.isArray(body.existingAgent)
         ? body.existingAgent as NonNullable<Parameters<typeof completeAgentBuilder>[0]["existingAgent"]>
         : undefined;
-    const messages = Array.isArray(body.messages) ? body.messages : [];
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
     const cleaned = messages
       .filter(
         (m: { role?: string; content?: string }) =>
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
       )
       .map((m: { role: string; content: string }) => ({
         role: m.role as "user" | "assistant",
-        content: m.content.trim(),
+        content: m.content.trim().slice(0, 4_000),
       }))
       .slice(-12);
 

@@ -85,12 +85,11 @@ test("automatic connector reads reject all mutating provider action families", a
   assert.match(route, /!isMutatingToolSlug\(fallback\.slug\)/);
 });
 
-test("AI Team chat excludes inactive connector statuses", async () => {
-  const chat = await source("src/components/WorkforceChat.tsx");
-  assert.match(chat, /function isActive\(status: string\): boolean/);
-  assert.match(chat, /\^\(ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\)\$/);
-  assert.doesNotMatch(chat, /return \/ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\//);
-  assert.match(chat, /isActive\(a\.status\) && !a\.isDisabled/);
+test("employee builder excludes inactive and disabled connector statuses", async () => {
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(builder, /connectedCache\.userId === uid/);
+  assert.match(builder, /\^\(ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\)\$/);
+  assert.match(builder, /!a\.isDisabled/);
   const helper = await source("src/lib/composio/chatTools.ts");
   assert.match(helper, /isDisabled\?: boolean/);
 });
@@ -113,7 +112,7 @@ test("task execution requires approval for broad provider write-action families"
 
 test("Instagram container ID extraction accepts numeric IDs instead of escaped digit text", async () => {
   const store = await source("src/lib/nexa/taskStore.ts");
-  assert.match(store, /\^\\\\d\{8,30\}\$/);
+  assert.match(store, /\^\\d\{8,30\}\$/);
   const isContainerId = (value) => /^\\d{8,30}$/.test(value);
   assert.equal(isContainerId("1798612138896"), true);
   assert.equal(isContainerId("1234567"), false);
