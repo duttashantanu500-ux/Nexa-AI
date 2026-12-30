@@ -15,3 +15,13 @@ test("employee builder bounds provider attempts so outages reach local fallback 
   assert.match(builder, /timeoutMs: 12000/);
   assert.ok(builder.includes('localFallbackProposal(lastUser?.content || ""'));
 });
+
+
+test("employee builder connection cache is user-scoped and excludes inactive or disabled accounts", async () => {
+  const builder = await source("src/components/EmployeeBuilderChat.tsx");
+  assert.match(builder, /userId: string; map: Record<string, boolean>/);
+  assert.match(builder, /connectedCache\.userId === uid/);
+  assert.match(builder, /\^\(ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\)\$/);
+  assert.match(builder, /!a\.isDisabled/);
+  assert.doesNotMatch(builder, /if \(\/ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\/i\.test\(a\.status\)\)/);
+});
