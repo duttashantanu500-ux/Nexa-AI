@@ -7,7 +7,8 @@ import { adminDb } from "@/lib/billing";
 import type { ExecutionPlan, PlanStep } from "./executionPlan";
 
 export function isWriteToolSlug(toolSlug: string): boolean {
-  return /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|ARCHIVE|PATCH/i.test(String(toolSlug || ""));
+  // Provider slugs vary widely. Uncertain actions must require owner approval.
+  return /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|ARCHIVE|PATCH|ADD|MOVE|RENAME|MODIFY|COMMENT|REPLY|SCHEDULE|QUEUE|APPROVE|REJECT|ENABLE|DISABLE|EXECUTE|RUN|LIKE|UNLIKE|FOLLOW|UNFOLLOW|REACT|VOTE|SUBSCRIBE|BLOCK|PIN|STAR|FLAG|CLOSE|ASSIGN|TRANSFER|CONNECT|DISCONNECT|START|STOP|MARK|COMPLETE|CANCEL|RESTORE|SHARE|UNSHARE|MERGE|QUALIFY|CONVERT|LOG|RECORD|MODERATE|DEPLOY|ROLLBACK|TRIGGER|PUSH/i.test(String(toolSlug || ""));
 }
 
 function stepNeedsApproval(step: { requiresApproval?: boolean; readOnly?: boolean; toolSlug?: string }): boolean {
@@ -364,10 +365,10 @@ export async function getInstagramContainerIdFromPreviousStep(params: {
       const object = value as Record<string, unknown>;
       for (const key of ["id", "creation_id", "container_id"]) {
         const candidate = object[key];
-        if (typeof candidate === "string" && /^\\d{8,30}$/.test(candidate)) return candidate;
+        if (typeof candidate === "string" && /^\d{8,30}$/.test(candidate)) return candidate;
         if (typeof candidate === "number" && Number.isSafeInteger(candidate)) {
           const numeric = String(candidate);
-          if (/^\\d{8,30}$/.test(numeric)) return numeric;
+          if (/^\d{8,30}$/.test(numeric)) return numeric;
         }
       }
       for (const [key, nested] of Object.entries(object)) {
