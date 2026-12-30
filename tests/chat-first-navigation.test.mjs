@@ -32,3 +32,9 @@ test("AI Team chat creates a reusable employee and navigates without waiting for
   assert.doesNotMatch(chat, /\/api\/nexa\/plan|\/api\/nexa\/execute-step/);
   assert.doesNotMatch(chat, /looksMultiStep|classifyWorkforceMessage|runPendingPlan/);
 });
+
+test("employee refresh never delays opening the newly created employee", async () => {
+  const chat = await readFile("src/components/WorkforceChat.tsx", "utf8");
+  assert.equal((chat.match(/void Promise\.resolve\(onEmployeeCreated\?\.\(\)\)/g) || []).length, 2);
+  assert.doesNotMatch(chat, /await onEmployeeCreated/);
+});

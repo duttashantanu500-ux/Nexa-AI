@@ -172,7 +172,7 @@ export function WorkforceChat({
         if (data.ok && data.id) {
           try { sessionStorage.setItem(`nexa_hire_hint:${data.id}`, text); } catch { /* */ }
           try { clearBillingCache(); } catch { /* */ }
-          try { await onEmployeeCreated?.(); } catch { /* */ }
+          try { void Promise.resolve(onEmployeeCreated?.()).catch(() => undefined); } catch { /* */ }
           navigationPendingRef.current = true;
           router.push(`/agents/${data.id}`);
           return;
