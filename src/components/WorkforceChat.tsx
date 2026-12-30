@@ -13,7 +13,7 @@ import { authHeaders } from "@/lib/authHeaders";
 import { clearBillingCache } from "@/lib/clientBilling";
 
 type Line = { role: "user" | "assistant"; content: string };
-type ConnAccount = { id: string; toolkit: string; status: string };
+type ConnAccount = { id: string; toolkit: string; status: string; isDisabled?: boolean };
 type PendingPlanStep = {
   toolkit: string;
   toolSlug: string;
@@ -176,7 +176,7 @@ export function WorkforceChat({
     const userId = s.user?.id || "";
     if (!userId) return;
     const listed = await listComposioConnections(userId);
-    const active = listed.accounts.filter((a) => isActive(a.status));
+    const active = listed.accounts.filter((a) => isActive(a.status) && !a.isDisabled);
     setAccounts(active);
     setUsed(listed.used);
     setLimit(listed.limit == null || listed.limit === undefined ? 5 : Number(listed.limit) || 5);
