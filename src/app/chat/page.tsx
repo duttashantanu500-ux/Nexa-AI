@@ -1,15 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { loadOperatorState } from "@/lib/operatorStore";
-import { authHeaders } from "@/lib/authHeaders";
 import {
   LAUNCH_INTEGRATIONS,
   normalizeLaunchSlug,
 } from "@/lib/composio/launchIntegrations";
+import { listRecentConnectorSlugs } from "@/lib/connectorChatStore";
+import { authHeaders } from "@/lib/authHeaders";
 
 export default function ChatIndexPage() {
   const router = useRouter();
@@ -27,6 +28,12 @@ export default function ChatIndexPage() {
         router.replace("/onboarding");
         return;
       }
+      const uid = s.user.id || "";
+      const recent = listRecentConnectorSlugs(uid, 1);
+      if (recent[0]) {
+        router.replace(`/chat/${normalizeLaunchSlug(recent[0])}`);
+        return;
+      }
       try {
         const headers = await authHeaders();
         const res = await fetch("/api/composio/connections", {
@@ -34,19 +41,18 @@ export default function ChatIndexPage() {
           headers,
         });
         const data = await res.json().catch(() => ({}));
-        const connected: string[] = [];
         for (const a of data.accounts || []) {
           const st = String(a.status || "").toUpperCase();
           if (/^(ACTIVE|CONNECTED|SUCCESS|ENABLED)$/.test(st) && !a.isDisabled) {
-            connected.push(normalizeLaunchSlug(a.toolkit || ""));
+            const slug = normalizeLaunchSlug(a.toolkit || a.slug || "");
+            if (slug) {
+              router.replace(`/chat/${slug}`);
+              return;
+            }
           }
         }
-        if (!cancelled && connected[0]) {
-          router.replace(`/chat/${connected[0]}`);
-          return;
-        }
       } catch {
-        /* fall through */
+        /* show picker */
       }
       if (!cancelled) setLoading(false);
     })();
@@ -72,8 +78,8 @@ export default function ChatIndexPage() {
           Your app chats
         </h1>
         <p className="max-w-md text-sm text-zinc-500">
-          Pick an app from the sidebar. Each connection has its own chat.
-          Connect an app first to unlock messaging.
+          Pick an app from the sidebar. Each connection has its own private chat.
+          Connect inside that chat — chats never mix.
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           {LAUNCH_INTEGRATIONS.slice(0, 8).map((i) => (
@@ -87,10 +93,10 @@ export default function ChatIndexPage() {
           ))}
         </div>
         <Link
-          href="/connections"
+          href="/desk"
           className="mt-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-500"
         >
-          Go to Connections
+          Back to Desk
         </Link>
       </div>
     </AppShell>
