@@ -251,7 +251,7 @@ export async function POST(req: NextRequest) {
       ? String(redactDeveloperOutput(verified.summary) || "")
       : verified.summary;
 
-    await updateStepResult({
+    const stepSaved = await updateStepResult({
       taskId,
       userId: auth.userId,
       stepIndex,
@@ -261,6 +261,13 @@ export async function POST(req: NextRequest) {
       error: verified.status === "failed" ? safeSummary : undefined,
       verified: verified.verified,
     });
+    if (!stepSaved) {
+      return NextResponse.json({
+        ok: false,
+        error: "The provider action may have completed, but its result could not be saved. Check the destination app and refresh Activity before retrying.",
+        needsManualVerification: true,
+      }, { status: 409 });
+    }
 
     if (toolkit === "instagram" && verified.status === "completed") {
       if (toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA") {

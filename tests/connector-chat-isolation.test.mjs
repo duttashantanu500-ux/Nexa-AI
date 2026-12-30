@@ -206,3 +206,16 @@ test("team member deduplication preserves typed key-value pairs", async () => {
   const route = await source("src/app/api/nexa/teams/route.ts");
   assert.match(route, /\[row\.employee_id, row\] as const/);
 });
+
+
+test("late provider results cannot overwrite recovered interrupted task steps", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const executor = await source("src/app/api/nexa/execute-step/route.ts");
+  const updater = store.slice(store.indexOf("export async function updateStepResult"), store.indexOf("Recover stale running steps"));
+  assert.match(updater, /\.eq\("status", "running"\)/);
+  assert.match(updater, /\.select\("id"\)/);
+  assert.match(updater, /Promise<boolean>/);
+  assert.match(executor, /const stepSaved = await updateStepResult/);
+  assert.match(executor, /needsManualVerification: true/);
+  assert.match(executor, /Check the destination app and refresh Activity before retrying/);
+});
