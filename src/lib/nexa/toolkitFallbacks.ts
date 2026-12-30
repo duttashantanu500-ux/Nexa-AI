@@ -13,6 +13,8 @@ export type ToolkitFallback = {
 };
 
 const FALLBACKS: ToolkitFallback[] = [
+  // CRM & sales
+  { toolkit: "agilecrm", readSlug: "AGILECRM_LIST_CONTACTS", readName: "List contacts", writeSlug: "AGILECRM_CREATE_CONTACT", writeName: "Create contact" },
   { toolkit: "hubspot", readSlug: "HUBSPOT_LIST_CONTACTS", readName: "List contacts", writeSlug: "HUBSPOT_CREATE_CONTACT", writeName: "Create contact" },
   { toolkit: "salesforce", readSlug: "SALESFORCE_LIST_CONTACTS", readName: "List contacts" },
   { toolkit: "pipedrive", readSlug: "PIPEDRIVE_LIST_DEALS", readName: "List deals" },
@@ -23,6 +25,8 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "monday", readSlug: "MONDAY_LIST_BOARDS", readName: "List boards" },
   { toolkit: "zendesksell", readSlug: "ZENDESKSELL_LIST_CONTACTS", readName: "List contacts" },
   { toolkit: "copper", readSlug: "COPPER_LIST_PEOPLE", readName: "List people" },
+
+  // AI & models
   { toolkit: "openai", readSlug: "OPENAI_LIST_MODELS", readName: "List models" },
   { toolkit: "anthropic", readSlug: "ANTHROPIC_LIST_MODELS", readName: "List models" },
   { toolkit: "gemini", readSlug: "GEMINI_LIST_MODELS", readName: "List models" },
@@ -33,6 +37,8 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "huggingface", readSlug: "HUGGINGFACE_LIST_MODELS", readName: "List models" },
   { toolkit: "replicate", readSlug: "REPLICATE_LIST_MODELS", readName: "List models" },
   { toolkit: "elevenlabs", readSlug: "ELEVENLABS_LIST_VOICES", readName: "List voices" },
+
+  // Social
   { toolkit: "instagram", readSlug: "INSTAGRAM_GET_IG_USER_MEDIA", readName: "List recent media" },
   { toolkit: "facebook", readSlug: "FACEBOOK_LIST_PAGES", readName: "List pages", writeSlug: "FACEBOOK_CREATE_POST", writeName: "Create post" },
   { toolkit: "linkedin", readSlug: "LINKEDIN_GET_MY_INFO", readName: "My profile", writeSlug: "LINKEDIN_CREATE_POST", writeName: "Create post" },
@@ -43,6 +49,8 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "pinterest", readSlug: "PINTEREST_LIST_BOARDS", readName: "List boards", writeSlug: "PINTEREST_CREATE_PIN", writeName: "Create pin" },
   { toolkit: "threads", readSlug: "THREADS_GET_USER_PROFILE", readName: "Profile", writeSlug: "THREADS_CREATE_POST", writeName: "Create post" },
   { toolkit: "buffer", readSlug: "BUFFER_GET_PENDING_UPDATES", readName: "Pending updates", writeSlug: "BUFFER_CREATE_POST", writeName: "Create post" },
+
+  // Developer
   { toolkit: "github", readSlug: "GITHUB_LIST_REPOS_FOR_AUTHENTICATED_USER", readName: "List repositories", writeSlug: "GITHUB_CREATE_AN_ISSUE", writeName: "Create issue" },
   { toolkit: "gitlab", readSlug: "GITLAB_LIST_PROJECTS", readName: "List projects", writeSlug: "GITLAB_CREATE_ISSUE", writeName: "Create issue" },
   { toolkit: "bitbucket", readSlug: "BITBUCKET_LIST_REPOSITORIES", readName: "List repositories" },
@@ -53,6 +61,8 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "netlify_mcp", readSlug: "NETLIFY_LIST_SITES", readName: "List sites" },
   { toolkit: "dockerhub", readSlug: "DOCKERHUB_LIST_REPOSITORIES", readName: "List repositories" },
   { toolkit: "postman", readSlug: "POSTMAN_LIST_COLLECTIONS", readName: "List collections" },
+
+  // Productivity
   { toolkit: "gmail", readSlug: "GMAIL_FETCH_EMAILS", readName: "Fetch emails", writeSlug: "GMAIL_SEND_EMAIL", writeName: "Send email" },
   { toolkit: "googlecalendar", readSlug: "GOOGLECALENDAR_LIST_EVENTS", readName: "List events", writeSlug: "GOOGLECALENDAR_CREATE_EVENT", writeName: "Create event" },
   { toolkit: "googledrive", readSlug: "GOOGLEDRIVE_LIST_FILES", readName: "List files" },
@@ -63,6 +73,8 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "notion", readSlug: "NOTION_SEARCH", readName: "Search Notion", writeSlug: "NOTION_CREATE_PAGE", writeName: "Create page" },
   { toolkit: "slack", readSlug: "SLACK_LIST_ALL_CHANNELS", readName: "List channels", writeSlug: "SLACK_SEND_MESSAGE", writeName: "Send message" },
   { toolkit: "airtable", readSlug: "AIRTABLE_LIST_BASES", readName: "List bases", writeSlug: "AIRTABLE_CREATE_RECORD", writeName: "Create record" },
+
+  // Communication
   { toolkit: "discord", readSlug: "DISCORD_LIST_CHANNELS", readName: "List channels", writeSlug: "DISCORD_SEND_MESSAGE", writeName: "Send message" },
   { toolkit: "telegram", readSlug: "TELEGRAM_GET_UPDATES", readName: "Get updates", writeSlug: "TELEGRAM_SEND_MESSAGE", writeName: "Send message" },
   { toolkit: "whatsapp", readSlug: "WHATSAPP_LIST_TEMPLATES", readName: "List templates", writeSlug: "WHATSAPP_SEND_MESSAGE", writeName: "Send message" },
@@ -73,16 +85,23 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "sendgrid", readSlug: "SENDGRID_LIST_CONTACTS", readName: "List contacts", writeSlug: "SENDGRID_SEND_EMAIL", writeName: "Send email" },
   { toolkit: "mailgun", readSlug: "MAILGUN_LIST_DOMAINS", readName: "List domains", writeSlug: "MAILGUN_SEND_EMAIL", writeName: "Send email" },
   { toolkit: "resend", readSlug: "RESEND_LIST_EMAILS", readName: "List emails", writeSlug: "RESEND_SEND_EMAIL", writeName: "Send email" },
+
+  // Marketing
   { toolkit: "mailchimp", readSlug: "MAILCHIMP_LIST_CAMPAIGNS", readName: "List campaigns" },
   { toolkit: "brevo", readSlug: "BREVO_LIST_CONTACTS", readName: "List contacts" },
   { toolkit: "klaviyo", readSlug: "KLAVIYO_LIST_PROFILES", readName: "List profiles" },
   { toolkit: "activecampaign", readSlug: "ACTIVECAMPAIGN_LIST_CONTACTS", readName: "List contacts" },
   { toolkit: "customerio", readSlug: "CUSTOMERIO_LIST_CUSTOMERS", readName: "List customers" },
   { toolkit: "kit", readSlug: "KIT_LIST_SUBSCRIBERS", readName: "List subscribers" },
+  { toolkit: "linkedin_ads", readSlug: "LINKEDIN_ADS_LIST_CAMPAIGNS", readName: "List campaigns" },
   { toolkit: "googleads", readSlug: "GOOGLEADS_LIST_CAMPAIGNS", readName: "List campaigns" },
   { toolkit: "metaads", readSlug: "METAADS_LIST_CAMPAIGNS", readName: "List campaigns" },
+  { toolkit: "semrush", readSlug: "SEMRUSH_DOMAIN_OVERVIEW", readName: "Domain overview" },
+  { toolkit: "ahrefs", readSlug: "AHREFS_SITE_EXPLORER_OVERVIEW", readName: "Site explorer overview" },
   { toolkit: "googleanalytics", readSlug: "GOOGLEANALYTICS_LIST_ACCOUNTS", readName: "List accounts" },
   { toolkit: "googlesearchconsole", readSlug: "GOOGLESEARCHCONSOLE_LIST_SITES", readName: "List sites" },
+
+  // Support
   { toolkit: "zendesk", readSlug: "ZENDESK_LIST_TICKETS", readName: "List tickets", writeSlug: "ZENDESK_CREATE_TICKET", writeName: "Create ticket" },
   { toolkit: "freshdesk", readSlug: "FRESHDESK_LIST_TICKETS", readName: "List tickets" },
   { toolkit: "intercom", readSlug: "INTERCOM_LIST_CONTACTS", readName: "List contacts" },
@@ -93,6 +112,8 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "jiraservicemanagement", readSlug: "JIRASERVICEMANAGEMENT_LIST_REQUESTS", readName: "List requests" },
   { toolkit: "front", readSlug: "FRONT_LIST_CONVERSATIONS", readName: "List conversations" },
   { toolkit: "zohodesk", readSlug: "ZOHODESK_LIST_TICKETS", readName: "List tickets" },
+
+  // E-commerce
   { toolkit: "shopify", readSlug: "SHOPIFY_GET_PRODUCTS", readName: "List products" },
   { toolkit: "woocommerce", readSlug: "WOOCOMMERCE_LIST_PRODUCTS", readName: "List products" },
   { toolkit: "amazonsellercentral", readSlug: "AMAZONSELLERCENTRAL_LIST_ORDERS", readName: "List orders" },
@@ -103,6 +124,8 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "magento", readSlug: "MAGENTO_LIST_PRODUCTS", readName: "List products" },
   { toolkit: "prestashop", readSlug: "PRESTASHOP_LIST_PRODUCTS", readName: "List products" },
   { toolkit: "ecwid", readSlug: "ECWID_LIST_PRODUCTS", readName: "List products" },
+
+  // Data & forms
   { toolkit: "supabase", readSlug: "SUPABASE_LIST_TABLES", readName: "List tables" },
   { toolkit: "firebase", readSlug: "FIREBASE_LIST_COLLECTIONS", readName: "List collections" },
   { toolkit: "postgresql", readSlug: "POSTGRESQL_LIST_TABLES", readName: "List tables" },
@@ -113,6 +136,8 @@ const FALLBACKS: ToolkitFallback[] = [
   { toolkit: "googleforms", readSlug: "GOOGLEFORMS_LIST_FORMS", readName: "List forms" },
   { toolkit: "calendly", readSlug: "CALENDLY_LIST_EVENTS", readName: "List events" },
   { toolkit: "googletasks", readSlug: "GOOGLETASKS_LIST_TASKS", readName: "List tasks", writeSlug: "GOOGLETASKS_CREATE_TASK", writeName: "Create task" },
+
+  // Extra residual toolkits (not in launch 100, kept for discovery)
   { toolkit: "asana", readSlug: "ASANA_GET_TASKS", readName: "List tasks", writeSlug: "ASANA_CREATE_TASK", writeName: "Create task" },
   { toolkit: "trello", readSlug: "TRELLO_GET_BOARDS", readName: "List boards", writeSlug: "TRELLO_CREATE_CARD", writeName: "Create card" },
   { toolkit: "clickup", readSlug: "CLICKUP_LIST_TASKS", readName: "List tasks", writeSlug: "CLICKUP_CREATE_TASK", writeName: "Create task" },
@@ -152,6 +177,18 @@ export function coveredToolkitCount(): number {
 
 export function allCoveredToolkits(): string[] {
   return FALLBACKS.map((f) => f.toolkit);
+}
+
+/** True when every launch-catalogue slug has at least a read fallback. */
+export function launchCatalogueFullyCovered(launchSlugs: string[]): {
+  ok: boolean;
+  missing: string[];
+} {
+  const covered = new Set(allCoveredToolkits().map((s) => s.toLowerCase()));
+  const missing = launchSlugs
+    .map((s) => s.toLowerCase())
+    .filter((s) => s && !covered.has(s));
+  return { ok: missing.length === 0, missing };
 }
 
 export function guessGenericReadSlug(toolkit: string): string {
