@@ -85,8 +85,8 @@ export async function POST(req: NextRequest) {
     const userId = auth.userId;
     const mode = body.mode === "edit" ? "edit" : "create";
     const existingAgent =
-      body.existingAgent && typeof body.existingAgent === "object"
-        ? body.existingAgent
+      body.existingAgent && typeof body.existingAgent === "object" && !Array.isArray(body.existingAgent)
+        ? body.existingAgent as NonNullable<Parameters<typeof completeAgentBuilder>[0]["existingAgent"]>
         : undefined;
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const cleaned = messages
