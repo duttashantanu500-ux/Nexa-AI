@@ -42,7 +42,7 @@ function friendlyAppName(raw: string): string {
 }
 
 function isActive(status: string): boolean {
-  return /ACTIVE|CONNECTED|SUCCESS|ENABLED/i.test(String(status || ""));
+  return /^(ACTIVE|CONNECTED|SUCCESS|ENABLED)$/i.test(String(status || "").trim());
 }
 
 function looksMultiStep(text: string): boolean {
