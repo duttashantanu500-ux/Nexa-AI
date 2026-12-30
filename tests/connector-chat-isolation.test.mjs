@@ -72,6 +72,10 @@ test("automatic connector reads reject all mutating provider action families", a
     "invite", "revoke", "upload", "archive", "restore", "share", "move",
     "rename", "edit", "modify", "comment", "reply", "schedule", "queue",
     "approve", "reject", "enable", "disable", "remove", "insert", "execute",
+    "like", "unlike", "follow", "unfollow", "react", "vote", "subscribe",
+    "unsubscribe", "block", "unblock", "pin", "unpin", "star", "unstar",
+    "flag", "close", "assign", "transfer", "connect", "disconnect", "start",
+    "stop", "mark", "complete", "cancel",
   ]) {
     assert.ok(route.includes(action), `missing mutating action guard: ${action}`);
   }
