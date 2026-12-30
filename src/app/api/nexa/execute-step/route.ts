@@ -70,15 +70,37 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 16 * 1024) {
+      return NextResponse.json({ ok: false, error: "That request is too large." }, { status: 413 });
+    }
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 16 * 1024) {
+      return NextResponse.json({ ok: false, error: "That request is too large." }, { status: 413 });
+    }
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
+    }
     const userId = composioUserId(auth.userId);
     // Clear abandoned claims after a conservative timeout. Never replay writes automatically.
     await recoverInterruptedTaskSteps({ userId: auth.userId, staleAfterMs: 10 * 60_000 });
-    const toolkit = String(body.toolkit || "").toLowerCase().trim();
-    const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    const taskId = String(body.taskId || "").trim();
+    const toolkit = typeof body.toolkit === "string" ? body.toolkit.toLowerCase().trim() : "";
+    const toolSlug = typeof body.toolSlug === "string" ? body.toolSlug.trim()
+      : typeof body.tool === "string" ? body.tool.trim() : "";
+    const taskId = typeof body.taskId === "string" ? body.taskId.trim() : "";
     const stepIndex = typeof body.stepIndex === "number" ? body.stepIndex : -1;
-    const message = String(body.message || body.text || "").trim();
+    const message = typeof body.message === "string" ? body.message.trim()
+      : typeof body.text === "string" ? body.text.trim() : "";
+    if (toolkit.length > 128 || toolSlug.length > 200 || taskId.length > 128 || message.length > 8_000) {
+      return NextResponse.json({ ok: false, error: "Request details are too long." }, { status: 413 });
+    }
 
     if (!toolSlug) {
       return NextResponse.json({ ok: false, error: "Choose an action to run." }, { status: 400 });
