@@ -50,16 +50,19 @@ function authHeaderSets(key: string): Record<string, string>[] {
 
 export async function composioFetch(
   path: string,
-  init?: RequestInit
+  init?: RequestInit,
+  timeoutMs = 12_000
 ): Promise<{ ok: boolean; status: number; data: any }> {
   const key = composioApiKey();
   if (!key) return { ok: false, status: 0, data: {} };
 
+  const requestSignal = init?.signal ?? AbortSignal.timeout(timeoutMs);
   for (const base of BASES) {
     for (const auth of authHeaderSets(key)) {
       try {
         const res = await fetch(`${base}${path}`, {
           ...init,
+          signal: requestSignal,
           headers: {
             Accept: "application/json",
             "Content-Type": "application/json",
@@ -87,6 +90,7 @@ export async function executeComposioTool(params: {
   userId: string;
   arguments?: Record<string, unknown>;
   connectedAccountId?: string;
+  timeoutMs?: number;
 }): Promise<{ ok: boolean; data?: any; error?: string }> {
   const body: Record<string, unknown> = {
     user_id: params.userId,
@@ -106,7 +110,7 @@ export async function executeComposioTool(params: {
     const res = await composioFetch(path, {
       method: "POST",
       body: JSON.stringify(body),
-    });
+    }, params.timeoutMs);
     if (res.ok) {
       if (res.data?.error || res.data?.successful === false) {
         return {
@@ -125,7 +129,7 @@ export async function executeComposioTool(params: {
       tool_slug: params.toolSlug,
       ...body,
     }),
-  });
+  }, params.timeoutMs);
   if (generic.ok) {
     if (generic.data?.error || generic.data?.successful === false) {
       return {

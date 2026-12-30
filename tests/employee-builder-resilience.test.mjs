@@ -47,3 +47,17 @@ test("employee save APIs reject malformed step entries before database persisten
   assert.match(create, /steps\.some\(\(step\) => !step \|\| typeof step !== "object" \|\| Array\.isArray\(step\)\)/);
   assert.match(update, /body\.steps\.some\(\(step\) => !step \|\| typeof step !== "object" \|\| Array\.isArray\(step\)\)/);
 });
+
+
+test("employee builder live target lookups have bounded provider timeouts", async () => {
+  const client = await source("src/lib/composio/client.ts");
+  const accounts = await source("src/lib/composio/accounts.ts");
+  const live = await source("src/lib/agentBuilder/liveAccountOptions.ts");
+  assert.match(client, /timeoutMs = 12_000/);
+  assert.match(client, /AbortSignal\.timeout\(timeoutMs\)/);
+  assert.match(client, /timeoutMs\?: number/);
+  assert.match(accounts, /timeoutMs = 12_000/);
+  assert.match(accounts, /undefined, timeoutMs/);
+  assert.match(live, /listUserAccounts\(userId, 6_000\)/);
+  assert.match(live, /timeoutMs: 6_000/);
+});

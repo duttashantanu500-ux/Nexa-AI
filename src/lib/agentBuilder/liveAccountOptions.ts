@@ -49,7 +49,7 @@ function collectOptions(data: unknown, kind: "page" | "channel"): LiveOption[] {
 }
 
 async function readTargets(userId: string, toolkit: string, toolSlug: string): Promise<LiveOption[]> {
-  const accounts = await listUserAccounts(userId);
+  const accounts = await listUserAccounts(userId, 6_000);
   const account = accounts.find((item) =>
     isFullyConnected(item.status, item.isDisabled) &&
     String(item.toolkit || "").toLowerCase() === toolkit
@@ -60,6 +60,7 @@ async function readTargets(userId: string, toolkit: string, toolSlug: string): P
     userId,
     connectedAccountId: account.id,
     arguments: toolkit === "notion" ? { query: "" } : {},
+    timeoutMs: 6_000,
   });
   if (!result.ok) throw new Error("Could not load targets from the connected app.");
   return collectOptions(result.data, toolkit === "notion" ? "page" : "channel");
