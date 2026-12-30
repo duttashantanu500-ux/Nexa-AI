@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildNexaSystemPrompt, scrubPublicText } from "@/lib/nexaBrain";
+import {
+  distillBrainDelta,
+  loadUserBrainNotes,
+  saveUserBrainNotes,
+} from "@/lib/nexaUserBrain";
 import { requireAuthUser } from "@/lib/apiAuth";
 import {
   ensureFreeSubscription,
@@ -10,7 +15,7 @@ import { LIMIT_MESSAGES } from "@/lib/plans";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
 import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import { composioUserId } from "@/lib/composio/client";
-import { callGemini, callOpenAICompat, callOllama } from "@/lib/modelClients";
+import { callGemini, callOpenAICompat } from "@/lib/modelClients";
 import { getApiKey } from "@/lib/env";
 import { crmConnectorPrompt, isCrmConnector } from "@/lib/nexa/crmConnectors";
 import { aiConnectorPrompt, isAiConnector } from "@/lib/nexa/aiConnectors";
@@ -26,6 +31,16 @@ import { dataFormsConnectorPrompt, isDataFormsConnector } from "@/lib/nexa/dataF
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function connectorWorkRules(name: string): string {
+  return [
+    `This chat is only for ${name}.`,
+    "Do the exact work the user asked for.",
+    "Plain text only. No asterisk bold. No AI filler.",
+    "Never mention connections plumbing, keys, or internal systems.",
+    "If you need a missing detail, ask one short question.",
+  ].join(" ");
+}
+
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
@@ -34,7 +49,6 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const message = String(body.message || "").trim();
-
     if (!message) {
       return NextResponse.json({ ok: false, error: "Empty message" }, { status: 400 });
     }
@@ -61,7 +75,7 @@ export async function POST(req: NextRequest) {
 
     const systemHint =
       typeof body.systemHint === "string" && body.systemHint.trim()
-        ? body.systemHint.trim().slice(0, 1500)
+        ? body.systemHint.trim().slice(0, 1200)
         : "";
 
     const connectorSlugInput =
@@ -81,10 +95,10 @@ export async function POST(req: NextRequest) {
       const accounts = await listUserAccounts(composioUserId(userId));
       const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
       if (connector) {
-        const connectorConnected = active.some(
+        const ok = active.some(
           (a) => getLaunchIntegration(String(a.toolkit || ""))?.slug === connector.slug
         );
-        if (!connectorConnected) {
+        if (!ok) {
           return NextResponse.json(
             { ok: false, error: `Connect ${connector.name} before using this chat.` },
             { status: 403 }
@@ -99,77 +113,85 @@ export async function POST(req: NextRequest) {
     } catch {
       if (connector) {
         return NextResponse.json(
-          { ok: false, error: "This app chat is temporarily unavailable. Please try again." },
+          { ok: false, error: "This app chat is temporarily unavailable. Try again." },
           { status: 503 }
         );
       }
     }
 
+    const learnedNotes = await loadUserBrainNotes(userId);
+
     let system = buildNexaSystemPrompt({
       userName: typeof body.userName === "string" ? body.userName : undefined,
       connectedLabels,
+      learnedNotes,
     });
 
-    if (systemHint) {
-      system +=
-        "\n\n---\nEmployee mode:\n" +
-        systemHint +
-        "\nProduce concrete, structured, useful output for the user request. " +
-        "Do not claim external apps were updated unless a tool ran.";
-    }
-
     if (connector) {
-      system +=
-        "\n\n---\nConnector isolation (hard rule):\n" +
-        "This thread is exclusively for " +
-        connector.name +
-        " (" +
-        connector.slug +
-        "). " +
-        "Refuse requests about other apps. Do not use tools or data from any other connection. " +
-        "If the user asks about another product, tell them to open that product's own chat.";
-      if (isCrmConnector(connector.slug)) system += "\n\n" + crmConnectorPrompt(connector.slug);
-      if (isAiConnector(connector.slug)) system += "\n\n" + aiConnectorPrompt(connector.slug);
-      if (isSocialConnector(connector.slug))
-        system += "\n\n" + socialConnectorPrompt(connector.slug);
+      system += "\n\n" + connectorWorkRules(connector.name);
+      if (systemHint) system += "\n" + systemHint.slice(0, 800);
+      // Domain skill packs — keep short
+      const packs: string[] = [];
+      if (isCrmConnector(connector.slug)) packs.push(crmConnectorPrompt(connector.slug));
+      if (isAiConnector(connector.slug)) packs.push(aiConnectorPrompt(connector.slug));
+      if (isSocialConnector(connector.slug)) packs.push(socialConnectorPrompt(connector.slug));
       if (isDeveloperConnector(connector.slug))
-        system += "\n\n" + developerConnectorPrompt(connector.slug);
+        packs.push(developerConnectorPrompt(connector.slug));
       if (isProductivityConnector(connector.slug))
-        system += "\n\n" + productivityConnectorPrompt(connector.slug);
+        packs.push(productivityConnectorPrompt(connector.slug));
       if (isCommunicationConnector(connector.slug))
-        system += "\n\n" + communicationConnectorPrompt(connector.slug);
+        packs.push(communicationConnectorPrompt(connector.slug));
       if (isMarketingConnector(connector.slug))
-        system += "\n\n" + marketingConnectorPrompt(connector.slug);
+        packs.push(marketingConnectorPrompt(connector.slug));
       if (isCustomerSupportConnector(connector.slug))
-        system += "\n\n" + customerSupportConnectorPrompt(connector.slug);
+        packs.push(customerSupportConnectorPrompt(connector.slug));
       if (isEcommerceConnector(connector.slug))
-        system += "\n\n" + ecommerceConnectorPrompt(connector.slug);
+        packs.push(ecommerceConnectorPrompt(connector.slug));
       if (isDataFormsConnector(connector.slug))
-        system += "\n\n" + dataFormsConnectorPrompt(connector.slug);
+        packs.push(dataFormsConnectorPrompt(connector.slug));
+      if (packs[0]) system += "\n\n" + packs[0].slice(0, 1200);
+    } else if (systemHint) {
+      system += "\n\n" + systemHint.slice(0, 800);
     }
 
     const history = Array.isArray(body.history) ? body.history : [];
     const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
       { role: "system", content: system },
     ];
-    for (const h of history.slice(-12)) {
+    // Short history = faster + tighter context
+    for (const h of history.slice(-6)) {
       if (!h || typeof h !== "object") continue;
       const role = h.role === "assistant" ? "assistant" : "user";
-      const content = String(h.content || "").slice(0, 4000);
+      const content = String(h.content || "").slice(0, 1500);
       if (content) messages.push({ role, content });
     }
-    messages.push({ role: "user", content: message.slice(0, 4000) });
+    messages.push({ role: "user", content: message.slice(0, 3000) });
 
     const geminiMessages = messages.filter((m) => m.role !== "system");
 
-    async function recordUsage() {
+    async function recordUsageAndBrain() {
       try {
         await incrementChatMessages(userId, 1, null, snap.limits.chatWindowHours || 6);
       } catch (e) {
-        console.error("[nexa/chat] incrementChatMessages", e);
+        console.error("[nexa/chat] usage", e);
+      }
+      try {
+        const next = distillBrainDelta(message, learnedNotes);
+        if (next && next !== learnedNotes) await saveUserBrainNotes(userId, next);
+      } catch {
+        /* best-effort */
       }
     }
 
+    const reply = async (raw: string) => {
+      await recordUsageAndBrain();
+      return NextResponse.json({
+        ok: true,
+        message: scrubPublicText(raw),
+      });
+    };
+
+    // Gemini first — tuned for speed and plain work output
     const geminiKey = getApiKey("GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY");
     if (geminiKey) {
       try {
@@ -178,13 +200,12 @@ export async function POST(req: NextRequest) {
           model: process.env.GEMINI_MODEL || "gemini-2.0-flash",
           system,
           messages: geminiMessages,
+          temperature: 0.35,
+          maxOutputTokens: 900,
+          timeoutMs: 14000,
         });
         if (out?.ok !== false && out?.text) {
-          await recordUsage();
-          return NextResponse.json({
-            ok: true,
-            message: scrubPublicText(String(out.text || "")),
-          });
+          return await reply(String(out.text || ""));
         }
       } catch (e) {
         console.error("[nexa/chat] gemini", e);
@@ -201,40 +222,19 @@ export async function POST(req: NextRequest) {
           messages,
         });
         if (out?.ok !== false && out?.text) {
-          await recordUsage();
-          return NextResponse.json({
-            ok: true,
-            message: scrubPublicText(String(out.text || "")),
-          });
+          return await reply(String(out.text || ""));
         }
       } catch (e) {
         console.error("[nexa/chat] openai", e);
       }
     }
 
-    try {
-      const out = await callOllama({
-        model: process.env.OLLAMA_MODEL || "llama3.2",
-        messages,
-      });
-      if (out?.ok !== false && out?.text) {
-        await recordUsage();
-        return NextResponse.json({
-          ok: true,
-          message: scrubPublicText(String(out.text || "")),
-        });
-      }
-    } catch {
-      /* fall through */
-    }
-
-    await recordUsage();
+    await recordUsageAndBrain();
     return NextResponse.json({
       ok: true,
-      message:
-        connector
-          ? `I'm ready to help with ${connector.name}. Try a specific request like listing items or drafting a message.`
-          : "I'm ready. Open an app chat from the sidebar and ask for real work on that connection.",
+      message: connector
+        ? `Tell me exactly what you need in ${connector.name} — for example list recent items or draft a short message.`
+        : "Open an app chat from the sidebar and tell me the job to do.",
     });
   } catch (e) {
     console.error("[nexa/chat]", e);
