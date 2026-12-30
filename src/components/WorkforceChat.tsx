@@ -351,10 +351,9 @@ export function WorkforceChat({
               role: "assistant",
               content: typeof data.message === "string" && data.message
                 ? data.message
-                : "Could not hire that employee. Try again here.",
+                : "Could not create that employee. Please try again here, or check your available seats in Settings.",
             },
           ]);
-          setLines((prev) => [...prev, { role: "assistant", content: "Please try describing the employee again here, or check your available seats in Settings." }]);
 
           return;
         } catch {
