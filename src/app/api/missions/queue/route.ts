@@ -30,8 +30,16 @@ export async function POST(req: NextRequest) {
     const goal = typeof body.goal === "string" ? body.goal.trim() : "";
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const plan = Array.isArray(body.plan) ? body.plan.slice(0, 100) : [];
+    if (Array.isArray(body.plan) && (body.plan.length > 100 || plan.some((step) => !step || typeof step !== "object" || Array.isArray(step)))) {
+      return NextResponse.json({ ok: false, error: "Invalid mission plan." }, { status: 400 });
+    }
     const researchQuery = typeof body.researchQuery === "string" ? body.researchQuery.trim().slice(0, 2_000) : "";
-    const scheduleCadence = typeof body.scheduleCadence === "string" ? body.scheduleCadence : null;
+    const requestedCadence = typeof body.scheduleCadence === "string" ? body.scheduleCadence : "";
+    const validCadences: ScheduleCadence[] = ["once", "daily", "weekly", "monthly"];
+    if (requestedCadence && !validCadences.includes(requestedCadence as ScheduleCadence)) {
+      return NextResponse.json({ ok: false, error: "Choose a valid schedule." }, { status: 400 });
+    }
+    const scheduleCadence = requestedCadence ? requestedCadence as ScheduleCadence : null;
     const runNow = body.runNow !== false;
 
     if (!id || id.length > 128 || !goal || goal.length > 2_000) {

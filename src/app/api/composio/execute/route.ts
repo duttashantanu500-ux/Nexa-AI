@@ -80,6 +80,7 @@ export async function POST(req: NextRequest) {
     const userId = composioUserId(auth.userId);
     const toolSlug = typeof body.toolSlug === "string" ? body.toolSlug.trim()
       : typeof body.tool === "string" ? body.tool.trim() : "";
+    if (toolSlug.length > 200) return NextResponse.json({ ok: false, error: "Invalid action name." }, { status: 400 });
     if (body.arguments != null && (typeof body.arguments !== "object" || Array.isArray(body.arguments))) {
       return NextResponse.json({ ok: false, error: "Invalid action arguments." }, { status: 400 });
     }
