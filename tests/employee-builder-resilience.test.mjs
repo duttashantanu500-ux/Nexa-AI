@@ -39,3 +39,11 @@ test("employee builder and employee save endpoints bound and validate JSON reque
   assert.match(update, /maxBodyBytes = 256 \* 1024/);
   assert.match(update, /body\.steps\.length > 100/);
 });
+
+
+test("employee save APIs reject malformed step entries before database persistence", async () => {
+  const create = await source("src/app/api/agents/route.ts");
+  const update = await source("src/app/api/agents/[id]/route.ts");
+  assert.match(create, /steps\.some\(\(step\) => !step \|\| typeof step !== "object" \|\| Array\.isArray\(step\)\)/);
+  assert.match(update, /body\.steps\.some\(\(step\) => !step \|\| typeof step !== "object" \|\| Array\.isArray\(step\)\)/);
+});

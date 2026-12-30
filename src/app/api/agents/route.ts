@@ -83,6 +83,9 @@ export async function POST(req: NextRequest) {
   if (name.length > 120 || description.length > 500 || purpose.length > 500 || steps.length > 100) {
     return json({ ok: false, message: "Employee details are too long." }, 413);
   }
+  if (steps.some((step) => !step || typeof step !== "object" || Array.isArray(step))) {
+    return json({ ok: false, message: "Invalid employee steps." }, 400);
+  }
   if (body.schedule != null && (typeof body.schedule !== "object" || Array.isArray(body.schedule))) {
     return json({ ok: false, message: "Invalid schedule details." }, 400);
   }

@@ -75,6 +75,7 @@ export async function PATCH(
   if (typeof body.description === "string" && body.description.length > 500) return json({ ok: false, message: "Employee description is too long." }, 413);
   if (typeof body.purpose === "string" && body.purpose.length > 500) return json({ ok: false, message: "Employee purpose is too long." }, 413);
   if (Array.isArray(body.steps) && body.steps.length > 100) return json({ ok: false, message: "Too many employee steps." }, 413);
+  if (Array.isArray(body.steps) && body.steps.some((step) => !step || typeof step !== "object" || Array.isArray(step))) return json({ ok: false, message: "Invalid employee steps." }, 400);
   if (body.schedule != null && (typeof body.schedule !== "object" || Array.isArray(body.schedule))) return json({ ok: false, message: "Invalid schedule details." }, 400);
 
   if (typeof body.status === "string" && !body.steps && !body.name) {
