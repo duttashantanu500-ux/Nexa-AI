@@ -25,3 +25,17 @@ test("employee builder connection cache is user-scoped and excludes inactive or 
   assert.match(builder, /!a\.isDisabled/);
   assert.doesNotMatch(builder, /if \(\/ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\/i\.test\(a\.status\)\)/);
 });
+
+
+test("employee builder and employee save endpoints bound and validate JSON request bodies", async () => {
+  const builder = await source("src/app/api/agent-builder/route.ts");
+  const create = await source("src/app/api/agents/route.ts");
+  const update = await source("src/app/api/agents/[id]/route.ts");
+  assert.match(builder, /maxBodyBytes = 64 \* 1024/);
+  assert.match(builder, /m\.content\.trim\(\)\.slice\(0, 4_000\)/);
+  assert.match(create, /maxBodyBytes = 256 \* 1024/);
+  assert.match(create, /steps\.length > 100/);
+  assert.match(create, /name\.length > 120/);
+  assert.match(update, /maxBodyBytes = 256 \* 1024/);
+  assert.match(update, /body\.steps\.length > 100/);
+});

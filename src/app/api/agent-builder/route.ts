@@ -63,7 +63,25 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
   try {
-    const body = await req.json().catch(() => ({}));
+    const maxBodyBytes = 64 * 1024;
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes) {
+      return NextResponse.json({ ok: false, message: "That request is too large." }, { status: 413 });
+    }
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > maxBodyBytes) {
+      return NextResponse.json({ ok: false, message: "That request is too large." }, { status: 413 });
+    }
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return NextResponse.json({ ok: false, message: "Invalid request." }, { status: 400 });
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ ok: false, message: "Invalid request." }, { status: 400 });
+    }
     const userId = auth.userId;
     const mode = body.mode === "edit" ? "edit" : "create";
     const existingAgent =

@@ -57,12 +57,25 @@ export async function PATCH(
   if ("error" in auth) return auth.error;
   const { id } = await ctx.params;
 
-  let body: Record<string, unknown> = {};
+  const maxBodyBytes = 256 * 1024;
+  const declaredLength = Number(req.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes) return json({ ok: false, message: "Request is too large." }, 413);
+  const rawBody = await req.text();
+  if (new TextEncoder().encode(rawBody).byteLength > maxBodyBytes) return json({ ok: false, message: "Request is too large." }, 413);
+  let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    const parsed: unknown = rawBody ? JSON.parse(rawBody) : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json({ ok: false, message: "Invalid request." }, 400);
+    body = parsed as Record<string, unknown>;
   } catch {
     return json({ ok: false, message: "Invalid JSON." }, 400);
   }
+
+  if (typeof body.name === "string" && body.name.length > 120) return json({ ok: false, message: "Employee name is too long." }, 413);
+  if (typeof body.description === "string" && body.description.length > 500) return json({ ok: false, message: "Employee description is too long." }, 413);
+  if (typeof body.purpose === "string" && body.purpose.length > 500) return json({ ok: false, message: "Employee purpose is too long." }, 413);
+  if (Array.isArray(body.steps) && body.steps.length > 100) return json({ ok: false, message: "Too many employee steps." }, 413);
+  if (body.schedule != null && (typeof body.schedule !== "object" || Array.isArray(body.schedule))) return json({ ok: false, message: "Invalid schedule details." }, 400);
 
   if (typeof body.status === "string" && !body.steps && !body.name) {
     const ok = await setAgentStatusForUser(id, auth.userId, body.status);
