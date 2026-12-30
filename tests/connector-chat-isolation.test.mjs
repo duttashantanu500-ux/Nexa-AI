@@ -89,4 +89,7 @@ test("AI Team chat excludes inactive connector statuses", async () => {
   assert.match(chat, /function isActive\(status: string\): boolean/);
   assert.match(chat, /\^\(ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\)\$/);
   assert.doesNotMatch(chat, /return \/ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\//);
+  assert.match(chat, /isActive\(a\.status\) && !a\.isDisabled/);
+  const helper = await source("src/lib/composio/chatTools.ts");
+  assert.match(helper, /isDisabled\?: boolean/);
 });
