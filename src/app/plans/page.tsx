@@ -9,27 +9,23 @@ import { getSupabase } from "@/lib/supabase";
 import { startProCheckout } from "@/lib/clientBilling";
 
 const FREE = [
-  "Up to 3 AI employees",
+  "Private chat per connected app",
   "Up to 5 app connections",
+  "60 chat messages every 6 hours",
   "100 work runs/month",
-  "5,000 chat messages/month",
-  "Vault 500 MB",
-  "Scheduling",
-  "AI Employee Builder",
-  "Work history",
+  "In-chat connect & disconnect",
+  "Approvals for write actions",
+  "Work history on Activity",
 ];
 
 const PRO = [
-  "Up to 20 AI employees",
+  "Everything in Free",
   "Unlimited app connection slots",
+  "250 chat messages every 3 hours",
   "1,000 work runs/month",
-  "200,000 chat messages/month",
-  "Vault 5 GB",
-  "Scheduling",
-  "AI Employee Builder",
-  "Work history",
-  "Advanced workflow options",
   "Priority execution",
+  "Advanced workflow options",
+  "Faster chat-limit refreshes",
 ];
 
 export default function PlansPage() {
@@ -66,14 +62,11 @@ export default function PlansPage() {
   const upgrade = async () => {
     setBusy(true);
     setMsg("");
-    // Always attempt checkout with live Supabase session first.
-    // Do not gate only on local operator state (can lag after login).
     const r = await startProCheckout();
     setBusy(false);
     if (!r.ok || !r.checkoutUrl) {
-      const m = ("message" in r ? r.message : "Could not start checkout.");
+      const m = "message" in r ? r.message : "Could not start checkout.";
       if (/sign in/i.test(m)) {
-        // Only redirect when there truly is no session
         router.push("/login?next=/plans");
         return;
       }
@@ -91,7 +84,7 @@ export default function PlansPage() {
             Plans
           </h1>
           <p className="mt-2 text-sm text-zinc-500">
-            Simple pricing. Start free. Upgrade when you need more capacity.
+            Capacity for app chats. Free refreshes every 6 hours · Pro every 3 hours.
           </p>
         </div>
 
