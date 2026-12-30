@@ -145,14 +145,15 @@ export async function POST(req: NextRequest) {
         .map((m: any) => ({
           team_id: team.id,
           user_id: userId,
-          employee_id: String(m.employeeId || m.employee_id || ""),
-          role_label: String(m.roleLabel || m.role_label || ""),
-          responsibilities: String(m.responsibilities || ""),
+          employee_id: String(m.employeeId || m.employee_id || "").trim().slice(0, 128),
+          role_label: String(m.roleLabel || m.role_label || "").trim().slice(0, 120),
+          responsibilities: String(m.responsibilities || "").trim().slice(0, 1_000),
         }))
         .filter((r: any) => r.employee_id);
+      const uniqueRows = [...new Map(rows.map((row: { employee_id: string }) => [row.employee_id, row])).values()];
 
-      if (rows.length) {
-        const employeeIds = [...new Set(rows.map((row: { employee_id: string }) => row.employee_id))];
+      if (uniqueRows.length) {
+        const employeeIds = uniqueRows.map((row: { employee_id: string }) => row.employee_id);
         const { data: ownedAgents, error: agentsError } = await sb
           .from("nexa_agents")
           .select("id")
@@ -165,7 +166,7 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
-        const { error: membersError } = await sb.from("nexa_team_members").insert(rows);
+        const { error: membersError } = await sb.from("nexa_team_members").insert(uniqueRows);
         if (membersError) {
           console.error("[teams:members]", membersError.code, membersError.message);
           await sb.from("nexa_teams").delete().eq("id", team.id).eq("user_id", userId);
