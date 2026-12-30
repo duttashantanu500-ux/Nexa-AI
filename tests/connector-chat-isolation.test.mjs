@@ -83,3 +83,10 @@ test("automatic connector reads reject all mutating provider action families", a
   assert.match(route, /!isMutatingToolSlug\(x\.slug\)/);
   assert.match(route, /!isMutatingToolSlug\(fallback\.slug\)/);
 });
+
+test("AI Team chat excludes inactive connector statuses", async () => {
+  const chat = await source("src/components/WorkforceChat.tsx");
+  assert.match(chat, /function isActive\(status: string\): boolean/);
+  assert.match(chat, /\^\(ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\)\$/);
+  assert.doesNotMatch(chat, /return \/ACTIVE\|CONNECTED\|SUCCESS\|ENABLED\//);
+});
