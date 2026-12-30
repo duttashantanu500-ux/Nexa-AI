@@ -6,6 +6,7 @@ import {
   upsertServerMission,
 } from "@/lib/serverMissions";
 import { computeNextRun, ScheduleCadence } from "@/lib/schedules";
+import { readBoundedJsonObject } from "@/lib/readBoundedJson";
 
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
@@ -22,18 +23,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
-    const {
-      id,
-      title,
-      goal,
-      plan,
-      researchQuery,
-      scheduleCadence,
-      runNow = true,
-    } = body;
+    const parsed = await readBoundedJsonObject(req, 64 * 1024);
+    if (!parsed.ok) return NextResponse.json({ ok: false, error: parsed.message }, { status: parsed.status });
+    const body = parsed.body;
+    const id = typeof body.id === "string" ? body.id.trim() : "";
+    const goal = typeof body.goal === "string" ? body.goal.trim() : "";
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const plan = Array.isArray(body.plan) ? body.plan.slice(0, 100) : [];
+    const researchQuery = typeof body.researchQuery === "string" ? body.researchQuery.trim().slice(0, 2_000) : "";
+    const scheduleCadence = typeof body.scheduleCadence === "string" ? body.scheduleCadence : null;
+    const runNow = body.runNow !== false;
 
-    if (!id || !goal) {
+    if (!id || id.length > 128 || !goal || goal.length > 2_000) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
 
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     const up = await upsertServerMission({
       id,
       user_id: auth.userId,
-      title: title || goal.slice(0, 48),
+      title: (title || goal.slice(0, 48)).slice(0, 120),
       goal,
       status: runNow ? "ready" : "ready",
       progress: 0,

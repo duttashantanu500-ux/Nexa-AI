@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { loadLiveAccountOptions } from "@/lib/agentBuilder/liveAccountOptions";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { readBoundedJsonObject } from "@/lib/readBoundedJson";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -38,7 +39,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) return auth.error;
-  const body = await req.json().catch(() => ({}));
+  const parsed = await readBoundedJsonObject(req, 4 * 1024);
+  if (!parsed.ok) return NextResponse.json({ ok: false, message: parsed.message, options: null }, { status: parsed.status });
   const userId = auth.userId;
   if (!userId) {
     return NextResponse.json(

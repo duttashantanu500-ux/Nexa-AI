@@ -754,3 +754,23 @@ test("legacy connector execution endpoints bound JSON payloads and use exact act
     assert.match(route, /readBoundedJsonObject\(req/);
   }
 });
+
+
+test("MCP, mission and connection-management endpoints use bounded JSON parsing", async () => {
+  const helper = await source("src/lib/readBoundedJson.ts");
+  assert.match(helper, /maxBytes = 32 \* 1024/);
+  for (const path of [
+    "src/app/api/connections/mcp/execute/route.ts",
+    "src/app/api/connections/mcp/approve/route.ts",
+    "src/app/api/connections/mcp/disconnect/route.ts",
+    "src/app/api/connections/live-options/route.ts",
+    "src/app/api/missions/plan/route.ts",
+    "src/app/api/missions/execute/route.ts",
+    "src/app/api/missions/queue/route.ts",
+    "src/app/api/composio/connect/route.ts",
+    "src/app/api/composio/disconnect/route.ts",
+  ]) {
+    const route = await source(path);
+    assert.match(route, /readBoundedJsonObject\(req/);
+  }
+});
