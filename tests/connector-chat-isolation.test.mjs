@@ -139,3 +139,21 @@ test("connector execution validates bounded request bodies before parsing", asyn
   assert.match(route, /message\.length > 8_000/);
   assert.match(route, /Use the stored, owner-scoped plan arguments/);
 });
+
+
+test("AI chat bounds streamed payloads and rejects excess attachments", async () => {
+  const route = await source("src/app/api/nexa/chat/route.ts");
+  assert.match(route, /const maxRequestBytes = 11 \* 1024 \* 1024/);
+  assert.match(route, /new TextEncoder\(\)\.encode\(rawBody\)\.byteLength > maxRequestBytes/);
+  assert.match(route, /body\.images\.length > 3/);
+  assert.match(route, /message\.length > 8_000/);
+});
+
+test("app resolution cannot trust client-supplied connected app slugs", async () => {
+  const route = await source("src/app/api/nexa/resolve-app/route.ts");
+  assert.match(route, /Connected-app context must come from the authenticated account/);
+  assert.match(route, /let connectedSlugs: string\[\] = \[\]/);
+  assert.match(route, /listUserAccounts\(userId\)/);
+  assert.doesNotMatch(route, /body\.connectedSlugs/);
+  assert.match(route, /new TextEncoder\(\)\.encode\(rawBody\)\.byteLength > 16 \* 1024/);
+});
