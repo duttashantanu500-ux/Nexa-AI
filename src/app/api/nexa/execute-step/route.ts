@@ -201,12 +201,7 @@ export async function POST(req: NextRequest) {
           status: "failed",
           error: "Instagram DM recipient could not be verified in an existing conversation.",
         });
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "partial",
-          error: "The Instagram recipient could not be verified. No message was sent.",
-        });
+        await syncLinkedTeamTask({ taskId, userId: auth.userId });
         return NextResponse.json(
           { ok: false, error: "I couldn't verify this recipient in your existing Instagram conversations. Open your conversations and use the recipient ID shown there. No DM was sent." },
           { status: 403 }
@@ -231,7 +226,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await updateTaskStatus({ taskId, userId: auth.userId, status: "running" });
+    await syncLinkedTeamTask({ taskId, userId: auth.userId });
 
     const result = await executeComposioTool({
       toolSlug,
