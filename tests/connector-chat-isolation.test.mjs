@@ -113,7 +113,7 @@ test("task execution requires approval for broad provider write-action families"
 test("Instagram container ID extraction accepts numeric IDs instead of escaped digit text", async () => {
   const store = await source("src/lib/nexa/taskStore.ts");
   assert.match(store, /\^\\d\{8,30\}\$/);
-  const isContainerId = (value) => /^\\d{8,30}$/.test(value);
+  const isContainerId = (value) => /^[0-9]{8,30}$/.test(value);
   assert.equal(isContainerId("1798612138896"), true);
   assert.equal(isContainerId("1234567"), false);
   assert.equal(isContainerId("12345678x"), false);
