@@ -227,6 +227,7 @@ test("multi-step task status is derived from every persisted step, not one succe
   assert.match(store, /steps\.every\(\(step\) => step\.status === "completed" && step\.verified === true\)/);
   assert.match(executor, /await syncLinkedTeamTask\(\{ taskId, userId: auth\.userId \}\)/);
   assert.doesNotMatch(executor, /isDataFormsConnector\(toolkit\).*verified\.status === "completed"/);
+  assert.doesNotMatch(executor, /updateTaskStatus/);
 });
 
 

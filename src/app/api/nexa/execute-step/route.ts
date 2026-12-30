@@ -9,7 +9,7 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps, getInstagramContainerIdFromPreviousStep, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
+import { claimTaskStep, updateStepResult, isWriteToolSlug, recoverInterruptedTaskSteps, getInstagramContainerIdFromPreviousStep, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -269,50 +269,9 @@ export async function POST(req: NextRequest) {
       }, { status: 409 });
     }
 
-    if (toolkit === "instagram" && verified.status === "completed") {
-      if (toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA") {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "waiting_approval",
-          resultSummary: "Photo prepared. Approve the next step to publish it.",
-        });
-      } else if (toolSlug === "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH") {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "completed",
-          resultSummary: "Instagram photo published and verified.",
-        });
-      } else if (isWriteToolSlug(toolSlug)) {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "completed",
-          resultSummary: safeSummary,
-        });
-      }
-    }
-
     await syncLinkedTeamTask({ taskId, userId: auth.userId });
 
     if (!result.ok || verified.status === "failed") {
-      if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isCustomerSupportConnector(toolkit) || isEcommerceConnector(toolkit) || isDataFormsConnector(toolkit)) {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "partial",
-          error: "The connected app action did not complete. Review the step before retrying.",
-        });
-      }
-      if (toolkit === "instagram") {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "partial",
-          error: "The Instagram action did not complete. Review the step before retrying.",
-        });
-      }
       let error = safeSummary;
       if (
         toolkit === "instagram" &&
