@@ -294,15 +294,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if ((isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isProductivityConnector(toolkit) || isCommunicationConnector(toolkit) || isMarketingConnector(toolkit) || isCustomerSupportConnector(toolkit) || isEcommerceConnector(toolkit) || isDataFormsConnector(toolkit)) && verified.status === "completed") {
-      await updateTaskStatus({
-        taskId,
-        userId: auth.userId,
-        status: "completed",
-        resultSummary: safeSummary,
-      });
-    }
-
     await syncLinkedTeamTask({ taskId, userId: auth.userId });
 
     if (!result.ok || verified.status === "failed") {

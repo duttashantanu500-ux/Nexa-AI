@@ -219,3 +219,13 @@ test("late provider results cannot overwrite recovered interrupted task steps", 
   assert.match(executor, /needsManualVerification: true/);
   assert.match(executor, /Check the destination app and refresh Activity before retrying/);
 });
+
+
+test("multi-step task status is derived from every persisted step, not one successful connector action", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  const executor = await source("src/app/api/nexa/execute-step/route.ts");
+  assert.match(store, /const allTerminal = states\.every/);
+  assert.match(store, /steps\.every\(\(step\) => step\.status === "completed" && step\.verified === true\)/);
+  assert.match(executor, /await syncLinkedTeamTask\(\{ taskId, userId: auth\.userId \}\)/);
+  assert.doesNotMatch(executor, /isDataFormsConnector\(toolkit\).*verified\.status === "completed"/);
+});
