@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { buildPlan, executeResearchMission } from "@/lib/agentEngine";
+import type { BusinessContext } from "@/types";
 import { readBoundedJsonObject } from "@/lib/readBoundedJson";
 
 export const maxDuration = 60;
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Always rebuild plan from goal so requirements stay mission-specific
-    const businessContext = body.businessContext && typeof body.businessContext === "object" && !Array.isArray(body.businessContext) ? body.businessContext : null;
+    const businessContext = body.businessContext && typeof body.businessContext === "object" && !Array.isArray(body.businessContext) ? body.businessContext as BusinessContext : null;
     const plan = buildPlan(goal, businessContext);
     const requestedPages = Number(body.maxPages);
     const maxPages = Number.isFinite(requestedPages) ? Math.max(1, Math.min(10, Math.trunc(requestedPages))) : 8;
