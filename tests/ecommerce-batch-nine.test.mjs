@@ -73,7 +73,10 @@ test("e-commerce writes require approval, previews and safe reads", async () => 
   assert.ok(read.includes("isEcommerceConnector(match.toolkit)"));
   assert.ok(read.includes("getEcommerceAction(message) !== \"read\""));
   assert.ok(read.includes("scoreEcommerceTool(match.toolkit, message, b)"));
-  assert.ok(exec.includes("isEcommerceConnector(toolkit)"));
+  assert.ok(exec.includes("const stepSaved = await updateStepResult"));
+  assert.ok(exec.includes("await syncLinkedTeamTask"));
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.ok(store.includes('steps.every((step) => step.status === "completed" && step.verified === true)'));
 });
 
 test("e-commerce draft-only requests stay out of provider write actions", async () => {

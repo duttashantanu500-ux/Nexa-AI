@@ -374,7 +374,7 @@ test("task and step result mutations are scoped to the authenticated owner", asy
   assert.match(taskUpdater, /\.eq\("user_id", params\.userId\)/);
   assert.match(stepUpdater, /userId: string/);
   assert.match(stepUpdater, /\.eq\("user_id", params\.userId\)/);
-  assert.match(executor, /updateTaskStatus\(\{ taskId, userId: auth\.userId/);
+  assert.match(executor, /syncLinkedTeamTask\(\{ taskId, userId: auth\.userId/);
   assert.match(executor, /updateStepResult\(\{ taskId, userId: auth\.userId/);
 });
 
