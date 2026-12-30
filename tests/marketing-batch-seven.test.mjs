@@ -77,7 +77,7 @@ test("marketing reads are safe and task status follows verified provider results
   const read = await source("src/app/api/nexa/read-app/route.ts");
   const exec = await source("src/app/api/nexa/execute-step/route.ts");
   const store = await source("src/lib/nexa/taskStore.ts");
-  assert.ok(read.includes("isMarketingConnector(match.toolkit) && (match.toolkit !== "hubspot" || isHubSpotMarketingIntent(message))"));
+  assert.ok(read.includes('isMarketingConnector(match.toolkit) && (match.toolkit !== "hubspot" || isHubSpotMarketingIntent(message))'));
   assert.ok(exec.includes("const stepSaved = await updateStepResult"));
   assert.ok(exec.includes("await syncLinkedTeamTask"));
   assert.ok(store.includes('steps.every((step) => step.status === "completed" && step.verified === true)'));
