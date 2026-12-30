@@ -30,11 +30,16 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+/** Treat every mutating provider action as unsafe on the automatic read path. */
+function isMutatingToolSlug(slug: string): boolean {
+  return /(?:^|[_-])(send|create|post|delete|update|write|publish|invite|revoke|upload|archive|restore|share|unshare|move|rename|edit|modify|comment|reply|schedule|queue|approve|reject|enable|disable|remove|add|insert|execute|run)(?:$|[_-])/i.test(slug);
+}
+
 /** Prefer safe read tools; hard-reject write-looking slugs. */
 function scoreReadTool(slug: string, name: string, text: string): number {
   const blob = `${slug} ${name}`.toLowerCase();
   let score = 0;
-  if (/send|create|post|delete|update|write|publish|invite|revoke|upload/i.test(blob))
+  if (isMutatingToolSlug(slug) || isMutatingToolSlug(name.replace(/\s+/g, "_")))
     return -100;
   if (/list|fetch|get|search|read|find|query|retrieve|show/i.test(blob)) score += 10;
   if (/profile|assistant|cse|admin|settings|watch|batch|label/i.test(blob))
@@ -504,7 +509,7 @@ export async function POST(req: NextRequest) {
         toolSlug = best.slug;
       } else if (ranked.length) {
         const safe = ranked.find(
-          (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
+          (x) => !isMutatingToolSlug(x.slug)
         );
         if (safe) toolSlug = safe.slug;
       }
@@ -522,7 +527,7 @@ export async function POST(req: NextRequest) {
         toolSlug = best.slug;
       } else if (ranked.length) {
         const safe = ranked.find(
-          (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
+          (x) => !isMutatingToolSlug(x.slug)
         );
         if (safe) toolSlug = safe.slug;
       }
@@ -530,7 +535,7 @@ export async function POST(req: NextRequest) {
 
     if (!toolSlug) {
       const fallback = getReadFallback(match.toolkit);
-      if (fallback && !/send|create|post|delete|update|write|publish|invite/i.test(fallback.slug)) {
+      if (fallback && !isMutatingToolSlug(fallback.slug)) {
         toolSlug = fallback.slug;
       }
     }
@@ -542,7 +547,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (/SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE/i.test(toolSlug)) {
+    if (isMutatingToolSlug(toolSlug)) {
       return NextResponse.json(
         {
           ok: false,
