@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 
 test("standalone hiring routes redirect to the AI Team chat", async () => {
-  const hire = await readFile("src/app/hire/page.tsx", "utf8");
+  await assert.rejects(access("src/app/hire/page.tsx"), { code: "ENOENT" });
   const create = await readFile("src/app/agents/new/page.tsx", "utf8");
-  assert.match(hire, /redirect\(["\']\/agents["\']\)/);
   assert.match(create, /redirect\(["\']\/agents["\']\)/);
 });
 
