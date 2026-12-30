@@ -63,3 +63,19 @@ test("explicit read-only wording overrides negated write verbs in connector chat
   assert.match(page, /const explicitReadRequest = explicitReadOnly/);
   assert.match(page, /readIntent = explicitReadRequest \\|\\|/);
 });
+
+test("automatic connector reads reject all mutating provider action families", async () => {
+  const route = await source("src/app/api/nexa/read-app/route.ts");
+  assert.match(route, /function isMutatingToolSlug/);
+  for (const action of [
+    "send", "create", "post", "delete", "update", "write", "publish",
+    "invite", "revoke", "upload", "archive", "restore", "share", "move",
+    "rename", "edit", "modify", "comment", "reply", "schedule", "queue",
+    "approve", "reject", "enable", "disable", "remove", "insert", "execute",
+  ]) {
+    assert.ok(route.includes(action), `missing mutating action guard: ${action}`);
+  }
+  assert.match(route, /if \(isMutatingToolSlug\(toolSlug\)\)/);
+  assert.match(route, /!isMutatingToolSlug\(x\.slug\)/);
+  assert.match(route, /!isMutatingToolSlug\(fallback\.slug\)/);
+});
