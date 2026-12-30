@@ -1,66 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  classifyWorkforceMessage,
-  type WorkforceContext,
-} from "@/lib/workforceIntent";
-import { loadOperatorState } from "@/lib/operatorStore";
-import { listComposioConnections } from "@/lib/composio/chatTools";
-import { getSupabase } from "@/lib/supabase";
 import { authHeaders } from "@/lib/authHeaders";
 import { clearBillingCache } from "@/lib/clientBilling";
 
 type Line = { role: "user" | "assistant"; content: string };
-type ConnAccount = { id: string; toolkit: string; status: string; isDisabled?: boolean };
-type PendingPlanStep = {
-  toolkit: string;
-  toolSlug: string;
-  title: string;
-  args?: Record<string, unknown>;
-  stepIndex: number;
-  requiresApproval?: boolean;
-};
-
-function friendlyAppName(raw: string): string {
-  const s = String(raw || "").trim();
-  if (!s) return "app";
-  const map: Record<string, string> = {
-    gmail: "Gmail", slack: "Slack", notion: "Notion", hubspot: "HubSpot",
-    github: "GitHub", googledrive: "Google Drive", googlecalendar: "Google Calendar",
-    googlesheets: "Google Sheets", googledocs: "Google Docs", outlook: "Outlook",
-    discord: "Discord", linear: "Linear", asana: "Asana", trello: "Trello",
-    jira: "Jira", buffer: "Buffer", twitter: "X", linkedin: "LinkedIn",
-    airtable: "Airtable", youtube: "YouTube", shopify: "Shopify",
-    salesforce: "Salesforce", stripe: "Stripe", zendesk: "Zendesk",
-    figma: "Figma", clickup: "ClickUp", monday: "Monday",
-  };
-  const key = s.toLowerCase().replace(/\s+/g, "");
-  if (map[key]) return map[key];
-  return s.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function isActive(status: string): boolean {
-  return /^(ACTIVE|CONNECTED|SUCCESS|ENABLED)$/i.test(String(status || "").trim());
-}
-
-function looksMultiStep(text: string): boolean {
-  const t = text.toLowerCase();
-  if (
-    /\b(hire|create|build|make|set up|setup|add)\b.*\b(employee|assistant|teammate|worker|role)\b/i.test(t) ||
-    /\b(ai employee|new employee|hiring desk)\b/i.test(t) ||
-    /\b(social media manager|sales manager|research analyst|customer support)\b/i.test(t)
-  ) {
-    return false;
-  }
-  if (/\b(then|after that|and then|followed by)\b/.test(t)) return true;
-  if ((t.match(/\b(and|also)\b/g) || []).length >= 2) return true;
-  if (/\b(check|list|get).+\b(add|create|send|post|research)\b/.test(t)) return true;
-  if (/\b(lead|customer|crm|follow.?up|pipeline)\b/.test(t)) return true;
-  return false;
-}
-
 function deriveHireProfile(text: string): { name: string; description: string; purpose: string } {
   const t = text.trim().replace(/\s+/g, " ");
   const roleMatch =
@@ -98,13 +43,6 @@ function isHireRequest(text: string): boolean {
   return false;
 }
 
-function softError(msg: string): string {
-  const m = String(msg || "");
-  if (/COMPOSIO|API_KEY|not configured/i.test(m)) return "App connections aren’t available right now. Try again later.";
-  if (/not connected|no connected/i.test(m)) return "That app isn’t connected. Open Connections to link it.";
-  return m.replace(/\bComposio\b/gi, "").replace(/\bOAuth\b/gi, "").replace(/\s{2,}/g, " ").trim() || "Something went wrong. Try again.";
-}
-
 function hireLimitMessage(data: {
   message?: string;
   maxAgents?: number;
@@ -121,41 +59,9 @@ function hireLimitMessage(data: {
   return `${base}${used}\n\nArchive an employee on the AI Team page, or upgrade to Pro for more seats.`;
 }
 
-async function groundedReply(text: string, ctx: WorkforceContext, history: Line[]): Promise<string | null> {
-  try {
-    const headers = await authHeaders({ "Content-Type": "application/json" });
-    const res = await fetch("/api/nexa/chat", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        message: text,
-        userName: ctx.userName,
-        agentNames: ctx.agentNames,
-        connectedLabels: ctx.connectedLabels,
-        connectionUsed: ctx.connectionUsed,
-        connectionLimit: ctx.connectionLimit,
-        recentRunCount: ctx.recentRunCount,
-        failedRunCount: ctx.failedRunCount,
-        history: history.slice(-6).map((l) => ({ role: l.role, content: l.content })),
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (data.ok && typeof data.message === "string" && data.message.trim()) return data.message.trim();
-  } catch { /* */ }
-  return null;
-}
-
 export function WorkforceChat({
-  agentNames = [],
-  agentIdsByName = {},
-  recentRunCount = 0,
-  failedRunCount = 0,
   onEmployeeCreated,
 }: {
-  agentNames?: string[];
-  agentIdsByName?: Record<string, string>;
-  recentRunCount?: number;
-  failedRunCount?: number;
   onEmployeeCreated?: () => void | Promise<void>;
 }) {
   const router = useRouter();
@@ -164,130 +70,11 @@ export function WorkforceChat({
   const [busy, setBusy] = useState(false);
   const sendLockRef = useRef(false);
   const navigationPendingRef = useRef(false);
-  const [accounts, setAccounts] = useState<ConnAccount[]>([]);
-  const [used, setUsed] = useState(0);
-  const [limit, setLimit] = useState(5);
-  const [pendingSteps, setPendingSteps] = useState<PendingPlanStep[]>([]);
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-
-  const refreshConnections = useCallback(async () => {
-    const s = loadOperatorState();
-    const userId = s.user?.id || "";
-    if (!userId) return;
-    const listed = await listComposioConnections(userId);
-    const active = listed.accounts.filter((a) => isActive(a.status) && !a.isDisabled);
-    setAccounts(active);
-    setUsed(listed.used);
-    setLimit(listed.limit == null || listed.limit === undefined ? 5 : Number(listed.limit) || 5);
-  }, []);
-
-  useEffect(() => { void refreshConnections(); }, [refreshConnections]);
-
-  const ctx: WorkforceContext = useMemo(() => {
-    const s = loadOperatorState();
-    const labels = accounts.map((a) => friendlyAppName(a.toolkit));
-    const slugs = accounts.map((a) => a.toolkit.toLowerCase());
-    return {
-      userName: s.user?.name || undefined,
-      agentNames,
-      agentIdsByName,
-      recentRunCount,
-      failedRunCount,
-      connectedLabels: labels,
-      connectedSlugs: slugs,
-      connectionUsed: used,
-      connectionLimit: limit,
-    };
-  }, [agentNames, agentIdsByName, recentRunCount, failedRunCount, accounts, used, limit]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [lines, busy]);
-
-  const requestPlan = async (text: string) => {
-    const supabase = getSupabase();
-    const { data: sessionData } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
-    const accessToken = sessionData.session?.access_token;
-    if (!accessToken) {
-      setLines((prev) => [...prev, { role: "assistant", content: "Please sign in again to create a plan." }]);
-      return;
-    }
-    const res = await fetch("/api/nexa/plan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ message: text, connectedSlugs: accounts.map((a) => a.toolkit) }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!data.ok) {
-      setLines((prev) => [...prev, { role: "assistant", content: data.error || "Could not build a plan." }]);
-      return;
-    }
-    const taskId = data.taskId ? String(data.taskId) : null;
-    setActiveTaskId(taskId);
-    const steps = Array.isArray(data.plan?.steps) ? data.plan.steps : [];
-    const runnable: PendingPlanStep[] = [];
-    steps.forEach((st: any, idx: number) => {
-      if (st && st.toolSlug) {
-        runnable.push({
-          toolkit: String(st.toolkit || ""),
-          toolSlug: String(st.toolSlug || ""),
-          title: String(st.title || st.toolSlug || "step"),
-          args: st.args && typeof st.args === "object" ? st.args : {},
-          stepIndex: idx,
-          requiresApproval: Boolean(st.requiresApproval) || !st.readOnly || /SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|ARCHIVE|PATCH/i.test(String(st.toolSlug)),
-        });
-      }
-    });
-    setPendingSteps(runnable);
-    setLines((prev) => [...prev, { role: "assistant", content: String(data.message || "Plan ready.") }]);
-  };
-
-  const runPendingPlan = async () => {
-    if (!pendingSteps.length) {
-      setLines((prev) => [...prev, { role: "assistant", content: "No pending plan steps. Describe the work first." }]);
-      return;
-    }
-    const s = loadOperatorState();
-    const userId = s.user?.id || "";
-    if (!userId) {
-      setLines((prev) => [...prev, { role: "assistant", content: "Sign in required." }]);
-      return;
-    }
-    const steps = [...pendingSteps];
-    const taskId = activeTaskId;
-    setPendingSteps([]);
-    for (const step of steps) {
-      const label = friendlyAppName(step.toolkit);
-      if (step.requiresApproval) {
-        setLines((prev) => [...prev, { role: "assistant", content: `${label} — this step needs your approval. Review it in Activity.` }]);
-        continue;
-      }
-      try {
-        const headers = await authHeaders({ "Content-Type": "application/json" });
-        const res = await fetch("/api/nexa/execute-step", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            userId,
-            toolkit: step.toolkit,
-            toolSlug: step.toolSlug,
-            arguments: step.args || {},
-            taskId: taskId || undefined,
-            stepIndex: step.stepIndex,
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (data.ok) {
-          setLines((prev) => [...prev, { role: "assistant", content: `${label}: ${data.formatted || data.summary || "Done."}` }]);
-        } else {
-          setLines((prev) => [...prev, { role: "assistant", content: `${label}: ${softError(String(data.error || "Failed"))}` }]);
-        }
-      } catch {
-        setLines((prev) => [...prev, { role: "assistant", content: `${label}: Could not reach execution service.` }]);
-      }
-    }
-  };
 
   const send = async () => {
     const text = input.trim();
@@ -297,12 +84,6 @@ export function WorkforceChat({
     setLines((prev) => [...prev, { role: "user", content: text }]);
     setBusy(true);
     try {
-      if (/^(run it|run the plan|execute plan|go ahead|do it|approve|approve and run it|approve and execute|approve then run|yes|confirm)$/i.test(text.trim())) {
-        await runPendingPlan();
-
-        return;
-      }
-
       const hireFirst = isHireRequest(text);
       if (hireFirst) {
         try {
@@ -330,7 +111,7 @@ export function WorkforceChat({
                 content: `Hired **${profile.name}**. They’re on your AI Team with this brief:\n${profile.description}\n\nOpen them anytime to assign work.`,
               },
             ]);
-            try { await onEmployeeCreated?.(); } catch { /* */ }
+            try { void Promise.resolve(onEmployeeCreated?.()).catch(() => undefined); } catch { /* */ }
             navigationPendingRef.current = true;
             router.push(`/agents/${data.id}`);
 
@@ -406,84 +187,6 @@ export function WorkforceChat({
         setLines((prev) => [...prev, { role: "assistant", content: "Could not create your employee right now. Please try again." }]);
       }
       return;
-      if (looksMultiStep(text)) {
-        await requestPlan(text);
-
-        return;
-      }
-
-      const result = classifyWorkforceMessage(text, ctx);
-
-      if (result.intent === "hire") {
-        try {
-          const profile = deriveHireProfile(text);
-          const headers = await authHeaders({ "Content-Type": "application/json" });
-          const res = await fetch("/api/agents", {
-            method: "POST",
-            headers,
-            body: JSON.stringify({
-              name: profile.name,
-              description: profile.description,
-              purpose: profile.purpose,
-              status: "active",
-              steps: [],
-            }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (data.ok && data.id) {
-            try {
-              sessionStorage.setItem(
-                `nexa_hire_hint:${data.id}`,
-                result.hireHint || text
-              );
-            } catch { /* */ }
-            try { clearBillingCache(); } catch { /* */ }
-            setLines((prev) => [
-              ...prev,
-              {
-                role: "assistant",
-                content: `Hired **${profile.name}**. They’re on your AI Team.\n\nOpen them anytime to assign work.`,
-              },
-            ]);
-            try { await onEmployeeCreated?.(); } catch { /* */ }
-            navigationPendingRef.current = true;
-            router.push(`/agents/${data.id}`);
-
-            return;
-          }
-          if (data.limitReached || res.status === 403) {
-            setLines((prev) => [
-              ...prev,
-              { role: "assistant", content: hireLimitMessage(data) },
-            ]);
-            router.push("/settings#plan");
-
-            return;
-          }
-        } catch { /* fall through */ }
-        setLines((prev) => [...prev, { role: "assistant", content: result.message || "Describe the employee you want to create." }]);
-
-        return;
-      }
-
-      if (result.intent === "app_operation" && result.toolkit) {
-        await requestPlan(text);
-
-        return;
-      }
-
-      if (result.navigateTo) {
-        setLines((prev) => [...prev, { role: "assistant", content: result.message }]);
-        router.push(result.navigateTo!);
-
-        return;
-      }
-
-      const grounded = await groundedReply(text, ctx, lines);
-      setLines((prev) => [
-        ...prev,
-        { role: "assistant", content: grounded || result.message || "How can I help with your AI team?" },
-      ]);
     } catch {
       setLines((prev) => [...prev, { role: "assistant", content: "Something went wrong. Please try again." }]);
     } finally {

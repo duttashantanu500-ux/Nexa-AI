@@ -22,3 +22,13 @@ test("workforce chat navigates immediately without artificial route timers", asy
   assert.doesNotMatch(chat, /setTimeout\s*\(/);
   assert.doesNotMatch(chat, /\/agents\/new|Hiring Desk/);
 });
+
+test("AI Team chat creates a reusable employee and navigates without waiting for refresh", async () => {
+  const chat = await readFile("src/components/WorkforceChat.tsx", "utf8");
+  assert.match(chat, /fetch\("\/api\/agents"/);
+  assert.ok(chat.includes("nexa_hire_hint:"));
+  assert.match(chat, /router\.push\(/);
+  assert.match(chat, /void Promise\.resolve\(onEmployeeCreated\?\.\(\)\)/);
+  assert.doesNotMatch(chat, /\/api\/nexa\/plan|\/api\/nexa\/execute-step/);
+  assert.doesNotMatch(chat, /looksMultiStep|classifyWorkforceMessage|runPendingPlan/);
+});
