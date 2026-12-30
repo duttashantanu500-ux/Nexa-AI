@@ -127,9 +127,9 @@ export async function updateStepResult(params: {
   resultSummary?: string;
   error?: string;
   verified?: boolean;
-}): Promise<void> {
+}): Promise<boolean> {
   const sb = adminDb();
-  if (!sb || !params.taskId || !params.userId) return;
+  if (!sb || !params.taskId || !params.userId) return false;
   try {
     const patch: Record<string, unknown> = {
       status: params.status,
@@ -148,14 +148,20 @@ export async function updateStepResult(params: {
     ) {
       patch.finished_at = new Date().toISOString();
     }
-    await sb
+    // Compare-and-set: an interrupted step may have been recovered while the
+    // provider call was still in flight. Never overwrite that recovery result.
+    const { data, error } = await sb
       .from("nexa_task_steps")
       .update(patch)
       .eq("task_id", params.taskId)
       .eq("step_index", params.stepIndex)
-      .eq("user_id", params.userId);
+      .eq("user_id", params.userId)
+      .eq("status", "running")
+      .select("id")
+      .maybeSingle();
+    return !error && Boolean(data?.id);
   } catch {
-    /* */
+    return false;
   }
 }
 
