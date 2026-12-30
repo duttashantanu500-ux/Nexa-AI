@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { listUserAccounts } from "@/lib/composio/accounts";
+import { listUserAccounts, isFullyConnected } from "@/lib/composio/accounts";
 import {
   composioConfigured,
   composioFetch,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/composio/client";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { isWriteToolSlug } from "@/lib/nexa/taskStore";
+import { readBoundedJsonObject } from "@/lib/readBoundedJson";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,19 +74,21 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
+    const parsed = await readBoundedJsonObject(req, 64 * 1024);
+    if (!parsed.ok) return NextResponse.json({ ok: false, error: parsed.message }, { status: parsed.status });
+    const body = parsed.body;
     const userId = composioUserId(auth.userId);
-    const toolSlug = String(body.toolSlug || body.tool || "").trim();
-    const args =
-      body.arguments && typeof body.arguments === "object"
-        ? body.arguments
-        : {};
-    let connectedAccountId = body.connectedAccountId
-      ? String(body.connectedAccountId)
+    const toolSlug = typeof body.toolSlug === "string" ? body.toolSlug.trim()
+      : typeof body.tool === "string" ? body.tool.trim() : "";
+    if (body.arguments != null && (typeof body.arguments !== "object" || Array.isArray(body.arguments))) {
+      return NextResponse.json({ ok: false, error: "Invalid action arguments." }, { status: 400 });
+    }
+    const args = (body.arguments || {}) as Record<string, unknown>;
+    let connectedAccountId = typeof body.connectedAccountId === "string"
+      ? body.connectedAccountId.trim().slice(0, 128) || undefined
       : undefined;
-    const toolkitHint = String(body.toolkit || body.app || "")
-      .toLowerCase()
-      .trim();
+    const toolkitHint = (typeof body.toolkit === "string" ? body.toolkit
+      : typeof body.app === "string" ? body.app : "").toLowerCase().trim().slice(0, 128);
 
     if (!toolSlug) {
       return NextResponse.json(
@@ -108,11 +111,7 @@ export async function POST(req: NextRequest) {
     }
 
     const accounts = await listUserAccounts(userId);
-    const active = accounts.filter(
-      (a) =>
-        !a.isDisabled &&
-        /ACTIVE|CONNECTED|SUCCESS/i.test(String(a.status || ""))
-    );
+    const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
     if (!active.length) {
       return NextResponse.json(
         {

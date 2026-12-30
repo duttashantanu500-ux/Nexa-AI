@@ -732,3 +732,25 @@ test("AI app discovery is restricted to the 100 curated launch integrations", as
   assert.match(discovery, /if \(!slug \|\| !launchItem \|\| bySlug\.has\(slug\)\) continue/);
   assert.match(brain, /only the 100 selected launch apps/);
 });
+
+
+test("legacy connector execution endpoints bound JSON payloads and use exact active-account status", async () => {
+  const helper = await source("src/lib/readBoundedJson.ts");
+  assert.match(helper, /request\.text\(\)/);
+  assert.match(helper, /TextEncoder\(\)\.encode\(raw\)\.byteLength > maxBytes/);
+  assert.match(helper, /Array\.isArray\(parsed\)/);
+  const composio = await source("src/app/api/composio/execute/route.ts");
+  assert.match(composio, /readBoundedJsonObject\(req, 64 \* 1024\)/);
+  assert.match(composio, /isFullyConnected\(a\.status, a\.isDisabled\)/);
+  assert.doesNotMatch(composio, /ACTIVE\|CONNECTED\|SUCCESS/);
+  for (const path of [
+    "src/app/api/connections/buffer/execute/route.ts",
+    "src/app/api/connections/ideogram/execute/route.ts",
+    "src/app/api/connections/notion/execute/route.ts",
+    "src/app/api/connections/slack/execute/route.ts",
+    "src/app/api/workflows/run/route.ts",
+  ]) {
+    const route = await source(path);
+    assert.match(route, /readBoundedJsonObject\(req/);
+  }
+});
