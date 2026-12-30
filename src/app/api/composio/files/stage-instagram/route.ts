@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_REQUEST_BYTES = MAX_IMAGE_BYTES + 256 * 1024;
 
 function safeFilename(value: string): string {
   const leaf = value.split(/[\\/]/).pop() || "instagram-photo.jpg";
@@ -26,6 +27,10 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BYTES) {
+      return NextResponse.json({ ok: false, error: "Choose a JPEG photo smaller than 4 MB." }, { status: 413 });
+    }
     const accounts = await listUserAccounts(composioUserId(auth.userId));
     const instagramConnected = accounts.some(
       (account) =>
@@ -39,7 +44,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const form = await req.formData();
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      return NextResponse.json({ ok: false, error: "The photo upload could not be read. Please attach it again." }, { status: 400 });
+    }
     const candidate = form.get("file");
     if (!(candidate instanceof File)) {
       return NextResponse.json({ ok: false, error: "Choose a JPEG photo to attach." }, { status: 400 });

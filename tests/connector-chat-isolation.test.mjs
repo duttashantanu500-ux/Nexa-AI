@@ -192,3 +192,17 @@ test("write-action token matching does not misclassify plural read tools", async
     assert.equal(isWrite(writeSlug), true, writeSlug);
   }
 });
+
+
+test("Instagram media staging rejects oversized multipart requests before parsing", async () => {
+  const route = await source("src/app/api/composio/files/stage-instagram/route.ts");
+  assert.match(route, /MAX_REQUEST_BYTES = MAX_IMAGE_BYTES \+ 256 \* 1024/);
+  assert.match(route, /declaredLength > MAX_REQUEST_BYTES/);
+  assert.match(route, /form = await req\.formData\(\)/);
+  assert.match(route, /The photo upload could not be read/);
+});
+
+test("team member deduplication preserves typed key-value pairs", async () => {
+  const route = await source("src/app/api/nexa/teams/route.ts");
+  assert.match(route, /\[row\.employee_id, row\] as const/);
+});

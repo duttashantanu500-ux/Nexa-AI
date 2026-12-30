@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
           responsibilities: String(m.responsibilities || "").trim().slice(0, 1_000),
         }))
         .filter((r: any) => r.employee_id);
-      const uniqueRows = [...new Map(rows.map((row: { employee_id: string }) => [row.employee_id, row])).values()];
+      const uniqueRows = [...new Map(rows.map((row: { employee_id: string }) => [row.employee_id, row] as const)).values()];
 
       if (uniqueRows.length) {
         const employeeIds = uniqueRows.map((row: { employee_id: string }) => row.employee_id);
