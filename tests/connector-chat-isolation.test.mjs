@@ -177,3 +177,17 @@ test("team task create and status endpoints enforce streamed body limits", async
   assert.match(route, /\.eq\("user_id", userId\)/);
   assert.match(route, /SERVER_VERIFIED_STATUS_REQUIRED/);
 });
+
+
+test("write-action token matching does not misclassify plural read tools", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.match(store, /\(\?:\^\|\[_-\]\)/);
+  assert.match(store, /\(\?:\$\|\[_-\]\)/);
+  const isWrite = (slug) => /(?:^|[_-])(?:SEND|CREATE|POST|DELETE|UPDATE|WRITE|PUBLISH|INVITE|INSERT|UPLOAD|REMOVE|ARCHIVE|PATCH|ADD|MOVE|RENAME|MODIFY|COMMENT|REPLY|SCHEDULE|QUEUE|APPROVE|REJECT|ENABLE|DISABLE|EXECUTE|RUN|LIKE|UNLIKE|FOLLOW|UNFOLLOW|REACT|VOTE|SUBSCRIBE|UNSUBSCRIBE|BLOCK|UNBLOCK|PIN|UNPIN|STAR|UNSTAR|FLAG|CLOSE|ASSIGN|TRANSFER|CONNECT|DISCONNECT|START|STOP|MARK|COMPLETE|CANCEL|RESTORE|SHARE|UNSHARE|MERGE|QUALIFY|CONVERT|LOG|RECORD|MODERATE|DEPLOY|ROLLBACK|TRIGGER|PUSH)(?:$|[_-])/i.test(slug);
+  for (const readSlug of ["GITHUB_LIST_WORKFLOW_RUNS", "SLACK_LIST_CHANNELS", "NOTION_SEARCH", "GITHUB_LIST_COMMENTS"]) {
+    assert.equal(isWrite(readSlug), false, readSlug);
+  }
+  for (const writeSlug of ["GMAIL_SEND_EMAIL", "INSTAGRAM_POST_IG_USER_MEDIA", "GITHUB_CREATE_PULL_REQUEST", "SLACK_ADD_REACTION"]) {
+    assert.equal(isWrite(writeSlug), true, writeSlug);
+  }
+});
