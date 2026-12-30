@@ -28,10 +28,16 @@ export default function ChatIndexPage() {
         return;
       }
       try {
-        const headers = await authHeaders();
+        // Never leave the signed-in user on an infinite "Opening chats…" screen
+        // if session refresh or the provider connection lookup stalls.
+        const deadline = new Promise<never>((_, reject) => {
+          window.setTimeout(() => reject(new Error("Connection lookup timed out")), 8_000);
+        });
+        const headers = await Promise.race([authHeaders(), deadline]);
         const res = await fetch("/api/composio/connections", {
           cache: "no-store",
           headers,
+          signal: AbortSignal.timeout(8_000),
         });
         const data = await res.json().catch(() => ({}));
         const connected: string[] = [];
