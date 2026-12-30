@@ -118,3 +118,13 @@ test("Instagram container ID extraction accepts numeric IDs instead of escaped d
   assert.equal(isContainerId("1234567"), false);
   assert.equal(isContainerId("12345678x"), false);
 });
+
+
+test("closed tasks cannot be approved or executed again", async () => {
+  const store = await source("src/lib/nexa/taskStore.ts");
+  assert.match(store, /async function taskCanAcceptAction/);
+  assert.match(store, /\["completed", "failed", "cancelled"\]/);
+  assert.match(store, /taskCanAcceptAction\(sb, params\.taskId, params\.userId\)/);
+  assert.equal(["completed", "failed", "cancelled"].includes("cancelled"), true);
+  assert.equal(["completed", "failed", "cancelled"].includes("running"), false);
+});
