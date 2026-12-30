@@ -58,10 +58,13 @@ export interface BillingSnapshot {
   cancelAtPeriodEnd: boolean;
   runsUsedThisPeriod: number;
   chatMessagesThisPeriod: number;
+  /** ISO time when the current chat window ends (limit refreshes). */
+  chatWindowEndsAt: string | null;
 }
 
 function defaultFreeSnapshot(userId?: string): BillingSnapshot {
   const limits = getPlanLimitsForUser(userId, "free");
+  const { endsAt } = chatWindowMeta(limits.chatWindowHours);
   return {
     planId: "free",
     status: "free",
@@ -71,6 +74,7 @@ function defaultFreeSnapshot(userId?: string): BillingSnapshot {
     cancelAtPeriodEnd: false,
     runsUsedThisPeriod: 0,
     chatMessagesThisPeriod: 0,
+    chatWindowEndsAt: endsAt,
   };
 }
 
@@ -99,6 +103,29 @@ function currentPeriodKey(periodStart?: string | null): string {
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** Rolling chat window key, e.g. chat6h_3210543 */
+export function chatWindowKey(windowHours: number, at = Date.now()): string {
+  const ms = Math.max(1, windowHours) * 60 * 60 * 1000;
+  const bucket = Math.floor(at / ms);
+  return `chat${windowHours}h_${bucket}`;
+}
+
+export function chatWindowMeta(windowHours: number, at = Date.now()): {
+  key: string;
+  endsAt: string;
+  startsAt: string;
+} {
+  const ms = Math.max(1, windowHours) * 60 * 60 * 1000;
+  const bucket = Math.floor(at / ms);
+  const start = bucket * ms;
+  const end = start + ms;
+  return {
+    key: `chat${windowHours}h_${bucket}`,
+    startsAt: new Date(start).toISOString(),
+    endsAt: new Date(end).toISOString(),
+  };
+}
+
 export async function getRunsUsed(
   userId: string,
   periodStart?: string | null
@@ -115,13 +142,19 @@ export async function getRunsUsed(
   return typeof data?.runs_count === "number" ? data.runs_count : 0;
 }
 
+/**
+ * Chat messages used in the current rolling window for this plan.
+ * Uses a dedicated period_key so Free (6h) and Pro (3h) never collide.
+ */
 export async function getChatMessagesUsed(
   userId: string,
-  periodStart?: string | null
+  _periodStart?: string | null,
+  windowHours?: number
 ): Promise<number> {
   const sb = adminDb();
   if (!sb || !userId) return 0;
-  const key = currentPeriodKey(periodStart);
+  const hours = windowHours ?? 6;
+  const key = chatWindowKey(hours);
   const { data } = await sb
     .from("nexa_usage_monthly")
     .select("chat_messages")
@@ -151,24 +184,24 @@ export async function incrementRunCount(
   return data == null ? null : Number(data);
 }
 
-/** Count chat turns (user and/or assistant) for this user this month. */
+/** Count chat turns in the current rolling window for the user's plan. */
 export async function incrementChatMessages(
   userId: string,
   by = 1,
-  periodStart?: string | null
+  _periodStart?: string | null,
+  windowHours = 6
 ): Promise<number> {
   const sb = adminDb();
   if (!sb || !userId) return 0;
   const n = Math.max(1, Math.min(20, Math.floor(by || 1)));
-  const key = currentPeriodKey(periodStart);
-  const existing = await getChatMessagesUsed(userId, periodStart);
-  const runs = await getRunsUsed(userId, periodStart);
+  const key = chatWindowKey(windowHours);
+  const existing = await getChatMessagesUsed(userId, null, windowHours);
   const next = existing + n;
   await sb.from("nexa_usage_monthly").upsert(
     {
       user_id: userId,
       period_key: key,
-      runs_count: runs,
+      runs_count: 0,
       chat_messages: next,
       updated_at: new Date().toISOString(),
     },
@@ -180,22 +213,27 @@ export async function incrementChatMessages(
 export async function getBillingSnapshot(userId: string): Promise<BillingSnapshot> {
   if (!userId) return defaultFreeSnapshot();
   const row = await getUserSubscription(userId);
+  const status: SubscriptionStatus = row?.status || "free";
+  const planId = effectivePlanId(status);
+  const limits = getPlanLimitsForUser(userId, status);
+  const { endsAt } = chatWindowMeta(limits.chatWindowHours);
+
   if (!row) {
     const runs = await getRunsUsed(userId, null);
-    const chat = await getChatMessagesUsed(userId, null);
+    const chat = await getChatMessagesUsed(userId, null, limits.chatWindowHours);
     return {
       ...defaultFreeSnapshot(userId),
       runsUsedThisPeriod: runs,
       chatMessagesThisPeriod: chat,
+      chatWindowEndsAt: endsAt,
     };
   }
 
-  const planId = effectivePlanId(row.status);
-  const limits = getPlanLimitsForUser(userId, row.status);
   const runsUsedThisPeriod = await getRunsUsed(userId, row.current_period_start);
   const chatMessagesThisPeriod = await getChatMessagesUsed(
     userId,
-    row.current_period_start
+    null,
+    limits.chatWindowHours
   );
 
   return {
@@ -207,6 +245,7 @@ export async function getBillingSnapshot(userId: string): Promise<BillingSnapsho
     cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
     runsUsedThisPeriod,
     chatMessagesThisPeriod,
+    chatWindowEndsAt: endsAt,
   };
 }
 
