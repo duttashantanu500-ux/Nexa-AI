@@ -229,3 +229,13 @@ test("multi-step task status is derived from every persisted step, not one succe
   assert.match(executor, /await syncLinkedTeamTask\(\{ taskId, userId: auth\.userId \}\)/);
   assert.doesNotMatch(executor, /isDataFormsConnector\(toolkit\).*verified\.status === "completed"/);
 });
+
+
+test("AI chat caps prompt metadata, history and reference-file counts", async () => {
+  const route = await source("src/app/api/nexa/chat/route.ts");
+  assert.match(route, /slice\(0, 50\)\.map\(\(name\) => name\.trim\(\)\.slice\(0, 80\)\)/);
+  assert.match(route, /body\.history\.length > 50/);
+  assert.match(route, /body\.documents\.length > 3/);
+  assert.match(route, /Math\.min\(10_000, Math\.trunc\(number\)\)/);
+  assert.match(route, /Math\.min\(100, Math\.trunc\(requestedConnectionLimit\)\)/);
+});

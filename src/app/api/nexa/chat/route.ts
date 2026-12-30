@@ -183,7 +183,10 @@ export async function POST(req: NextRequest) {
 
     let connectedLabels: string[] = [];
     let connectionUsed = 0;
-    const connectionLimit = Number(body.connectionLimit) || 5;
+    const requestedConnectionLimit = Number(body.connectionLimit);
+    const connectionLimit = Number.isFinite(requestedConnectionLimit)
+      ? Math.max(1, Math.min(100, Math.trunc(requestedConnectionLimit)))
+      : 5;
     try {
       const accounts = await listUserAccounts(composioUserId(userId));
       const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
@@ -221,14 +224,27 @@ export async function POST(req: NextRequest) {
       connectionUsed = 0;
     }
 
+    const userName = typeof body.userName === "string" ? body.userName.trim().slice(0, 80) : undefined;
+    const agentNames = Array.isArray(body.agentNames)
+      ? body.agentNames.filter((name): name is string => typeof name === "string")
+          .slice(0, 50).map((name) => name.trim().slice(0, 80)).filter(Boolean)
+      : [];
+    const safeCount = (value: unknown) => {
+      const number = Number(value);
+      return Number.isFinite(number) ? Math.max(0, Math.min(10_000, Math.trunc(number))) : 0;
+    };
+    if (Array.isArray(body.history) && body.history.length > 50) {
+      return NextResponse.json({ ok: false, error: "That conversation contains too many messages." }, { status: 413 });
+    }
+
     let system = buildNexaSystemPrompt({
-      userName: body.userName ? String(body.userName) : undefined,
-      agentNames: Array.isArray(body.agentNames) ? body.agentNames.map(String) : [],
+      userName,
+      agentNames,
       connectedLabels,
       connectionUsed,
       connectionLimit,
-      recentRunCount: Number(body.recentRunCount) || 0,
-      failedRunCount: Number(body.failedRunCount) || 0,
+      recentRunCount: safeCount(body.recentRunCount),
+      failedRunCount: safeCount(body.failedRunCount),
     });
 
     if (systemHint) {
@@ -312,6 +328,9 @@ export async function POST(req: NextRequest) {
     }
 
     let connectorDocumentContext = "";
+    if (Array.isArray(body.documents) && body.documents.length > 3) {
+      return NextResponse.json({ ok: false, error: "Attach up to three reference files at a time." }, { status: 413 });
+    }
     if (Array.isArray(body.documents) && body.documents.length) {
       if (!connector || (!isCrmConnector(connector.slug) && !isAiConnector(connector.slug) && !(isSocialConnector(connector.slug) && connector.slug !== "instagram") && !isDeveloperConnector(connector.slug) && !isProductivityConnector(connector.slug) && !isCommunicationConnector(connector.slug) && !isMarketingConnector(connector.slug) && !isCustomerSupportConnector(connector.slug) && !isEcommerceConnector(connector.slug) && !isDataFormsConnector(connector.slug))) {
         return NextResponse.json({ ok: false, error: "Reference text files are supported in CRM, AI, social media, developer, productivity, communication, marketing, customer support, store and data chats." }, { status: 415 });
