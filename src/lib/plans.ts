@@ -18,7 +18,14 @@ export interface PlanLimits {
   maxAgents: number;
   maxConnections: number;
   maxRunsPerMonth: number;
-  /** User + assistant messages counted per calendar month (UTC). */
+  /**
+   * Chat messages (user + assistant turns counted) allowed per rolling window.
+   * Window length is `chatWindowHours`.
+   */
+  maxChatMessagesPerWindow: number;
+  /** Rolling chat limit window length in hours (Free = 6, Pro = 3). */
+  chatWindowHours: number;
+  /** @deprecated Prefer maxChatMessagesPerWindow; kept for older call sites. */
   maxChatMessagesPerMonth: number;
   vaultBytes: number;
   advancedWorkflow: boolean;
@@ -61,23 +68,24 @@ export const PLAN_FREE: PlanDefinition = {
   priceMonthlyCents: 0,
   priceLabel: "$0/month",
   limits: {
-    maxAgents: 3,
+    maxAgents: 10,
     maxConnections: MAX_FREE_CONNECTIONS,
     maxRunsPerMonth: 100,
-    maxChatMessagesPerMonth: 5_000,
-    vaultBytes: 500 * 1024 * 1024,
+    maxChatMessagesPerWindow: 60,
+    chatWindowHours: 6,
+    maxChatMessagesPerMonth: 60,
+    vaultBytes: 0,
     advancedWorkflow: false,
     priorityExecution: false,
   },
   features: [
-    "Up to 3 AI employees",
+    "Private chat per connected app",
     "Up to 5 app connections",
+    "60 chat messages every 6 hours",
     "100 work runs per month",
-    "5,000 chat messages per month",
-    "500 MB Vault storage",
-    "Scheduling",
-    "AI Employee Builder",
-    "Work history",
+    "In-chat connect & disconnect",
+    "Approvals for write actions",
+    "Work history on Activity",
   ],
 };
 
@@ -87,25 +95,24 @@ export const PLAN_PRO: PlanDefinition = {
   priceMonthlyCents: 900,
   priceLabel: "$9/month",
   limits: {
-    maxAgents: 20,
+    maxAgents: 50,
     maxConnections: Number.POSITIVE_INFINITY,
     maxRunsPerMonth: 1_000,
-    maxChatMessagesPerMonth: 200_000,
-    vaultBytes: 5 * 1024 * 1024 * 1024,
+    maxChatMessagesPerWindow: 250,
+    chatWindowHours: 3,
+    maxChatMessagesPerMonth: 250,
+    vaultBytes: 0,
     advancedWorkflow: true,
     priorityExecution: true,
   },
   features: [
-    "Up to 20 AI employees",
+    "Everything in Free",
     "Unlimited app connection slots",
+    "250 chat messages every 3 hours",
     "1,000 work runs per month",
-    "200,000 chat messages per month",
-    "5 GB Vault storage",
-    "Scheduling",
-    "AI Employee Builder",
-    "Work history",
-    "Advanced workflow options",
     "Priority execution",
+    "Advanced workflow options",
+    "Faster refreshes on chat limits",
   ],
 };
 
@@ -142,7 +149,7 @@ export function getPlanLimitsForUser(
 }
 
 export function formatBytesLimit(bytes: number): string {
-  if (!Number.isFinite(bytes)) return "Unlimited";
+  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
   if (bytes >= 1024 * 1024 * 1024) {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(0)} GB`;
   }
@@ -157,14 +164,21 @@ export function formatConnectionLimit(n: number): string {
   return String(n);
 }
 
+/** Human label for rolling chat window, e.g. "6 hours". */
+export function formatChatWindow(hours: number): string {
+  if (hours === 1) return "1 hour";
+  return `${hours} hours`;
+}
+
 export const LIMIT_MESSAGES = {
   agents:
-    "You’ve reached your AI employee limit. Upgrade to Pro for more seats.",
+    "You’ve reached your seat limit. Upgrade to Pro for more capacity.",
   connections:
     "You’ve used all connection slots on Free (5). Disconnect one or upgrade to Pro for unlimited connections.",
   runs: "You’ve used all work runs for this month. Upgrade to Pro for more.",
-  chat: "You’ve used all chat messages for this month. Upgrade to Pro for a much higher limit.",
-  vault: "Your Vault is full. Upgrade to Pro for more storage.",
+  chat:
+    "Message limit reached for this window. Free refreshes every 6 hours · Pro every 3 hours with a higher allowance. Upgrade to Pro for more messages, sooner.",
+  vault: "Storage limit reached. Upgrade to Pro for more capacity.",
   advancedWorkflow: "Advanced workflow options need Pro.",
   priorityExecution: "Priority execution needs Pro.",
 } as const;
