@@ -264,7 +264,8 @@ test("background Composio execution enforces connected-account ownership", async
   const route = await source("src/app/api/composio/execute/route.ts");
   assert.match(server, /active\.find\(\(account\) => account\.id === params\.connectedAccountId\)/);
   assert.match(server, /That connection is not available on your account/);
-  assert.match(route, /!a\.isDisabled/);
+  assert.match(route, /isFullyConnected\(a\.status, a\.isDisabled\)/);
+  assert.doesNotMatch(route, /ACTIVE\|CONNECTED\|SUCCESS/);
   assert.match(route, /matchingAccounts\.find\(\(account\) => account\.id === connectedAccountId\)/);
 });
 
