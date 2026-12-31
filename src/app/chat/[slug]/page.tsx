@@ -61,6 +61,7 @@ export default function ConnectorChatPage() {
   const [userId, setUserId] = useState("");
   const [ready, setReady] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<"loading" | "ready">("loading");
   const [accountId, setAccountId] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -117,11 +118,24 @@ export default function ConnectorChatPage() {
     setUserId(uidVal);
     setMessages(loadConnectorThread(uidVal, slug).messages);
     setApprovalMode(loadApprovalMode());
+    try {
+      if (sessionStorage.getItem(`nexa_conn_${slug}`) === "1") {
+        setIsConnected(true);
+      }
+    } catch {
+      /* ignore */
+    }
     setReady(true);
   }, [router, slug]);
 
   const refreshConnection = useCallback(async () => {
     if (!userId) return;
+    try {
+      const cached = sessionStorage.getItem(`nexa_conn_${slug}`);
+      if (cached === "1") setIsConnected(true);
+    } catch {
+      /* ignore */
+    }
     try {
       const headers = await authHeaders();
       const res = await fetch("/api/composio/connections", {
@@ -146,13 +160,25 @@ export default function ConnectorChatPage() {
       }
       setIsConnected(connected);
       setAccountId(accId);
+      try {
+        sessionStorage.setItem(`nexa_conn_${slug}`, connected ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
     } catch {
-      setIsConnected(false);
-      setAccountId(null);
+      /* keep prior state on network blip */
+    } finally {
+      setConnectionStatus("ready");
     }
   }, [userId, slug]);
 
   useEffect(() => {
+    setConnectionStatus("loading");
+    const s = loadOperatorState();
+    const uidVal = s.user?.id || userId || "";
+    if (uidVal && slug) {
+      setMessages(loadConnectorThread(uidVal, slug).messages);
+    }
     if (!userId) return;
     void refreshConnection();
   }, [userId, slug, refreshConnection]);
@@ -197,6 +223,12 @@ export default function ConnectorChatPage() {
         return;
       }
       if (data.ok && data.connected) {
+        setIsConnected(true);
+        try {
+          sessionStorage.setItem(`nexa_conn_${slug}`, "1");
+        } catch {
+          /* ignore */
+        }
         setConnBanner(`${name} connected.`);
         await refreshConnection();
         return;
@@ -212,7 +244,7 @@ export default function ConnectorChatPage() {
   const submitApiKey = useCallback(async () => {
     const key = apiKeyInput.trim();
     if (!key) {
-      setError("Paste an API key to continue.");
+      setError("Paste an access key to continue.");
       return;
     }
     setApiKeySubmitting(true);
@@ -228,6 +260,12 @@ export default function ConnectorChatPage() {
       if (data.ok || data.connected) {
         setApiKeyModal(false);
         setApiKeyInput("");
+        setIsConnected(true);
+        try {
+          sessionStorage.setItem(`nexa_conn_${slug}`, "1");
+        } catch {
+          /* ignore */
+        }
         setConnBanner(`${name} connected.`);
         await refreshConnection();
       } else {
@@ -255,7 +293,12 @@ export default function ConnectorChatPage() {
       if (data.ok) {
         setIsConnected(false);
         setAccountId(null);
-        setConnBanner(`${name} disconnected.`);
+        try {
+          sessionStorage.setItem(`nexa_conn_${slug}`, "0");
+        } catch {
+          /* ignore */
+        }
+        setConnBanner(`${name} disconnected. You can still view past messages.`);
       } else {
         setError(String(data.error || "Could not disconnect."));
       }
@@ -264,7 +307,7 @@ export default function ConnectorChatPage() {
     } finally {
       setDisconnecting(false);
     }
-  }, [accountId, disconnecting, name]);
+  }, [accountId, disconnecting, name, slug]);
 
   const onPickFiles = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -478,15 +521,19 @@ export default function ConnectorChatPage() {
               {name}
             </h1>
             <p className="mt-0.5 text-[11px] text-zinc-500">
-              {isConnected
-                ? `Connected · ${
-                    approvalMode === "auto_all"
-                      ? "auto writes on"
-                      : approvalMode === "auto_safe"
-                        ? "auto reads"
-                        : "approve writes"
-                  }`
-                : "Not connected"}
+              {connectionStatus === "loading"
+                ? "Checking connection…"
+                : isConnected
+                  ? `Connected · ${
+                      approvalMode === "auto_all"
+                        ? "auto writes on"
+                        : approvalMode === "auto_safe"
+                          ? "auto reads"
+                          : "approve writes"
+                    }`
+                  : messages.length
+                    ? "Disconnected · history kept"
+                    : "Not connected"}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -503,7 +550,7 @@ export default function ConnectorChatPage() {
               <button
                 type="button"
                 onClick={() => void connectThisApp()}
-                disabled={connecting}
+                disabled={connecting || connectionStatus === "loading"}
                 className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 {connecting ? "Connecting…" : `Connect ${name}`}
@@ -518,14 +565,14 @@ export default function ConnectorChatPage() {
           </div>
         )}
 
-        {!isConnected ? (
+        {!isConnected && connectionStatus === "ready" && messages.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
             <div className="text-4xl">🔒</div>
             <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
               Connect {name} to start this chat
             </h2>
             <p className="max-w-md text-sm text-zinc-500">
-              This chat is only for {name}. Connect here — no separate Connections page.
+              Connect here. After disconnect you can still read past messages.
             </p>
             <button
               type="button"
@@ -539,13 +586,16 @@ export default function ConnectorChatPage() {
         ) : (
           <>
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-              {messages.length === 0 && (
+              {messages.length === 0 && connectionStatus === "loading" && (
+                <p className="text-center text-sm text-zinc-500">Loading…</p>
+              )}
+              {messages.length === 0 && isConnected && (
                 <div className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700">
                   <p className="font-medium text-zinc-800 dark:text-zinc-200">
                     Chat with {name}
                   </p>
                   <p className="mt-1">
-                    Read live data, draft text, or write (send/create) with your approval mode.
+                    Read live data, draft text, or write with your approval mode.
                   </p>
                 </div>
               )}
@@ -569,9 +619,6 @@ export default function ConnectorChatPage() {
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm dark:border-indigo-900 dark:bg-indigo-950/40">
                   <p className="font-medium text-indigo-900 dark:text-indigo-100">
                     Write ready — approve to run
-                  </p>
-                  <p className="mt-1 text-xs text-indigo-800/80 dark:text-indigo-200/80">
-                    Nothing was sent yet.
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button
@@ -609,6 +656,19 @@ export default function ConnectorChatPage() {
               <div ref={bottomRef} />
             </div>
 
+            {!isConnected && connectionStatus === "ready" && messages.length > 0 && (
+              <div className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+                Disconnected — you can read past messages.{" "}
+                <button
+                  type="button"
+                  onClick={() => void connectThisApp()}
+                  className="font-semibold underline"
+                >
+                  Reconnect to send
+                </button>
+              </div>
+            )}
+
             {error && (
               <div className="border-t border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
                 {error}
@@ -642,8 +702,9 @@ export default function ConnectorChatPage() {
                 />
                 <button
                   type="button"
+                  disabled={!isConnected}
                   onClick={() => fileRef.current?.click()}
-                  className="rounded-lg border border-zinc-200 px-2 py-2 text-xs dark:border-zinc-700"
+                  className="rounded-lg border border-zinc-200 px-2 py-2 text-xs disabled:opacity-40 dark:border-zinc-700"
                 >
                   File
                 </button>
@@ -651,8 +712,15 @@ export default function ConnectorChatPage() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   rows={1}
-                  placeholder={`Message ${name}…`}
-                  className="min-h-[40px] flex-1 resize-none rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-950"
+                  disabled={!isConnected}
+                  placeholder={
+                    isConnected
+                      ? `Message ${name}…`
+                      : connectionStatus === "loading"
+                        ? "Checking connection…"
+                        : `Connect ${name} to send…`
+                  }
+                  className="min-h-[40px] flex-1 resize-none rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 disabled:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950 dark:disabled:bg-zinc-900"
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
@@ -662,7 +730,9 @@ export default function ConnectorChatPage() {
                 />
                 <button
                   type="submit"
-                  disabled={sending || (!input.trim() && !attachments.length)}
+                  disabled={
+                    !isConnected || sending || (!input.trim() && !attachments.length)
+                  }
                   className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
                 >
                   Send
