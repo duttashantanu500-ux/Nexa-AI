@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthUser } from "@/lib/apiAuth";
+import { classifyActionKind, type ApprovalMode } from "@/lib/nexa/actionPreferences";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 90;
+
+function parseApprovalMode(v: unknown): ApprovalMode {
+  if (v === "auto_safe" || v === "auto_all" || v === "ask") return v;
+  return "ask";
+}
 
 /**
- * POST /api/nexa/connector-turn
- * For a single connector chat turn:
- * 1) Try a real read against the connected app (/api/nexa/read-app logic via internal fetch)
- * 2) Fall back to conversational /api/nexa/chat if no tool result
+ * Unified connector turn — closer to how tool-using assistants work:
+ *  read  → live tool on the connected app
+ *  draft → text only (no side effects)
+ *  write → plan; approve per message or auto-run based on preference
  */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
@@ -19,6 +25,13 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const message = String(body.message || "").trim();
     const toolkit = String(body.toolkit || body.connectorSlug || "").trim();
+    const approvalMode = parseApprovalMode(body.approvalMode);
+    const kindHint = body.actionKind as string | undefined;
+    const kind =
+      kindHint === "read" || kindHint === "draft" || kindHint === "write"
+        ? kindHint
+        : classifyActionKind(message);
+
     if (!message) {
       return NextResponse.json({ ok: false, error: "Empty message" }, { status: 400 });
     }
@@ -35,66 +48,186 @@ export async function POST(req: NextRequest) {
     if (cookie) fwdHeaders.cookie = cookie;
     if (authorization) fwdHeaders.authorization = authorization;
 
-    // 1) Real tool read
-    try {
-      const readRes = await fetch(`${origin}/api/nexa/read-app`, {
-        method: "POST",
-        headers: fwdHeaders,
-        body: JSON.stringify({ toolkit, message, connectorSlug: toolkit }),
-      });
-      const readData = await readRes.json().catch(() => ({}));
-      if (readData.ok && (readData.summary || readData.formatted)) {
-        return NextResponse.json({
-          ok: true,
-          message: String(readData.summary || readData.formatted),
-          source: "read-app",
-          toolSlug: readData.toolSlug || null,
-          toolkit: readData.toolkit || toolkit,
+    // ——— READ ———
+    if (kind === "read") {
+      try {
+        const readRes = await fetch(`${origin}/api/nexa/read-app`, {
+          method: "POST",
+          headers: fwdHeaders,
+          body: JSON.stringify({ toolkit, message, connectorSlug: toolkit }),
         });
+        const readData = await readRes.json().catch(() => ({}));
+        if (readData.ok && (readData.summary || readData.formatted)) {
+          return NextResponse.json({
+            ok: true,
+            actionKind: "read",
+            message: String(readData.summary || readData.formatted),
+            source: "read-app",
+            toolSlug: readData.toolSlug || null,
+          });
+        }
+        if (readData.needsClarification && readData.error) {
+          return NextResponse.json({
+            ok: true,
+            actionKind: "read",
+            message: String(readData.error),
+            source: "read-app-clarify",
+          });
+        }
+      } catch {
+        /* fall through to chat */
       }
-      if (readData.needsClarification && readData.error) {
-        return NextResponse.json({
-          ok: true,
-          message: String(readData.error),
-          source: "read-app-clarify",
-        });
-      }
-      // soft failure — fall through to chat
-    } catch {
-      /* fall through */
     }
 
-    // 2) Conversational fallback (drafts, questions, when tools miss)
-    try {
+    // ——— DRAFT ——— (always text-only)
+    if (kind === "draft") {
+      const draftBody = {
+        ...body,
+        systemHint:
+          String(body.systemHint || "") +
+          " You are drafting only. Never claim the message was sent or the record was created. Label the output as a draft.",
+      };
       const chatRes = await fetch(`${origin}/api/nexa/chat`, {
         method: "POST",
         headers: fwdHeaders,
-        body: JSON.stringify(body),
+        body: JSON.stringify(draftBody),
       });
       const chatData = await chatRes.json().catch(() => ({}));
       if (chatRes.status === 403 && chatData.limitReached) {
         return NextResponse.json(chatData, { status: 403 });
       }
-      if (chatData.ok && chatData.message) {
+      const text = String(chatData.message || chatData.error || "Could not draft that.");
+      return NextResponse.json({
+        ok: Boolean(chatData.ok),
+        actionKind: "draft",
+        message: text.startsWith("Draft") ? text : `Draft (not sent):\n\n${text}`,
+        source: "draft",
+      });
+    }
+
+    // ——— WRITE ——— plan (+ optional auto approve/execute)
+    if (kind === "write") {
+      const planRes = await fetch(`${origin}/api/nexa/plan`, {
+        method: "POST",
+        headers: fwdHeaders,
+        body: JSON.stringify({
+          toolkit,
+          message,
+          connectorSlug: toolkit,
+        }),
+      });
+      const planData = await planRes.json().catch(() => ({}));
+      if (!planData.ok || !planData.plan) {
         return NextResponse.json({
-          ok: true,
-          message: String(chatData.message),
-          source: "chat",
+          ok: false,
+          actionKind: "write",
+          error: String(planData.error || "Could not build a plan for that action."),
         });
       }
-      return NextResponse.json(
-        {
-          ok: false,
-          error: String(chatData.error || "Could not complete that turn."),
-        },
-        { status: chatRes.ok ? 200 : chatRes.status }
+
+      const steps = Array.isArray(planData.plan.steps) ? planData.plan.steps : [];
+      const taskId = planData.taskId ? String(planData.taskId) : null;
+      const needsApproval = steps.some(
+        (s: { requiresApproval?: boolean }) => s.requiresApproval
       );
-    } catch {
-      return NextResponse.json(
-        { ok: false, error: "Could not complete that turn." },
-        { status: 500 }
-      );
+
+      // Auto-run writes when user opted in
+      if (approvalMode === "auto_all" && taskId && needsApproval) {
+        const results: string[] = [];
+        for (let i = 0; i < steps.length; i++) {
+          const step = steps[i] as {
+            requiresApproval?: boolean;
+            toolSlug?: string;
+            toolkit?: string;
+            title?: string;
+            readOnly?: boolean;
+          };
+          if (step.requiresApproval) {
+            const ap = await fetch(`${origin}/api/nexa/approve-step`, {
+              method: "POST",
+              headers: fwdHeaders,
+              body: JSON.stringify({ taskId, stepIndex: i }),
+            });
+            const apData = await ap.json().catch(() => ({}));
+            if (!apData.ok) {
+              results.push(
+                `Could not auto-approve step ${i + 1}: ${apData.error || "failed"}`
+              );
+              break;
+            }
+          }
+          if (step.toolSlug) {
+            const ex = await fetch(`${origin}/api/nexa/execute-step`, {
+              method: "POST",
+              headers: fwdHeaders,
+              body: JSON.stringify({
+                taskId,
+                stepIndex: i,
+                toolSlug: step.toolSlug,
+                toolkit: step.toolkit || toolkit,
+              }),
+            });
+            const exData = await ex.json().catch(() => ({}));
+            if (exData.ok) {
+              results.push(
+                String(
+                  exData.summary ||
+                    exData.message ||
+                    `Completed: ${step.title || step.toolSlug}`
+                )
+              );
+            } else {
+              results.push(
+                String(exData.error || `Step failed: ${step.title || i + 1}`)
+              );
+              break;
+            }
+          }
+        }
+        return NextResponse.json({
+          ok: true,
+          actionKind: "write",
+          autoRan: true,
+          taskId,
+          message:
+            results.join("\n\n") ||
+            String(planData.message || "Write actions ran."),
+          source: "auto-write",
+        });
+      }
+
+      // Default: return plan for per-message approval in chat
+      return NextResponse.json({
+        ok: true,
+        actionKind: "write",
+        needsApproval: needsApproval,
+        taskId,
+        plan: planData.plan,
+        message:
+          String(planData.message || planData.summary || "Plan ready.") +
+          (needsApproval
+            ? "\n\nApprove below to run this write — nothing has been sent yet."
+            : ""),
+        source: "plan",
+      });
     }
+
+    // Fallback chat for ambiguous turns
+    const chatRes = await fetch(`${origin}/api/nexa/chat`, {
+      method: "POST",
+      headers: fwdHeaders,
+      body: JSON.stringify(body),
+    });
+    const chatData = await chatRes.json().catch(() => ({}));
+    if (chatRes.status === 403 && chatData.limitReached) {
+      return NextResponse.json(chatData, { status: 403 });
+    }
+    return NextResponse.json({
+      ok: Boolean(chatData.ok),
+      actionKind: kind,
+      message: String(chatData.message || chatData.error || "Could not complete that turn."),
+      source: "chat",
+    });
   } catch (e) {
     console.error("[connector-turn]", e);
     return NextResponse.json(
