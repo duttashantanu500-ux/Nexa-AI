@@ -90,111 +90,78 @@ export default function DeskPage() {
     );
   }
 
+  const firstName = userName ? userName.split(" ")[0] : "";
+
   return (
     <AppShell>
-      <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="relative flex h-full min-h-0 flex-col overflow-y-auto">
+        {/* Decorative 3D only in the lower half — never under the title */}
         <div
-          className="pointer-events-none absolute inset-0 overflow-hidden"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] overflow-hidden opacity-60"
           aria-hidden
         >
           <div
-            className="absolute left-1/2 top-[18%] h-[420px] w-[420px] -translate-x-1/2"
+            className="absolute left-1/2 top-6 h-[300px] w-[300px] -translate-x-1/2 sm:h-[360px] sm:w-[360px]"
             style={{ perspective: "900px" }}
           >
             <div
-              className="absolute inset-0 rounded-[2rem] border border-indigo-500/20 bg-gradient-to-br from-indigo-500/15 via-violet-500/10 to-fuchsia-500/10 shadow-[0_40px_120px_-20px_rgba(79,70,229,0.45)]"
+              className="absolute inset-0 rounded-[2rem] border border-indigo-500/15 bg-gradient-to-br from-indigo-500/10 via-violet-500/8 to-fuchsia-500/8"
               style={{
-                transform: "rotateX(58deg) rotateZ(-18deg) translateZ(0)",
+                transform: "rotateX(62deg) rotateZ(-16deg)",
                 transformStyle: "preserve-3d",
               }}
             />
             <div
-              className="absolute left-[12%] top-[8%] h-28 w-40 rounded-2xl border border-white/10 bg-zinc-900/80 shadow-xl"
-              style={{ transform: "rotateX(58deg) rotateZ(-18deg) translateZ(40px)" }}
+              className="absolute left-[14%] top-[12%] h-16 w-28 rounded-2xl border border-white/10 bg-zinc-900/40"
+              style={{ transform: "rotateX(62deg) rotateZ(-16deg) translateZ(24px)" }}
             />
             <div
-              className="absolute right-[14%] top-[22%] h-20 w-20 rounded-full border border-indigo-400/30 bg-indigo-500/20 blur-[1px]"
-              style={{ transform: "rotateX(58deg) rotateZ(-18deg) translateZ(60px)" }}
-            />
-            <div
-              className="absolute bottom-[18%] left-[28%] h-3 w-48 rounded-full bg-indigo-400/25 blur-md"
-              style={{ transform: "rotateX(58deg) rotateZ(-18deg) translateZ(10px)" }}
+              className="absolute right-[16%] top-[26%] h-12 w-12 rounded-full border border-indigo-400/20 bg-indigo-500/15"
+              style={{ transform: "rotateX(62deg) rotateZ(-16deg) translateZ(36px)" }}
             />
           </div>
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-white/40 to-white dark:via-zinc-950/50 dark:to-zinc-950" />
+          <div className="absolute inset-0 bg-gradient-to-t from-white via-white/85 to-transparent dark:from-zinc-950 dark:via-zinc-950/90" />
         </div>
 
-        <div className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-6 py-10">
-          <div className="text-center">
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-indigo-500">
+        <div className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-5 pb-16 pt-8 sm:pt-12">
+          <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 sm:p-8">
+            <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-indigo-600 dark:text-indigo-400">
               Nexa Desk
             </p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
+            <h1 className="mt-2 text-balance text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
               {isNew
-                ? `Welcome${userName ? `, ${userName.split(" ")[0]}` : ""}`
-                : `Welcome back${userName ? `, ${userName.split(" ")[0]}` : ""}`}
+                ? `Welcome${firstName ? `, ${firstName}` : ""}`
+                : `Welcome back${firstName ? `, ${firstName}` : ""}`}
             </h1>
-            <p className="mx-auto mt-3 max-w-lg text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
               {isNew
-                ? "Each app has its own private chat. Open one from the sidebar, connect inside that chat, then ask it to work."
-                : "Pick up where you left off. Every connector chat stays isolated — Gmail never mixes with Slack."}
+                ? "Pick an app chat from the sidebar. Connect inside the chat, then ask for the work you need."
+                : "Your recent app chats are below. Open one to continue, or start another from the sidebar."}
             </p>
           </div>
 
           {isNew ? (
-            <div className="grid gap-3 sm:grid-cols-3">
-              {[
-                {
-                  step: "1",
-                  title: "Open an app chat",
-                  body: "Use the sidebar. One chat per connector.",
-                },
-                {
-                  step: "2",
-                  title: "Connect in-chat",
-                  body: "Connect or disconnect from that chat only.",
-                },
-                {
-                  step: "3",
-                  title: "Ask for real work",
-                  body: "Reads run fast. Writes need your approval.",
-                },
-              ].map((card) => (
-                <div
-                  key={card.step}
-                  className="rounded-2xl border border-zinc-200/80 bg-white/80 p-4 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70"
-                >
-                  <div className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
-                    {card.step}
-                  </div>
-                  <h2 className="mt-3 text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-                    {card.title}
-                  </h2>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-                    {card.body}
-                  </p>
-                </div>
-              ))}
+            <div className="rounded-2xl border border-dashed border-indigo-200 bg-indigo-50 p-5 dark:border-indigo-900 dark:bg-indigo-950/50">
+              <p className="text-sm font-medium text-indigo-900 dark:text-indigo-100">
+                First steps
+              </p>
+              <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-indigo-900/85 dark:text-indigo-100/85">
+                <li>Open Gmail, Slack, or another app from the left sidebar.</li>
+                <li>Connect that app inside its chat.</li>
+                <li>Tell Nexa what to do in that app.</li>
+              </ol>
             </div>
           ) : (
-            <div className="rounded-2xl border border-zinc-200/80 bg-white/80 p-4 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
-                  Previous actions
-                </h2>
-                <Link
-                  href="/chat"
-                  className="text-xs font-medium text-indigo-600 hover:text-indigo-500"
-                >
-                  All chats
-                </Link>
+            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+              <div className="border-b border-zinc-100 px-4 py-3 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:border-zinc-800">
+                Recent activity
               </div>
               <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {actions.map((a) => (
                   <li key={a.slug}>
                     <Link
                       href={`/chat/${a.slug}`}
-                      className="flex items-start gap-3 py-3 transition hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40"
+                      className="flex items-start gap-3 px-4 py-3 transition hover:bg-zinc-50 dark:hover:bg-zinc-900/60"
                     >
                       <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                         {a.name.slice(0, 2).toUpperCase()}
@@ -214,24 +181,24 @@ export default function DeskPage() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {featured.map((i) => (
               <Link
                 key={i.slug}
                 href={`/chat/${normalizeLaunchSlug(i.slug)}`}
-                className="rounded-full border border-zinc-200 bg-white/90 px-3 py-1.5 text-xs font-medium text-zinc-700 shadow-sm hover:border-indigo-300 hover:text-indigo-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 shadow-sm hover:border-indigo-300 hover:text-indigo-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
               >
                 {i.name}
               </Link>
             ))}
           </div>
 
-          <div className="flex justify-center">
+          <div>
             <Link
               href="/chat"
-              className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-500"
+              className="inline-flex rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-500"
             >
-              {isNew ? "Start with an app chat" : "Continue in chats"}
+              {isNew ? "Browse app chats" : "Continue in chats"}
             </Link>
           </div>
         </div>
