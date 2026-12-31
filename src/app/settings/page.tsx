@@ -24,10 +24,8 @@ import {
   getConnectedExternalCount,
   type ClientBillingState,
 } from "@/lib/clientBilling";
-import { totalVaultBytes, formatSize } from "@/lib/vaultStore";
 import { PLAN_FREE, PLAN_PRO, MAX_COMPOSIO_CONNECTIONS } from "@/lib/plans";
 import { getStableUserId } from "@/lib/sessionUser";
-import { fetchServerAgents } from "@/lib/serverAgentClient";
 
 function UsageBar({ used, max, warn }: { used: number; max: number; warn?: boolean }) {
   const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
@@ -56,7 +54,7 @@ export default function SettingsPage() {
   const [billing, setBilling] = useState<ClientBillingState | null>(null);
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingMsg, setBillingMsg] = useState("");
-  const [usage, setUsage] = useState({ agents: 0, connections: 0, vaultBytes: 0 });
+  const [usage, setUsage] = useState({ connections: 0 });
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportSubject, setSupportSubject] = useState("");
   const [supportDesc, setSupportDesc] = useState("");
@@ -86,39 +84,18 @@ export default function SettingsPage() {
     const stableId = (getStableUserId() || "").trim();
     const uid = opId || stableId;
     const alts = [opId, stableId].filter((id) => id && id !== uid);
-    const localAgents = (s.agents || []).filter(
-      (a) =>
-        String(a.status) !== "archived" &&
-        (!a.userId || !uid || a.userId === uid || a.userId === opId || a.userId === stableId)
-    );
-    const vaultBytes = totalVaultBytes(uid || opId);
-    setUsage((u) => ({ ...u, agents: localAgents.length, vaultBytes }));
 
     void (async () => {
       const b = await fetchBillingStatus(true);
       setBilling(b);
-      if (typeof b.agentsUsed === "number" && b.agentsUsed >= 0) {
-        setUsage((u) => ({ ...u, agents: b.agentsUsed }));
-      }
       const connections = await getConnectedExternalCount(uid, alts);
-      setUsage((u) => ({ ...u, connections }));
-      try {
-        const remote = await fetchServerAgents();
-        if (remote.ok && Array.isArray(remote.agents)) {
-          const serverCount = remote.agents.filter(
-            (a) => String(a.status || "active") !== "archived"
-          ).length;
-          setUsage((u) => ({ ...u, agents: serverCount }));
-        }
-      } catch {
-        /* keep billing/local count */
-      }
+      setUsage({ connections });
     })();
 
     const onVis = () => {
       if (document.visibilityState !== "visible") return;
       void getConnectedExternalCount(uid, alts).then((connections) =>
-        setUsage((u) => ({ ...u, connections }))
+        setUsage({ connections })
       );
     };
     document.addEventListener("visibilitychange", onVis);
@@ -132,13 +109,10 @@ export default function SettingsPage() {
       clearBillingCache();
       void fetchBillingStatus(true).then((b) => {
         setBilling(b);
-        if (typeof b.agentsUsed === "number") {
-          setUsage((u) => ({ ...u, agents: b.agentsUsed }));
-        }
         setBillingMsg(
           b.planId === "pro"
             ? "You're on Pro. Enjoy the extra capacity."
-            : "We're confirming your Pro access. This usually takes a moment — refresh if it doesn't update."
+            : "We're confirming your Pro access. Refresh if it doesn't update."
         );
       });
     }
@@ -185,9 +159,6 @@ export default function SettingsPage() {
     clearBillingCache();
     const b = await fetchBillingStatus(true);
     setBilling(b);
-    if (typeof b.agentsUsed === "number") {
-      setUsage((u) => ({ ...u, agents: b.agentsUsed }));
-    }
     const s = loadOperatorState();
     const opId = (s.user?.id || "").trim();
     const stableId = (getStableUserId() || "").trim();
@@ -196,7 +167,7 @@ export default function SettingsPage() {
       uid,
       [opId, stableId].filter((id) => id && id !== uid)
     );
-    setUsage((u) => ({ ...u, connections }));
+    setUsage({ connections });
     setBillingBusy(false);
     setBillingMsg(
       b.planId === "pro"
@@ -242,25 +213,20 @@ export default function SettingsPage() {
 
   const planId = billing?.planId || "free";
   const isPro = planId === "pro";
-  const maxAgents = billing?.limits.maxAgents ?? PLAN_FREE.limits.maxAgents;
-  const maxConn = Math.min(
-    billing?.limits.maxConnections ?? MAX_COMPOSIO_CONNECTIONS,
-    MAX_COMPOSIO_CONNECTIONS
-  );
+  const maxConn =
+    billing?.limits.maxConnections ??
+    (isPro ? 100 : MAX_COMPOSIO_CONNECTIONS);
   const maxRuns = billing?.limits.maxRunsPerMonth ?? PLAN_FREE.limits.maxRunsPerMonth;
   const maxChat =
-    billing?.limits.maxChatMessagesPerMonth ?? PLAN_FREE.limits.maxChatMessagesPerMonth;
-  const vaultLimit = billing?.limits.vaultBytes ?? PLAN_FREE.limits.vaultBytes;
+    billing?.limits.maxChatMessagesPerWindow ??
+    billing?.limits.maxChatMessagesPerMonth ??
+    PLAN_FREE.limits.maxChatMessagesPerWindow;
   const runsUsed = billing?.runsUsedThisPeriod ?? 0;
   const chatUsed = billing?.chatMessagesThisPeriod ?? 0;
-  const agentsShown =
-    typeof billing?.agentsUsed === "number"
-      ? Math.max(billing.agentsUsed, usage.agents)
-      : usage.agents;
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-lg space-y-8 px-4 py-8">
+      <div className="mx-auto w-full max-w-lg space-y-8 px-4 py-8 sm:px-6">
         <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">Settings</h1>
 
         <section className="space-y-3">
@@ -321,15 +287,16 @@ export default function SettingsPage() {
                 {isPro ? "Pro" : "Free"}
               </span>
             </div>
-            <div className="mt-3 space-y-3 text-xs text-zinc-600 dark:text-zinc-400">
+
+            <div className="mt-4 space-y-3 text-xs text-zinc-600 dark:text-zinc-400">
               <div>
                 <div className="flex justify-between">
-                  <span>AI employees</span>
+                  <span>Chat messages</span>
                   <span>
-                    {agentsShown} / {maxAgents}
+                    {chatUsed.toLocaleString()} / {maxChat.toLocaleString()}
                   </span>
                 </div>
-                <UsageBar used={agentsShown} max={maxAgents} />
+                <UsageBar used={chatUsed} max={maxChat} />
               </div>
               <div>
                 <div className="flex justify-between">
@@ -349,40 +316,21 @@ export default function SettingsPage() {
                 </div>
                 <UsageBar used={runsUsed} max={maxRuns} />
               </div>
-              <div>
-                <div className="flex justify-between">
-                  <span>Chat messages</span>
-                  <span>
-                    {chatUsed.toLocaleString()} / {maxChat.toLocaleString()}
-                  </span>
-                </div>
-                <UsageBar used={chatUsed} max={maxChat} />
-              </div>
-              <div>
-                <div className="flex justify-between">
-                  <span>Vault</span>
-                  <span>
-                    {formatSize(usage.vaultBytes)} /{" "}
-                    {vaultLimit >= 1024 * 1024 * 1024
-                      ? `${(vaultLimit / (1024 * 1024 * 1024)).toFixed(0)} GB`
-                      : `${(vaultLimit / (1024 * 1024)).toFixed(0)} MB`}
-                  </span>
-                </div>
-                <UsageBar used={usage.vaultBytes} max={vaultLimit} />
-              </div>
             </div>
+
             {billingMsg && (
               <p className="mt-3 text-xs text-zinc-600 dark:text-zinc-400">{billingMsg}</p>
             )}
+
             <div className="mt-4 flex flex-wrap gap-2">
               {!isPro && (
                 <button
                   type="button"
                   disabled={billingBusy}
                   onClick={() => void upgrade()}
-                  className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                  className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
                 >
-                  {billingBusy ? "Opening…" : "Upgrade to Pro — $9/mo"}
+                  {billingBusy ? "Opening…" : "Upgrade to Pro"}
                 </button>
               )}
               <button
@@ -408,8 +356,7 @@ export default function SettingsPage() {
             Action approval
           </h2>
           <p className="text-xs text-zinc-500">
-            How Nexa runs actions in app chats — like a tool assistant: read live data, draft
-            text, or write (send/create) with your rules.
+            How writes run in app chats: approve each time, or auto-run.
           </p>
           <div className="space-y-2">
             {(["ask", "auto_safe", "auto_all"] as ApprovalMode[]).map((m) => (
@@ -439,7 +386,7 @@ export default function SettingsPage() {
 
         <section className="space-y-3">
           <h2 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Appearance</h2>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {(["light", "dark", "system"] as ThemeChoice[]).map((t) => (
               <button
                 key={t}
