@@ -32,7 +32,10 @@ function friendlyName(slug: string): string {
         (a) => normalizeLaunchSlug(a) === normalizeLaunchSlug(slug)
       )
   );
-  return found?.name || slug.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return (
+    found?.name ||
+    slug.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+  );
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -100,8 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     let filtered = query
       ? all.filter(
           (i) =>
-            i.name.toLowerCase().includes(query) ||
-            i.slug.includes(query)
+            i.name.toLowerCase().includes(query) || i.slug.includes(query)
         )
       : all;
     const recentSet = new Set(recent.map(normalizeLaunchSlug));
@@ -146,7 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 setSidebarOpen(false);
                 router.push(`/chat/${item.slug}`);
               }}
-              className={`mb-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition ${
+              className={`mb-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-sm transition md:py-2 ${
                 active
                   ? "bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200"
                   : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -154,7 +156,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <span
                 className={`h-2 w-2 shrink-0 rounded-full ${
-                  item.connected ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-600"
+                  item.connected
+                    ? "bg-emerald-500"
+                    : "bg-zinc-300 dark:bg-zinc-600"
                 }`}
                 title={item.connected ? "Connected" : "Not connected"}
               />
@@ -172,7 +176,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div className="grid grid-cols-2 gap-1">
           {FOOTER_NAV.map((item) => {
-            const on = pathname === item.href || pathname.startsWith(item.href + "/");
+            const on =
+              pathname === item.href || pathname.startsWith(item.href + "/");
             return (
               <Link
                 key={item.href}
@@ -193,8 +198,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="flex h-[100dvh] overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
-      <aside className="hidden w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 md:block">
+    <div className="flex h-[100dvh] max-h-[100dvh] touch-manipulation overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
+      <aside className="hidden w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 md:block lg:w-72 xl:w-80">
         {Sidebar}
       </aside>
       {sidebarOpen && (
@@ -205,7 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="Close menu"
             onClick={() => setSidebarOpen(false)}
           />
-          <div className="absolute left-0 top-0 h-full w-72 bg-white shadow-xl dark:bg-zinc-950">
+          <div className="absolute left-0 top-0 h-full w-[min(20rem,88vw)] bg-white shadow-xl dark:bg-zinc-950">
             {Sidebar}
           </div>
         </div>
@@ -219,9 +224,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             Menu
           </button>
-          <NexaLogo size={20} href="/desk" wordmarkClassName="font-semibold text-sm" />
+          <NexaLogo
+            size={20}
+            href="/desk"
+            wordmarkClassName="font-semibold text-sm"
+          />
         </div>
-        <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
+        <main className="min-h-0 flex-1 overflow-hidden overscroll-contain">
+          {children}
+        </main>
       </div>
     </div>
   );
