@@ -1,6 +1,7 @@
 /**
  * Client-side persistent chat history per connector (localStorage).
  * Attachments are NEVER persisted — only in-memory for the active turn.
+ * Disconnect never deletes threads — history stays viewable.
  */
 export type ConnectorChatMessage = {
   id: string;
@@ -22,6 +23,14 @@ export type ConnectorChatThread = {
 const KEY = "nexa_connector_chats_v1";
 
 type StoreShape = Record<string, Record<string, ConnectorChatThread>>;
+
+function normalizeSlug(slug: string): string {
+  return String(slug || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+}
 
 function readAll(): StoreShape {
   if (typeof window === "undefined") return {};
@@ -50,8 +59,17 @@ export function loadConnectorThread(
 ): ConnectorChatThread {
   const all = readAll();
   const uid = String(userId || "anon");
-  const s = String(slug || "").toLowerCase();
-  const existing = all[uid]?.[s];
+  const s = normalizeSlug(slug);
+  let existing = all[uid]?.[s];
+  if (!existing) {
+    const legacy = all[uid]?.[String(slug || "").toLowerCase()];
+    if (legacy) existing = legacy;
+  }
+  if (!existing && uid !== "anon") {
+    const anon =
+      all["anon"]?.[s] || all["anon"]?.[String(slug || "").toLowerCase()];
+    if (anon) existing = anon;
+  }
   if (existing && Array.isArray(existing.messages)) {
     return {
       slug: s,
@@ -68,9 +86,8 @@ export function saveConnectorThread(
 ): void {
   const all = readAll();
   const uid = String(userId || "anon");
-  const s = String(thread.slug || "").toLowerCase();
+  const s = normalizeSlug(thread.slug);
   if (!all[uid]) all[uid] = {};
-  // Strip any accidental binary attachment payloads
   const safeMessages = thread.messages.map((m) => ({
     id: m.id,
     role: m.role,
@@ -91,7 +108,8 @@ export function saveConnectorThread(
 export function listRecentConnectorSlugs(userId: string, limit = 30): string[] {
   const all = readAll();
   const uid = String(userId || "anon");
-  const threads = Object.values(all[uid] || {});
+  const map = { ...(all["anon"] || {}), ...(all[uid] || {}) };
+  const threads = Object.values(map);
   return threads
     .filter((t) => t.messages?.length)
     .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
