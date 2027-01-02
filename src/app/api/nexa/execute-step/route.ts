@@ -9,7 +9,15 @@ import {
   executeComposioTool,
 } from "@/lib/composio/client";
 import { verifyToolResult } from "@/lib/nexa/verifyResult";
-import { claimTaskStep, updateStepResult, updateTaskStatus, isWriteToolSlug, recoverInterruptedTaskSteps, getInstagramContainerIdFromPreviousStep, syncLinkedTeamTask } from "@/lib/nexa/taskStore";
+import {
+  claimTaskStep,
+  updateStepResult,
+  updateTaskStatus,
+  isWriteToolSlug,
+  recoverInterruptedTaskSteps,
+  getInstagramContainerIdFromPreviousStep,
+  syncLinkedTeamTask,
+} from "@/lib/nexa/taskStore";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { resolveToolArgs } from "@/lib/nexa/resolveArgs";
 import { requireAuthUser } from "@/lib/apiAuth";
@@ -29,38 +37,54 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-
-function instagramConversationContainsRecipient(data: unknown, recipientId: string): boolean {
+function instagramConversationContainsRecipient(
+  data: unknown,
+  recipientId: string
+): boolean {
   if (!recipientId) return false;
-  const visit = (value: unknown, insideParticipants = false, depth = 0): boolean => {
+  const visit = (
+    value: unknown,
+    insideParticipants = false,
+    depth = 0
+  ): boolean => {
     if (depth > 12 || value == null) return false;
     if (Array.isArray(value)) {
       return value.some((item) => visit(item, insideParticipants, depth + 1));
     }
     if (typeof value !== "object") return false;
-    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    for (const [key, nested] of Object.entries(
+      value as Record<string, unknown>
+    )) {
       const normalizedKey = key.toLowerCase();
       if (
         insideParticipants &&
-        ["id", "user_id", "instagram_scoped_id", "id_str"].includes(normalizedKey) &&
+        ["id", "user_id", "instagram_scoped_id", "id_str"].includes(
+          normalizedKey
+        ) &&
         String(nested) === recipientId
-      ) return true;
-      if (normalizedKey === "participants" && visit(nested, true, depth + 1)) return true;
-      if (nested && typeof nested === "object" && visit(nested, insideParticipants, depth + 1)) return true;
+      )
+        return true;
+      if (normalizedKey === "participants" && visit(nested, true, depth + 1))
+        return true;
+      if (
+        nested &&
+        typeof nested === "object" &&
+        visit(nested, insideParticipants, depth + 1)
+      )
+        return true;
     }
     return false;
   };
   return visit(data);
 }
 
-/**
- * POST /api/nexa/execute-step
- * Session-bound execution with arg auto-fill + verification.
- */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
   if ("error" in auth) {
-    return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
+    return NextResponse.json(
+      { ok: false, error: "Sign in required." },
+      { status: 401 }
+    );
   }
   if (!composioConfigured()) {
     return NextResponse.json(
@@ -72,8 +96,10 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const userId = composioUserId(auth.userId);
-    // Clear abandoned claims after a conservative timeout. Never replay writes automatically.
-    await recoverInterruptedTaskSteps({ userId: auth.userId, staleAfterMs: 10 * 60_000 });
+    await recoverInterruptedTaskSteps({
+      userId: auth.userId,
+      staleAfterMs: 10 * 60_000,
+    });
     const toolkit = String(body.toolkit || "").toLowerCase().trim();
     const toolSlug = String(body.toolSlug || body.tool || "").trim();
     const taskId = String(body.taskId || "").trim();
@@ -81,11 +107,18 @@ export async function POST(req: NextRequest) {
     const message = String(body.message || body.text || "").trim();
 
     if (!toolSlug) {
-      return NextResponse.json({ ok: false, error: "Choose an action to run." }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, error: "Choose an action to run." },
+        { status: 400 }
+      );
     }
     if (!taskId || !Number.isInteger(stepIndex) || stepIndex < 0) {
       return NextResponse.json(
-        { ok: false, needsApproval: isWriteToolSlug(toolSlug), error: "Create a plan before running this action." },
+        {
+          ok: false,
+          needsApproval: isWriteToolSlug(toolSlug),
+          error: "Create a plan before running this action.",
+        },
         { status: 409 }
       );
     }
@@ -108,8 +141,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Use the stored, owner-scoped plan arguments. Never accept a different write payload
-    // after approval has been granted.
     let args: Record<string, unknown> = { ...claim.args };
     const requiresApproval = claim.requiresApproval;
 
@@ -129,10 +160,15 @@ export async function POST(req: NextRequest) {
           userId: auth.userId,
           stepIndex,
           status: "failed",
-          error: "The Instagram photo container was not ready. Check the previous step before trying again.",
+          error:
+            "The Instagram photo container was not ready. Check the previous step before trying again.",
         });
         return NextResponse.json(
-          { ok: false, error: "The Instagram photo is not ready to publish. Check the preparation step in Activity." },
+          {
+            ok: false,
+            error:
+              "The Instagram photo is not ready to publish. Check the preparation step in Activity.",
+          },
           { status: 409 }
         );
       }
@@ -140,24 +176,45 @@ export async function POST(req: NextRequest) {
     }
 
     const accounts = await listUserAccounts(userId);
-    const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
+    const active = accounts.filter((a) =>
+      isFullyConnected(a.status, a.isDisabled)
+    );
     if (!active.length) {
-      await updateStepResult({ taskId, userId: auth.userId, stepIndex, status: "failed", error: "No connected apps." });
+      await updateStepResult({
+        taskId,
+        userId: auth.userId,
+        stepIndex,
+        status: "failed",
+        error: "No connected apps.",
+      });
       return NextResponse.json(
-        { ok: false, error: "No connected apps. Open Connections first." },
+        { ok: false, error: "No connected apps. Connect an app in its chat first." },
         { status: 403 }
       );
     }
 
     const requestedToolkit = getLaunchIntegration(toolkit)?.slug || toolkit;
     const match = toolkit
-      ? active.find((a) =>
-          (getLaunchIntegration(String(a.toolkit || ""))?.slug || String(a.toolkit || "").toLowerCase()) === requestedToolkit
-        )
+      ? active.find((a) => {
+          const integ = getLaunchIntegration(String(a.toolkit || ""));
+          return (
+            (integ?.slug || String(a.toolkit || "").toLowerCase()) ===
+            requestedToolkit
+          );
+        })
       : active[0];
     if (!match) {
-      await updateStepResult({ taskId, userId: auth.userId, stepIndex, status: "failed", error: "App not connected." });
-      return NextResponse.json({ ok: false, error: `${toolkit || "App"} isn’t connected.` }, { status: 403 });
+      await updateStepResult({
+        taskId,
+        userId: auth.userId,
+        stepIndex,
+        status: "failed",
+        error: "App not connected.",
+      });
+      return NextResponse.json(
+        { ok: false, error: `${toolkit || "App"} is not connected.` },
+        { status: 403 }
+      );
     }
 
     if (toolkit === "instagram" && toolSlug === "INSTAGRAM_SEND_TEXT_MESSAGE") {
@@ -165,8 +222,13 @@ export async function POST(req: NextRequest) {
       const conversations = await executeComposioTool({
         toolSlug: "INSTAGRAM_LIST_ALL_CONVERSATIONS",
         userId,
-        arguments: { user_id: "me", limit: 100, fields: "id,participants,updated_time" },
+        arguments: {
+          user_id: "me",
+          limit: 100,
+          fields: "id,participants,updated_time",
+        },
         connectedAccountId: match.id,
+        text: "list conversations",
       });
       if (
         !conversations.ok ||
@@ -177,7 +239,8 @@ export async function POST(req: NextRequest) {
           userId: auth.userId,
           stepIndex,
           status: "failed",
-          error: "Instagram DM recipient could not be verified in an existing conversation.",
+          error:
+            "Instagram DM recipient could not be verified in an existing conversation.",
         });
         await updateTaskStatus({
           taskId,
@@ -186,7 +249,11 @@ export async function POST(req: NextRequest) {
           error: "The Instagram recipient could not be verified. No message was sent.",
         });
         return NextResponse.json(
-          { ok: false, error: "I couldn't verify this recipient in your existing Instagram conversations. Open your conversations and use the recipient ID shown there. No DM was sent." },
+          {
+            ok: false,
+            error:
+              "I couldn't verify this recipient in your existing Instagram conversations. No DM was sent.",
+          },
           { status: 403 }
         );
       }
@@ -205,7 +272,7 @@ export async function POST(req: NextRequest) {
         args = resolved.args;
         fillNotes = resolved.notes;
       } catch {
-        /* Keep the approved, stored plan arguments. */
+        /* keep stored plan args */
       }
     }
 
@@ -216,6 +283,7 @@ export async function POST(req: NextRequest) {
       userId,
       arguments: args,
       connectedAccountId: match.id,
+      text: message || String(claim.title || ""),
     });
 
     const verified = verifyToolResult({
@@ -224,7 +292,9 @@ export async function POST(req: NextRequest) {
       data: result.data,
       toolSlug,
     });
-    const safeResult = isDeveloperConnector(toolkit) ? redactDeveloperOutput(result.data) : result.data;
+    const safeResult = isDeveloperConnector(toolkit)
+      ? redactDeveloperOutput(result.data)
+      : result.data;
     const safeSummary = isDeveloperConnector(toolkit)
       ? String(redactDeveloperOutput(verified.summary) || "")
       : verified.summary;
@@ -265,7 +335,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if ((isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isProductivityConnector(toolkit) || isCommunicationConnector(toolkit) || isMarketingConnector(toolkit) || isCustomerSupportConnector(toolkit) || isEcommerceConnector(toolkit) || isDataFormsConnector(toolkit)) && verified.status === "completed") {
+    if (
+      (isCrmConnector(toolkit) ||
+        isAiConnector(toolkit) ||
+        (isSocialConnector(toolkit) && toolkit !== "instagram") ||
+        isDeveloperConnector(toolkit) ||
+        isProductivityConnector(toolkit) ||
+        isCommunicationConnector(toolkit) ||
+        isMarketingConnector(toolkit) ||
+        isCustomerSupportConnector(toolkit) ||
+        isEcommerceConnector(toolkit) ||
+        isDataFormsConnector(toolkit)) &&
+      verified.status === "completed"
+    ) {
       await updateTaskStatus({
         taskId,
         userId: auth.userId,
@@ -277,49 +359,9 @@ export async function POST(req: NextRequest) {
     await syncLinkedTeamTask({ taskId, userId: auth.userId });
 
     if (!result.ok || verified.status === "failed") {
-      if (isCrmConnector(toolkit) || isAiConnector(toolkit) || (isSocialConnector(toolkit) && toolkit !== "instagram") || isDeveloperConnector(toolkit) || isCustomerSupportConnector(toolkit) || isEcommerceConnector(toolkit) || isDataFormsConnector(toolkit)) {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "partial",
-          error: "The connected app action did not complete. Review the step before retrying.",
-        });
-      }
-      if (toolkit === "instagram") {
-        await updateTaskStatus({
-          taskId,
-          userId: auth.userId,
-          status: "partial",
-          error: "The Instagram action did not complete. Review the step before retrying.",
-        });
-      }
       let error = safeSummary;
-      if (
-        toolkit === "instagram" &&
-        toolSlug === "INSTAGRAM_SEND_TEXT_MESSAGE" &&
-        /2534022|outside.*window|messaging window|cannot initiate/i.test(error || "")
-      ) {
-        error = "Instagram could not send this DM because the conversation is not currently open for replies. Ask the person to message your account again, then review and send a new reply.";
-      } else if (
-        toolkit === "instagram" &&
-        /INSTAGRAM_POST_IG_COMMENT_REPLIES|INSTAGRAM_POST_IG_MEDIA_COMMENTS/.test(toolSlug) &&
-        /permission|scope|instagram_manage_comments/i.test(error || "")
-      ) {
-        error = "Meta has not granted comment-management permission for this connection. The comment was not sent; an approved Meta app with that permission may be required.";
-      } else if (
-        toolkit === "instagram" &&
-        toolSlug === "INSTAGRAM_SEND_TEXT_MESSAGE" &&
-        /permission|scope|instagram_business_manage_messages/i.test(error || "")
-      ) {
-        error = "This Instagram connection does not have messaging permission. No DM was sent; the Meta connection needs the approved messaging permission.";
-      } else if (
-        toolkit === "instagram" &&
-        /unsupported|personal account|business account|creator account/i.test(error || "")
-      ) {
-        error = "Instagram publishing and messaging require a Business or Creator account linked through Meta.";
-      }
       if (/required|missing|invalid|channel|parent/i.test(error || "")) {
-        error = `${error} Try including the channel (#name), email, or page in your plan.`;
+        error = `${error} Try including the channel, email, or page in your request.`;
       }
       return NextResponse.json({
         ok: false,
@@ -339,7 +381,6 @@ export async function POST(req: NextRequest) {
       formatted: formatToolResult(safeResult),
       result: safeResult,
       toolkit: match.toolkit,
-      toolSlug,
       wrote: requiresApproval || isWriteToolSlug(toolSlug),
       filled: fillNotes,
     });
