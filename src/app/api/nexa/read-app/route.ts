@@ -13,13 +13,13 @@ import { verifyToolResult } from "@/lib/nexa/verifyResult";
 import { formatToolResult } from "@/lib/composio/formatToolResult";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { getLaunchIntegration } from "@/lib/composio/launchIntegrations";
-import { buildCrmReadArgs, getCrmAction, getCrmEntity, isCrmConnector, scoreCrmTool } from "@/lib/nexa/crmConnectors";
+import { buildCrmReadArgs, getCrmAction, isCrmConnector, scoreCrmTool } from "@/lib/nexa/crmConnectors";
 import { buildAiToolArgs, getAiAction, isAiConnector, scoreAiTool } from "@/lib/nexa/aiConnectors";
 import { buildSocialToolArgs, getSocialAction, isSocialConnector, scoreSocialTool } from "@/lib/nexa/socialConnectors";
 import { buildDeveloperToolArgs, getDeveloperAction, isDeveloperConnector, scoreDeveloperTool, redactDeveloperOutput } from "@/lib/nexa/developerConnectors";
 import { buildProductivityToolArgs, getProductivityAction, isProductivityConnector, scoreProductivityTool } from "@/lib/nexa/productivityConnectors";
 import { buildCommunicationToolArgs, getCommunicationAction, isCommunicationConnector, scoreCommunicationTool } from "@/lib/nexa/communicationConnectors";
-import { buildMarketingToolArgs, getMarketingAction, isHubSpotMarketingIntent, isMarketingConnector, scoreMarketingTool } from "@/lib/nexa/marketingConnectors";
+import { buildMarketingToolArgs, getMarketingAction, isMarketingConnector, scoreMarketingTool } from "@/lib/nexa/marketingConnectors";
 import { getReadFallback } from "@/lib/nexa/toolkitFallbacks";
 import { buildCustomerSupportToolArgs, getCustomerSupportAction, isCustomerSupportConnector, scoreCustomerSupportTool } from "@/lib/nexa/customerSupportConnectors";
 import { buildEcommerceToolArgs, getEcommerceAction, isEcommerceConnector, scoreEcommerceTool } from "@/lib/nexa/ecommerceConnectors";
@@ -39,14 +39,6 @@ function scoreReadTool(slug: string, name: string, text: string): number {
   if (/profile|assistant|cse|admin|settings|watch|batch|label/i.test(blob))
     score -= 15;
   const t = text.toLowerCase();
-  if (/^instagram/.test(blob) || /instagram/.test(blob)) {
-    if (/recent|latest|my posts|feed|media|photos|reels/.test(t) && /GET_IG_USER_MEDIA|GET_USER_MEDIA/i.test(blob)) score += 45;
-    if (/profile|account info|username|followers/.test(t) && /GET_USER_INFO/i.test(blob)) score += 45;
-    if (/insight|analytics|reach|engagement/.test(t) && /GET_USER_INSIGHTS|GET_IG_MEDIA_INSIGHTS/i.test(blob)) score += 45;
-    if (/comments/.test(t) && /GET_IG_MEDIA_COMMENTS|GET_POST_COMMENTS/i.test(blob)) score += 45;
-    if (/direct message|conversations/.test(t) && /LIST_ALL_CONVERSATIONS|GET_PAGE_CONVERSATIONS/i.test(blob)) score += 45;
-    if (/messages/.test(t) && /LIST_ALL_MESSAGES/i.test(blob)) score += 45;
-  }
   for (const term of t.split(/\s+/)) {
     if (term.length > 2 && blob.includes(term)) score += 2;
   }
@@ -110,10 +102,7 @@ export async function POST(req: NextRequest) {
     const message = String(body.message || body.text || "list").trim();
 
     if (!userId) {
-      return NextResponse.json(
-        { ok: false, error: "Sign in required." },
-        { status: 401 }
-      );
+      return NextResponse.json({ ok: false, error: "Sign in required." }, { status: 401 });
     }
     if (!toolkit || !integration) {
       return NextResponse.json(
@@ -123,14 +112,9 @@ export async function POST(req: NextRequest) {
     }
 
     const accounts = await listUserAccounts(userId);
-    const active = accounts.filter((a) =>
-      isFullyConnected(a.status, a.isDisabled)
-    );
+    const active = accounts.filter((a) => isFullyConnected(a.status, a.isDisabled));
     const match =
-      active.find((a) => {
-        const integ = getLaunchIntegration(String(a.toolkit || ""));
-        return integ?.slug === integration.slug;
-      }) ||
+      active.find((a) => getLaunchIntegration(String(a.toolkit || ""))?.slug === integration.slug) ||
       active.find((a) => {
         const raw = String(a.toolkit || "").toLowerCase().replace(/[^a-z0-9]/g, "");
         const want = integration.slug.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -139,6 +123,7 @@ export async function POST(req: NextRequest) {
           (al) => al.toLowerCase().replace(/[^a-z0-9]/g, "") === raw
         );
       });
+
     if (!match) {
       return NextResponse.json(
         {
@@ -150,177 +135,158 @@ export async function POST(req: NextRequest) {
     }
 
     let toolSlug =
-      isCrmConnector(match.toolkit)
+      isCrmConnector(match.toolkit) || match.toolkit === "instagram"
         ? ""
-        : match.toolkit === "instagram"
-          ? ""
-          : KNOWN[match.toolkit] || KNOWN[toolkit] || "";
+        : KNOWN[match.toolkit] || KNOWN[toolkit] || "";
     let args: Record<string, unknown> = {};
 
-    // Category-specific discovery (safe reads only)
-    const tryCategoryRead = async (): Promise<boolean> => {
+    const tryCategoryRead = async (): Promise<void> => {
       if (isAiConnector(match.toolkit)) {
-        if (getAiAction(message) !== "read") return false;
+        if (getAiAction(message) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
-          (a, b) =>
-            scoreAiTool(match.toolkit, message, b) -
-            scoreAiTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
-        if (!best || scoreAiTool(match.toolkit, message, best) < 40) return false;
-        const prepared = buildAiToolArgs(message, best);
-        if (!prepared.schemaAvailable) return false;
-        toolSlug = best.slug;
-        args = prepared.args;
-        return true;
+        const best = [...tools].sort(
+          (a, b) => scoreAiTool(match.toolkit, message, b) - scoreAiTool(match.toolkit, message, a)
+        )[0];
+        if (best && scoreAiTool(match.toolkit, message, best) >= 40) {
+          const prepared = buildAiToolArgs(message, best);
+          if (prepared.schemaAvailable) {
+            toolSlug = best.slug;
+            args = prepared.args;
+          }
+        }
+        return;
       }
       if (isCrmConnector(match.toolkit)) {
-        if (getCrmAction(message) !== "read") return false;
+        if (getCrmAction(message) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
-          (a, b) =>
-            scoreCrmTool(match.toolkit, message, b) -
-            scoreCrmTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
+        const best = [...tools].sort(
+          (a, b) => scoreCrmTool(match.toolkit, message, b) - scoreCrmTool(match.toolkit, message, a)
+        )[0];
         if (best && scoreCrmTool(match.toolkit, message, best) >= 40) {
-          const prepared = buildCrmReadArgs(message, best, match.toolkit);
+          const prepared = buildCrmReadArgs(message, best);
           toolSlug = best.slug;
           args = prepared.args || {};
-          return true;
         }
-        return false;
+        return;
       }
       if (isProductivityConnector(match.toolkit)) {
-        if (getProductivityAction(message) !== "read") return false;
+        if (getProductivityAction(message) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
+        const best = [...tools].sort(
           (a, b) =>
             scoreProductivityTool(match.toolkit, message, b) -
             scoreProductivityTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
+        )[0];
         if (best && scoreProductivityTool(match.toolkit, message, best) >= 40) {
           const prepared = buildProductivityToolArgs(message, best, match.toolkit);
           toolSlug = best.slug;
           args = prepared.args || {};
-          return true;
         }
+        return;
       }
       if (isCommunicationConnector(match.toolkit)) {
-        if (getCommunicationAction(message) !== "read") return false;
+        if (getCommunicationAction(message) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
+        const best = [...tools].sort(
           (a, b) =>
             scoreCommunicationTool(match.toolkit, message, b) -
             scoreCommunicationTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
+        )[0];
         if (best && scoreCommunicationTool(match.toolkit, message, best) >= 40) {
           const prepared = buildCommunicationToolArgs(message, best, match.toolkit);
           toolSlug = best.slug;
           args = prepared.args || {};
-          return true;
         }
+        return;
       }
       if (isSocialConnector(match.toolkit)) {
-        if (getSocialAction(message) !== "read") return false;
+        if (getSocialAction(message) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
+        const best = [...tools].sort(
           (a, b) =>
-            scoreSocialTool(match.toolkit, message, b) -
-            scoreSocialTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
+            scoreSocialTool(match.toolkit, message, b) - scoreSocialTool(match.toolkit, message, a)
+        )[0];
         if (best && scoreSocialTool(match.toolkit, message, best) >= 40) {
           const prepared = buildSocialToolArgs(message, best, match.toolkit);
           toolSlug = best.slug;
           args = prepared.args || {};
-          return true;
         }
+        return;
       }
       if (isDeveloperConnector(match.toolkit)) {
-        if (getDeveloperAction(message) !== "read") return false;
+        if (getDeveloperAction(message) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
+        const best = [...tools].sort(
           (a, b) =>
             scoreDeveloperTool(match.toolkit, message, b) -
             scoreDeveloperTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
+        )[0];
         if (best && scoreDeveloperTool(match.toolkit, message, best) >= 40) {
           const prepared = buildDeveloperToolArgs(message, best);
           toolSlug = best.slug;
           args = prepared.args || {};
-          return true;
         }
+        return;
       }
       if (isMarketingConnector(match.toolkit)) {
-        if (getMarketingAction(message) !== "read") return false;
+        if (getMarketingAction(message) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
+        const best = [...tools].sort(
           (a, b) =>
             scoreMarketingTool(match.toolkit, message, b) -
             scoreMarketingTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
+        )[0];
         if (best && scoreMarketingTool(match.toolkit, message, best) >= 40) {
           const prepared = buildMarketingToolArgs(message, best, match.toolkit);
           toolSlug = best.slug;
           args = prepared.args || {};
-          return true;
         }
+        return;
       }
       if (isCustomerSupportConnector(match.toolkit)) {
-        if (getCustomerSupportAction(message) !== "read") return false;
+        if (getCustomerSupportAction(message) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
+        const best = [...tools].sort(
           (a, b) =>
             scoreCustomerSupportTool(match.toolkit, message, b) -
             scoreCustomerSupportTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
+        )[0];
         if (best && scoreCustomerSupportTool(match.toolkit, message, best) >= 40) {
           const prepared = buildCustomerSupportToolArgs(message, best);
           toolSlug = best.slug;
           args = prepared.args || {};
-          return true;
         }
+        return;
       }
       if (isEcommerceConnector(match.toolkit)) {
-        if (getEcommerceAction(message) !== "read") return false;
+        if (getEcommerceAction(message) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
+        const best = [...tools].sort(
           (a, b) =>
             scoreEcommerceTool(match.toolkit, message, b) -
             scoreEcommerceTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
+        )[0];
         if (best && scoreEcommerceTool(match.toolkit, message, best) >= 40) {
           const prepared = buildEcommerceToolArgs(message, best, match.toolkit);
           toolSlug = best.slug;
           args = prepared.args || {};
-          return true;
         }
+        return;
       }
       if (isDataFormsConnector(match.toolkit)) {
-        if (getDataFormsAction(message, match.toolkit) !== "read") return false;
+        if (getDataFormsAction(message, match.toolkit) !== "read") return;
         const tools = await discoverToolsForToolkit(match.toolkit, message);
-        const ranked = [...tools].sort(
+        const best = [...tools].sort(
           (a, b) =>
             scoreDataFormsTool(match.toolkit, message, b) -
             scoreDataFormsTool(match.toolkit, message, a)
-        );
-        const best = ranked[0];
+        )[0];
         if (best && scoreDataFormsTool(match.toolkit, message, best) >= 40) {
           const prepared = buildDataFormsToolArgs(message, best, match.toolkit);
           toolSlug = best.slug;
           args = prepared.args || {};
-          return true;
         }
       }
-      return Boolean(toolSlug);
     };
 
     await tryCategoryRead();
@@ -328,14 +294,11 @@ export async function POST(req: NextRequest) {
     if (!toolSlug) {
       const tools = await discoverToolsForToolkit(match.toolkit, message);
       const ranked = [...tools].sort(
-        (a, b) =>
-          scoreReadTool(b.slug, b.name, message) -
-          scoreReadTool(a.slug, a.name, message)
+        (a, b) => scoreReadTool(b.slug, b.name, message) - scoreReadTool(a.slug, a.name, message)
       );
       const best = ranked[0];
-      if (best && scoreReadTool(best.slug, best.name, message) > -5) {
-        toolSlug = best.slug;
-      } else if (ranked.length) {
+      if (best && scoreReadTool(best.slug, best.name, message) > -5) toolSlug = best.slug;
+      else if (ranked.length) {
         const safe = ranked.find(
           (x) => !/send|create|post|delete|update|write|publish/i.test(x.slug)
         );
@@ -345,10 +308,7 @@ export async function POST(req: NextRequest) {
 
     if (!toolSlug) {
       const fallback = getReadFallback(match.toolkit);
-      if (
-        fallback &&
-        !/send|create|post|delete|update|write|publish|invite/i.test(fallback.slug)
-      ) {
+      if (fallback && !/send|create|post|delete|update|write|publish|invite/i.test(fallback.slug)) {
         toolSlug = fallback.slug;
       }
     }
@@ -365,8 +325,7 @@ export async function POST(req: NextRequest) {
         {
           ok: false,
           needsConfirmation: true,
-          error:
-            "That changes data. Ask me to plan it first, then approve before it runs.",
+          error: "That changes data. Ask me to plan it first, then approve before it runs.",
         },
         { status: 403 }
       );
