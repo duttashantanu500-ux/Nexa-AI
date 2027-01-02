@@ -92,6 +92,25 @@ export function scrubPublicText(text: string): string {
   t = t.replace(/(?<![\w])\*([^*]+)\*(?![\w])/g, "$1");
   t = t.replace(/^#{1,6}\s+/gm, "");
 
+  // Broken object dumps
+  t = t.replace(/\[object Object\]/gi, "");
+
+  // Internal product jargon from connectors
+  t = t.replace(
+    /\bThis (?:productivity|crm|social|developer|marketing|communication|ecommerce|data)?\s*read action needs[:\s]*[^\n.]*/gi,
+    "I need a bit more detail to finish that."
+  );
+  t = t.replace(
+    /\bThis (?:productivity|crm|social)?\s*action needs[:\s]*[^\n.]*/gi,
+    "I need a bit more detail before I can do that."
+  );
+  t = t.replace(/\bmessageIds?\b/gi, "message");
+  t = t.replace(/\bthreadIds?\b/gi, "thread");
+  t = t.replace(/\bchannelIds?\b/gi, "channel");
+  t = t.replace(/\bdisplay[_\s-]?url\b/gi, "");
+  t = t.replace(/\brestrictToContacts\b/gi, "");
+  t = t.replace(/\bresponseOnSubject\b/gi, "");
+
   // Tool slugs and internal action names (GMAIL_FETCH_EMAILS, gmail_read_action, …)
   t = t.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){1,}\b/g, "");
   t = t.replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?:_read|_write)?_action\b/gi, "");
