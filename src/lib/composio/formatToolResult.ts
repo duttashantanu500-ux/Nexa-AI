@@ -1,5 +1,6 @@
 /**
  * Format Composio tool results for chat — real content, no secrets, no tool names.
+ * Handles nested Gmail-style fields where subject/from are objects or header arrays.
  */
 
 function asArray(v: unknown): unknown[] | null {
@@ -13,7 +14,7 @@ function digArray(root: unknown, keys: string[]): unknown[] | null {
     const arr = asArray(o[k]);
     if (arr && arr.length) return arr;
   }
-  for (const nest of ["data", "result", "response_data", "response", "payload"]) {
+  for (const nest of ["data", "result", "response_data", "response", "payload", "body"]) {
     if (o[nest] && typeof o[nest] === "object") {
       const inner = digArray(o[nest], keys);
       if (inner) return inner;
@@ -22,37 +23,126 @@ function digArray(root: unknown, keys: string[]): unknown[] | null {
   return null;
 }
 
-function str(v: unknown, max = 140): string {
+/** Pull a readable string out of scalars OR nested objects (Gmail subject/from). */
+function deepStr(v: unknown, max = 140): string {
   if (v == null) return "";
-  return String(v).replace(/\s+/g, " ").trim().slice(0, max);
+  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+    return String(v).replace(/\s+/g, " ").trim().slice(0, max);
+  }
+  if (Array.isArray(v)) {
+    // Header list: [{ name: "Subject", value: "..." }]
+    for (const item of v) {
+      if (item && typeof item === "object") {
+        const o = item as Record<string, unknown>;
+        const name = String(o.name || o.key || "").toLowerCase();
+        if (name === "subject" || name === "from" || name === "date") {
+          const got = deepStr(o.value ?? o.text ?? o.data, max);
+          if (got) return got;
+        }
+      }
+    }
+    const parts = v
+      .map((x) => deepStr(x, Math.min(max, 80)))
+      .filter(Boolean);
+    return parts.join(", ").slice(0, max);
+  }
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    for (const k of [
+      "value",
+      "text",
+      "name",
+      "email",
+      "address",
+      "displayName",
+      "display_name",
+      "subject",
+      "title",
+      "label",
+      "stringValue",
+    ]) {
+      if (o[k] != null && typeof o[k] !== "object") {
+        const got = deepStr(o[k], max);
+        if (got) return got;
+      }
+    }
+    // email object: { name, email }
+    if (o.email || o.address) {
+      const name = deepStr(o.name || o.displayName, 40);
+      const email = deepStr(o.email || o.address, 60);
+      return (name ? `${name} <${email}>` : email).slice(0, max);
+    }
+  }
+  return "";
+}
+
+function headerValue(obj: Record<string, unknown>, headerName: string): string {
+  const headers = obj.headers || obj.payload_headers || obj.PayloadHeaders;
+  if (!Array.isArray(headers)) return "";
+  const want = headerName.toLowerCase();
+  for (const h of headers) {
+    if (!h || typeof h !== "object") continue;
+    const o = h as Record<string, unknown>;
+    if (String(o.name || o.key || "").toLowerCase() === want) {
+      return deepStr(o.value ?? o.text, 120);
+    }
+  }
+  return "";
 }
 
 function emailLabel(item: unknown, index: number): string {
   if (!item || typeof item !== "object") {
-    return `${index + 1}. ${str(item, 100) || "(empty)"}`;
+    return `${index + 1}. ${deepStr(item, 100) || "(empty)"}`;
   }
   const o = item as Record<string, unknown>;
   const payload =
     o.message && typeof o.message === "object"
       ? (o.message as Record<string, unknown>)
-      : o;
-  const subject =
-    str(payload.subject || payload.Subject || o.subject, 90) || "(no subject)";
-  const from = str(
-    payload.from ||
-      payload.From ||
-      payload.sender ||
-      o.from,
-    50
+      : o.payload && typeof o.payload === "object"
+        ? (o.payload as Record<string, unknown>)
+        : o;
+
+  let subject =
+    deepStr(payload.subject ?? payload.Subject ?? o.subject ?? o.Subject, 90) ||
+    headerValue(payload, "Subject") ||
+    headerValue(o, "Subject");
+  if (!subject || subject === "[object Object]") subject = "(no subject)";
+
+  let from =
+    deepStr(
+      payload.from ??
+        payload.From ??
+        payload.sender ??
+        payload.from_email ??
+        o.from ??
+        o.sender,
+      60
+    ) || headerValue(payload, "From") || headerValue(o, "From");
+
+  let date = deepStr(
+    payload.date ??
+      payload.Date ??
+      payload.internalDate ??
+      payload.received_at ??
+      payload.receivedAt ??
+      o.date,
+    32
   );
-  const date = str(
-    payload.date || payload.internalDate || payload.received_at || o.date,
-    28
+  if (/^\d{10,13}$/.test(date)) {
+    const n = Number(date);
+    const ms = n < 1e12 ? n * 1000 : n;
+    try {
+      date = new Date(ms).toISOString().slice(0, 10);
+    } catch {
+      /* keep raw */
+    }
+  }
+
+  const snippet = deepStr(
+    payload.snippet ?? payload.preview ?? payload.body_preview ?? o.snippet,
+    90
   );
-  const snippet = str(
-    payload.snippet || payload.preview || payload.body || o.snippet,
-    80
-  );
+
   const bits = [subject];
   if (from) bits.push(`from ${from}`);
   if (date) bits.push(date);
@@ -66,35 +156,43 @@ function genericLabel(item: unknown, index: number): string {
   if (typeof item === "string") return `${index + 1}. ${item.slice(0, 120)}`;
   if (typeof item !== "object") return `${index + 1}. ${String(item).slice(0, 120)}`;
   const o = item as Record<string, unknown>;
-  const name =
-    o.name ||
-    o.title ||
-    o.subject ||
-    o.fullName ||
-    o.email ||
-    o.snippet ||
-    o.text ||
-    o.caption ||
-    o.id;
-  const extra =
-    o.email && o.name
-      ? String(o.email)
-      : o.from || o.channel || o.status || o.username;
-  const main = name != null ? String(name).slice(0, 100) : `Item ${index + 1}`;
-  return extra
-    ? `${index + 1}. ${main} — ${String(extra).slice(0, 60)}`
-    : `${index + 1}. ${main}`;
+  const main =
+    deepStr(
+      o.name ??
+        o.title ??
+        o.subject ??
+        o.fullName ??
+        o.email ??
+        o.snippet ??
+        o.text ??
+        o.caption ??
+        o.id,
+      100
+    ) || `Item ${index + 1}`;
+  const extra = deepStr(
+    o.email && o.name ? o.email : o.from ?? o.channel ?? o.status ?? o.username,
+    60
+  );
+  return extra ? `${index + 1}. ${main} — ${extra}` : `${index + 1}. ${main}`;
 }
 
 function looksLikeEmailList(items: unknown[]): boolean {
-  return items.slice(0, 3).some((it) => {
+  return items.slice(0, 5).some((it) => {
     if (!it || typeof it !== "object") return false;
     const o = it as Record<string, unknown>;
     return Boolean(
       o.subject ||
         o.Subject ||
         o.snippet ||
-        (o.message && typeof o.message === "object")
+        o.threadId ||
+        o.thread_id ||
+        (o.message && typeof o.message === "object") ||
+        (Array.isArray(o.headers) &&
+          o.headers.some(
+            (h: any) =>
+              h &&
+              /subject|from/i.test(String(h.name || ""))
+          ))
     );
   });
 }
@@ -102,13 +200,18 @@ function looksLikeEmailList(items: unknown[]): boolean {
 export function formatToolResult(result: unknown): string {
   try {
     if (result == null) return "No data returned from the connected app.";
-    if (typeof result === "string") return result.slice(0, 2000);
+    if (typeof result === "string") {
+      if (/\[object Object\]/i.test(result)) {
+        return "Got data from the app, but it could not be displayed cleanly. Try again.";
+      }
+      return result.slice(0, 2000);
+    }
 
     const root = result as Record<string, unknown>;
-    const data = (root.data ?? root.result ?? root.response_data ?? root) as Record<
-      string,
-      unknown
-    >;
+    const data = (root.data ??
+      root.result ??
+      root.response_data ??
+      root) as Record<string, unknown>;
 
     const listKeys = [
       "messages",
@@ -132,8 +235,7 @@ export function formatToolResult(result: unknown): string {
       "mail",
     ];
 
-    let items =
-      digArray(result, listKeys) || digArray(data, listKeys) || null;
+    let items = digArray(result, listKeys) || digArray(data, listKeys) || null;
 
     if (Array.isArray(data)) items = data;
     if (Array.isArray(result)) items = result as unknown[];
@@ -152,15 +254,25 @@ export function formatToolResult(result: unknown): string {
     }
 
     if (data && typeof data === "object") {
+      // Never dump raw settings blobs (display_url, enabled, etc.)
+      if (
+        "display_url" in data ||
+        "displayUrl" in data ||
+        "enabled" in data ||
+        "restrictToContacts" in data
+      ) {
+        return "Got settings from the app. Ask to list your latest emails or search a topic.";
+      }
       const keys = Object.keys(data).filter(
-        (k) => !/token|secret|password|key|auth|cookie/i.test(k)
+        (k) => !/token|secret|password|key|auth|cookie|url|enabled|restrict/i.test(k)
       );
       if (!keys.length) return "The app responded, but there was nothing to show.";
       const scalars = keys
         .map((k) => {
           const v = data[k];
-          if (v == null || typeof v === "object") return null;
-          return `${k.replace(/_/g, " ")}: ${String(v).slice(0, 80)}`;
+          const s = deepStr(v, 80);
+          if (!s) return null;
+          return `${k.replace(/_/g, " ")}: ${s}`;
         })
         .filter(Boolean)
         .slice(0, 8);
