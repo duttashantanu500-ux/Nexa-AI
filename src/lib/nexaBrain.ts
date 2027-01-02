@@ -12,6 +12,7 @@ Voice (strict):
 - Never use markdown bold with asterisks. No **bold**. No bullet walls unless the user asked for a list.
 - Short sentences. Lead with the answer or the next step.
 - Never mention models, providers, keys, tokens, endpoints, webhooks, OAuth, or internal tooling.
+- Never invent tool names like GMAIL_FETCH_EMAILS or gmail_read_action. Speak in normal product language.
 - Never invent that work already ran. If something needs approval, say so plainly.
 `.trim();
 
@@ -91,6 +92,13 @@ export function scrubPublicText(text: string): string {
   t = t.replace(/(?<![\w])\*([^*]+)\*(?![\w])/g, "$1");
   t = t.replace(/^#{1,6}\s+/gm, "");
 
+  // Tool slugs and internal action names (GMAIL_FETCH_EMAILS, gmail_read_action, …)
+  t = t.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){1,}\b/g, "");
+  t = t.replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?:_read|_write)?_action\b/gi, "");
+  t = t.replace(/\btool[_\s-]?slug\b/gi, "");
+  t = t.replace(/\bVerified result from\b[^.\n]*/gi, "Got results from the connected app");
+  t = t.replace(/\bVerified tool result\.?\b/gi, "Got results from the connected app.");
+
   // Sensitive / internal terms
   t = t
     .replace(/\bComposio\b/gi, "")
@@ -101,7 +109,10 @@ export function scrubPublicText(text: string): string {
     .replace(/\bwebhooks?\b/gi, "notification")
     .replace(/\btokens?\b/gi, "access")
     .replace(/\bSDK\b/gi, "")
-    .replace(/\b(openai|anthropic|gemini|groq|ollama|openrouter|deepseek|claude|gpt-?\d*)\b/gi, "")
+    .replace(
+      /\b(openai|anthropic|gemini|groq|ollama|openrouter|deepseek|claude|gpt-?\d*)\b/gi,
+      ""
+    )
     .replace(/\bAI agent\b/gi, "assistant")
     .replace(/\bagents\b/gi, "assistants")
     .replace(/\bagent\b/gi, "assistant")
