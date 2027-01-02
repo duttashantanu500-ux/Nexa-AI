@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthUser } from "@/lib/apiAuth";
 import { classifyActionKind, type ApprovalMode } from "@/lib/nexa/actionPreferences";
+import { scrubPublicText } from "@/lib/nexaBrain";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,11 +12,15 @@ function parseApprovalMode(v: unknown): ApprovalMode {
   return "ask";
 }
 
+function publicMessage(text: unknown): string {
+  return scrubPublicText(String(text || "")).trim();
+}
+
 /**
- * Unified connector turn — closer to how tool-using assistants work:
- *  read  → live tool on the connected app
- *  draft → text only (no side effects)
- *  write → plan; approve per message or auto-run based on preference
+ * Unified connector turn:
+ *  read  → live tool on the connected app (formatted human result)
+ *  draft → text only
+ *  write → plan; approve or auto-run
  */
 export async function POST(req: NextRequest) {
   const auth = await requireAuthUser(req);
@@ -57,35 +62,62 @@ export async function POST(req: NextRequest) {
           body: JSON.stringify({ toolkit, message, connectorSlug: toolkit }),
         });
         const readData = await readRes.json().catch(() => ({}));
-        if (readData.ok && (readData.summary || readData.formatted)) {
+
+        // Prefer formatted real data over bare verification summary
+        const bodyText = publicMessage(
+          readData.formatted || readData.summary || readData.error || ""
+        );
+
+        if (readData.ok && bodyText) {
           return NextResponse.json({
             ok: true,
             actionKind: "read",
-            message: String(readData.summary || readData.formatted),
+            message: bodyText,
             source: "read-app",
-            toolSlug: readData.toolSlug || null,
           });
         }
+
+        if (readRes.ok === false && bodyText) {
+          return NextResponse.json({
+            ok: false,
+            actionKind: "read",
+            error: bodyText,
+            message: bodyText,
+            source: "read-app",
+          });
+        }
+
         if (readData.needsClarification && readData.error) {
           return NextResponse.json({
             ok: true,
             actionKind: "read",
-            message: String(readData.error),
+            message: publicMessage(readData.error),
             source: "read-app-clarify",
           });
         }
+
+        // Hard failure with no usable body — do not invent LLM filler about tools
+        if (readData.error) {
+          return NextResponse.json({
+            ok: false,
+            actionKind: "read",
+            error: publicMessage(readData.error),
+            message: publicMessage(readData.error),
+            source: "read-app",
+          });
+        }
       } catch {
-        /* fall through to chat */
+        /* fall through to chat only if read path blew up */
       }
     }
 
-    // ——— DRAFT ——— (always text-only)
+    // ——— DRAFT ———
     if (kind === "draft") {
       const draftBody = {
         ...body,
         systemHint:
           String(body.systemHint || "") +
-          " You are drafting only. Never claim the message was sent or the record was created. Label the output as a draft.",
+          " You are drafting only. Never claim the message was sent or the record was created. Label the output as a draft. Never invent internal tool names.",
       };
       const chatRes = await fetch(`${origin}/api/nexa/chat`, {
         method: "POST",
@@ -96,7 +128,9 @@ export async function POST(req: NextRequest) {
       if (chatRes.status === 403 && chatData.limitReached) {
         return NextResponse.json(chatData, { status: 403 });
       }
-      const text = String(chatData.message || chatData.error || "Could not draft that.");
+      const text = publicMessage(
+        chatData.message || chatData.error || "Could not draft that."
+      );
       return NextResponse.json({
         ok: Boolean(chatData.ok),
         actionKind: "draft",
@@ -105,7 +139,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // ——— WRITE ——— plan (+ optional auto approve/execute)
+    // ——— WRITE ———
     if (kind === "write") {
       const planRes = await fetch(`${origin}/api/nexa/plan`, {
         method: "POST",
@@ -121,7 +155,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           ok: false,
           actionKind: "write",
-          error: String(planData.error || "Could not build a plan for that action."),
+          error: publicMessage(
+            planData.error || "Could not build a plan for that action."
+          ),
         });
       }
 
@@ -131,7 +167,6 @@ export async function POST(req: NextRequest) {
         (s: { requiresApproval?: boolean }) => s.requiresApproval
       );
 
-      // Auto-run writes when user opted in
       if (approvalMode === "auto_all" && taskId && needsApproval) {
         const results: string[] = [];
         for (let i = 0; i < steps.length; i++) {
@@ -140,7 +175,6 @@ export async function POST(req: NextRequest) {
             toolSlug?: string;
             toolkit?: string;
             title?: string;
-            readOnly?: boolean;
           };
           if (step.requiresApproval) {
             const ap = await fetch(`${origin}/api/nexa/approve-step`, {
@@ -151,7 +185,9 @@ export async function POST(req: NextRequest) {
             const apData = await ap.json().catch(() => ({}));
             if (!apData.ok) {
               results.push(
-                `Could not auto-approve step ${i + 1}: ${apData.error || "failed"}`
+                publicMessage(
+                  apData.error || `Could not approve step ${i + 1}.`
+                )
               );
               break;
             }
@@ -170,15 +206,18 @@ export async function POST(req: NextRequest) {
             const exData = await ex.json().catch(() => ({}));
             if (exData.ok) {
               results.push(
-                String(
-                  exData.summary ||
+                publicMessage(
+                  exData.formatted ||
+                    exData.summary ||
                     exData.message ||
-                    `Completed: ${step.title || step.toolSlug}`
+                    `Completed: ${step.title || "action"}`
                 )
               );
             } else {
               results.push(
-                String(exData.error || `Step failed: ${step.title || i + 1}`)
+                publicMessage(
+                  exData.error || `Step failed: ${step.title || i + 1}`
+                )
               );
               break;
             }
@@ -190,29 +229,29 @@ export async function POST(req: NextRequest) {
           autoRan: true,
           taskId,
           message:
-            results.join("\n\n") ||
-            String(planData.message || "Write actions ran."),
+            results.filter(Boolean).join("\n\n") ||
+            publicMessage(planData.message || "Write actions ran."),
           source: "auto-write",
         });
       }
 
-      // Default: return plan for per-message approval in chat
       return NextResponse.json({
         ok: true,
         actionKind: "write",
         needsApproval: needsApproval,
         taskId,
         plan: planData.plan,
-        message:
+        message: publicMessage(
           String(planData.message || planData.summary || "Plan ready.") +
-          (needsApproval
-            ? "\n\nApprove below to run this write — nothing has been sent yet."
-            : ""),
+            (needsApproval
+              ? "\n\nApprove below to run this write — nothing has been sent yet."
+              : "")
+        ),
         source: "plan",
       });
     }
 
-    // Fallback chat for ambiguous turns
+    // Fallback chat
     const chatRes = await fetch(`${origin}/api/nexa/chat`, {
       method: "POST",
       headers: fwdHeaders,
@@ -225,7 +264,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: Boolean(chatData.ok),
       actionKind: kind,
-      message: String(chatData.message || chatData.error || "Could not complete that turn."),
+      message: publicMessage(
+        chatData.message || chatData.error || "Could not complete that turn."
+      ),
       source: "chat",
     });
   } catch (e) {
